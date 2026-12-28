@@ -1,0 +1,10 @@
+# Deploy smoke evidence — web prod
+timestamp_utc: 2026-12-28T22:42:18Z
+url: https://brief-a-tickets.vercel.app
+final_url: https://brief-a-tickets.vercel.app/
+http_status: 200
+content_type: text/html; charset=utf-8
+expected_content_ok: 1
+expected_text: Brief a Tickets Técnicos | Estado del proyecto | De un brief de producto a tickets técnicos verificables
+screenshot_file: web-prod.png
+screenshot_status: ok

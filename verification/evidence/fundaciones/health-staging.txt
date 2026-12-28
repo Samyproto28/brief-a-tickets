@@ -1,0 +1,7 @@
+# Deploy smoke evidence — health staging
+timestamp_utc: 2026-12-28T22:41:52Z
+url: https://api-staging-c0t0.onrender.com/health
+http_status: 200
+attempts: 1
+response:
+{"db":"ok","pgvector":true}

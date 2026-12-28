@@ -1,0 +1,7 @@
+# Deploy smoke evidence — health prod
+timestamp_utc: 2026-12-28T22:42:07Z
+url: https://api-prod-qslv.onrender.com/health
+http_status: 200
+attempts: 1
+response:
+{"db":"ok","pgvector":true}

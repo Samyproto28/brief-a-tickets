@@ -5,6 +5,7 @@
 - El vocabulario vive en `GLOSSARY.md`, las decisiones técnicas en `docs/adr/` y la barra de calidad en `CONSTRAINTS.md` (se crean en la slice `fundaciones`).
 - Si el PRD y `WORKFLOW.md` se contradicen en alcance, manda el PRD y se reporta. Si un resumen de chat contradice a los archivos, mandan los archivos.
 - No implementes código de producto hasta que el Paso 0 y la slice `fundaciones` estén planificados y aprobados según `WORKFLOW.md`.
+- **Secretos y checkout principal:** nunca borres, muevas ni sobrescribas `.env*` (`.env`, `.env.staging`, `.env.production`); son locales, ignorados por git y se restauran solo con wizard. No corras `git clean -fdx` ni `git clean -fdX` en el checkout principal; si necesitás limpiar, usá un worktree descartable y preservá `.env*`.
 
 ## Agent skills
 

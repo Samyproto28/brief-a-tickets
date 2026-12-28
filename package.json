@@ -29,5 +29,11 @@
     "eslint-config-next": "^16.5.3",
     "knip": "^6.59.0",
     "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   }
 }

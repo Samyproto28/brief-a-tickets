@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+package-lock.json
+next-env.d.ts
+
+# Pre-existing planning docs and vendored agent skills stay as committed.
+.agents/
+.opencode/
+.scratch/
+WORKFLOW.md
+docs/prd.md
+opencode.json

@@ -8,6 +8,7 @@ dist/
 build/
 *.tsbuildinfo
 .turbo/
+next-env.d.ts
 
 # Tests and coverage
 coverage/

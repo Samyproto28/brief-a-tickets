@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 — CI hermético y Dependabot; 06 — Blueprint de deploy gratuito y preparación del smoke.
 
-**Status:** done
+Status: done
 
 - [x] ADR-0001, ADR-0002, ADR-0004 y ADR-0005 están escritos y son coherentes con la spec, la arquitectura y el código/blueprint implementados.
 - [x] `GLOSSARY.md` contiene todos los términos iniciales requeridos y su vocabulario se usa de forma consistente.

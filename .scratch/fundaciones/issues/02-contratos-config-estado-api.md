@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Baseline del monorepo y portada mínima web.
 
-**Status:** done
+Status: done
 
 - [x] Guardrail/test de configuración: tests unitarios verifican defaults de las cuatro flags en false, falla rápida ante entorno inválido sin exponer valores, rechazo de fake en producción, exigencia de fake en test, arranque sin claves con flags apagadas y configuración sin `OPENROUTER_API_KEY_EMBEDDINGS` ni `EMBEDDINGS_PROVIDER=openrouter` obligatorio.
 - [x] Guardrail/test HTTP sin DB: con una `DATABASE_URL` sintácticamente válida e inalcanzable, la app bootea y `GET /api/status` responde 200 con exactamente las tres flags y valida el contrato; el flag de admin no aparece; `helmet` está activo; CORS autoriza el origen de `WEB_ORIGIN` y no otro; los errores salen con `ApiError` genérico sin stack, detalles internos ni connection string.

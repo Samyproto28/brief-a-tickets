@@ -16,10 +16,10 @@ El proyecto lo mantiene una sola persona, sin segundo revisor humano. El repo p�
 - La licencia es MIT. El archivo `LICENSE` en la raíz usa el año 2026 y el titular "Brief a Tickets contributors". No incluye datos personales del dueño.
 - El tracker de issues es local en markdown bajo `.scratch/`. Cada slice tiene `spec.md`, `architecture.md` e `issues/NN-slug.md`. El tablero es `.scratch/SPRINT.md`. Los estados de triage se registran como `Status:` en cada issue. GitHub se usa para PRs y CI, no como tracker principal.
 - La documentación se escribe en español: `docs/prd.md`, `WORKFLOW.md`, `GLOSSARY.md`, ADRs, specs, tickets, threat model, `CONSTRAINTS.md` y `SECURITY.md`.
-- El código, los identificadores, los nombres de archivos de código y los commits se escriben en inglés. Los commits siguen Conventional Commits en inglés, por ejemplo `feat(api): ...` o `docs(fundaciones): ...`.
+- El código, los identificadores, los nombres de archivos de código y los commits se escriben en inglés. Los commits de trabajo, fix y el squash merge a `main` siguen Conventional Commits en inglés, por ejemplo `feat(api): ...` o `docs(fundaciones): ...`. Los commits de merge local que integran tickets de una slice (`merge: ticket NN ...`) quedan exentos; no se reescriben y el commit final a `main` es un squash conventional.
 - El reporte privado de vulnerabilidades usa el canal de GitHub Security Advisories (private vulnerability reporting). El dueño activa ese canal en W2 como paso humano. `SECURITY.md` es un borrador en `fundaciones` y se completa en `endurecimiento-demo`.
 - El repo no contiene secretos ni PII. `.env*` está ignorado salvo `.env.example` con placeholders. Los fixtures, Briefs y documentos del Corpus son sintéticos.
-- CI es fork-safe: corre con `permissions: contents: read`, sin secretos de proveedores en jobs de PR, sin `pull_request_target` y con `dependency-review` en PR. Los checks requeridos de `main` se configuran en W2.
+- CI es fork-safe: corre con `permissions: contents: read` de base, sin secretos de proveedores en jobs de PR, sin `pull_request_target` y con `dependency-review` en PR. La única excepción es `pull-requests: read` (solo lectura) en `secret-scan`, porque `gitleaks-action@v3` lista los commits del PR por API y sin ese permiso falla con 403. Los checks requeridos de `main` se configuran en W2.
 
 ## Consecuencias
 

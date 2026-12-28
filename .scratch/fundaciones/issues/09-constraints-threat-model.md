@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 — ADR-0003 y coherencia de WORKFLOW.md con embeddings de costo cero; 08 — ADRs restantes, glosario, licencia y borrador de seguridad.
 
-**Status:** done
+Status: done
 
 - [x] `CONSTRAINTS.md` contiene el piso numérico completo con comandos `Checked by`, los umbrales de producto pre-registrados y las reglas de juicio de §11.7, distinguiendo lo exigible hoy de lo pendiente de `evals`.
 - [x] El threat model v1 cubre activos, fronteras, STRIDE, controles actuales vs diferidos y riesgos residuales, y no afirma que existan controles aún no implementados.

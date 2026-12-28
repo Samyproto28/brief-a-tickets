@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — PostgreSQL con pgvector, Prisma perezoso y salud API/DB.
 
-**Status:** done
+Status: done
 
 - [x] El blueprint declara `api-prod` en `main` y `api-staging` en `staging`, plan Free, health check `/health`, build/start de producción y ningún valor secreto embebido.
 - [x] Staging usa proveedores fake; producción usa `LLM_PROVIDER=openrouter` y `EMBEDDINGS_PROVIDER=local`; las cuatro flags están en false en ambos ambientes.
@@ -30,8 +30,12 @@ Evidencia local en `ticket/06-render-blueprint-deploy-smoke` (Node v24.24.0, npm
 Preparación W2 y checklist de smoke posterior al merge (gate G1; no ejecutado en este ticket):
 
 - [ ] Merge de la slice a `main`; crear `staging` desde `main` y pushear (`git switch main && git pull && git branch staging && git push -u origin staging`).
-- [ ] Render: sincronizar el Blueprint `render.yaml` y crear `api-prod` (`main`) y `api-staging` (`staging`) en plan Free; cargar `DATABASE_URL` y `DIRECT_URL` de Neon `main`/`staging` y `WEB_ORIGIN` con la URL de Vercel que corresponde; confirmar flags en false y proveedores por ambiente; no cargar claves de proveedor aquí (W3 carga `OPENROUTER_API_KEY_DEMO` si hace falta).
+- [ ] Render: sincronizar el Blueprint `render.yaml` y crear `api-prod` (`main`) y `api-staging` (`staging`) en plan Free; cargar `DATABASE_URL` y `DIRECT_URL` de Neon `main`/`staging` y `WEB_ORIGIN` con la URL de Vercel que corresponde; confirmar flags en false y proveedores por ambiente; no cargar claves de proveedor aquí (W3 carga `OPENROUTER_API_KEY_DEMO` si hace falta); verificar en los logs del build que `npm run db:deploy` aplicó la migración o reportó que no hay migraciones pendientes antes de continuar.
 - [ ] Vercel: importar `brief-a-tickets` con Root Directory `apps/web`, producción en `main` y preview para `staging`; cargar `NEXT_PUBLIC_API_URL` de `api-prod` en Production y de `api-staging` en Preview; redesplegar si hace falta.
 - [ ] Neon: confirmar ramas `main`, `staging` y `eval`; usar `main` en `api-prod` y `staging` en `api-staging`.
 - [ ] GitHub: activar branch protection en `main` (PR obligatorio; checks requeridos `checks`, `db-tests`, `secret-scan`, `dependency-review`; conversaciones resueltas; squash; sin force-push), secret scanning, push protection, private vulnerability reporting y Dependabot alerts; guardar salida de `gh api` y capturas en `verification/evidence/fundaciones/`.
-- [ ] Smoke post-W2 (esperar hasta 90 s si Render está despertando): `GET /health` en staging y producción → 200 `{"db":"ok","pgvector":true}`; `GET /api/status` en ambos → tres flags en false; log JSON de `/health` en staging con allowlist visible; capturas de la portada web en staging y producción; guardar `curl`, logs y capturas en `verification/evidence/fundaciones/` sin secretos.
+- [ ] Smoke post-W2 (con la migración por `npm run db:deploy` confirmada en los logs del build y esperando hasta 90 s si Render está despertando): `GET /health` en staging y producción → 200 `{"db":"ok","pgvector":true}`; `GET /api/status` en ambos → tres flags en false; log JSON de `/health` en staging con allowlist visible; capturas de la portada web en staging y producción; guardar `curl`, logs y capturas en `verification/evidence/fundaciones/` sin secretos.
+
+### Revisión de `@code-review` (28-dic-2026)
+
+Hallazgo serio corregido: el build de Render no aplicaba la migración, así que una rama nueva de Neon (`main` o `staging`) habría quedado sin la extensión `vector` y `/health` habría respondido 503. El `buildCommand` de `api-prod` y `api-staging` ahora incluye `npm run db:deploy` (`prisma migrate deploy`) al final del build. `render.yaml` sigue con `plan: free`; no se usa `preDeployCommand` porque Render lo restringe a planes pagos. El checklist de W2 y smoke queda actualizado para verificar en los logs del build que la migración se aplicó o está al día antes del smoke. La validación de `render.yaml` contra el JSON Schema de Render y el grep de `npm run db:deploy` se repiten en la verificación de la corrección.

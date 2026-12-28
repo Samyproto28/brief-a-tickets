@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Contratos públicos, configuración validada y estado público de la API.
 
-**Status:** done
+Status: done
 
 - [x] Guardrail/test del logger por su API pública: se llama con un objeto que incluye campos prohibidos y valores centinela (brief, prompt, respuesta, headers, clave, `DATABASE_URL`, PII); cada línea parsea como JSON, las claves son subconjunto de la allowlist y ningún centinela aparece en la salida.
 - [x] Guardrail/test de request logging sin DB: una petición HTTP a la API emite una línea JSON permitida con método, path sin query, estado, duración y requestId, y no emite headers, body, query, IP ni mensajes de error.

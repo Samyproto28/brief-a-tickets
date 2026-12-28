@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — PostgreSQL con pgvector, Prisma perezoso y salud API/DB.
 
-**Status:** done
+Status: done
 
 - [x] El workflow tiene los triggers, permisos, jobs y comandos canónicos exactos; no usa secretos ni llamadas a proveedores en PRs y no contiene `pull_request_target`.
 - [x] Dependabot está configurado semanalmente y agrupado para npm y GitHub Actions.

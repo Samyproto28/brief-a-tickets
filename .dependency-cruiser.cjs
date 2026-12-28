@@ -39,6 +39,13 @@ module.exports = {
       to: { path: "^apps/web/" },
     },
     {
+      name: "api-no-other-packages",
+      severity: "error",
+      comment: "apps/api may only depend on its own modules and packages/contracts.",
+      from: { path: "^apps/api/" },
+      to: { path: "^packages/(?!contracts/)" },
+    },
+    {
       name: "web-no-api",
       severity: "error",
       comment: "apps/web cannot import apps/api.",
@@ -46,11 +53,31 @@ module.exports = {
       to: { path: "^apps/api/" },
     },
     {
-      name: "no-deep-contracts-imports",
+      name: "contracts-public-entry-only",
       severity: "error",
       comment: "Consume @brief-a-tickets/contracts through its public entry only.",
       from: { path: "^apps/" },
+      to: {
+        path: "^node_modules/@brief-a-tickets/contracts/",
+        pathNot: "^node_modules/@brief-a-tickets/contracts/dist/index\\.(js|d\\.ts)$",
+      },
+    },
+    {
+      name: "no-deep-contracts-imports",
+      severity: "error",
+      comment: "Consume packages/contracts through its public entry only.",
+      from: { path: "^apps/" },
       to: { path: "^packages/contracts/(src|dist)/" },
+    },
+    {
+      name: "env-config-no-nest-or-prisma",
+      severity: "error",
+      comment:
+        "apps/api/src/config/env.ts is a pure environment boundary: only zod is allowed, never Nest or Prisma.",
+      from: { path: "^apps/api/src/config/env\\.ts$" },
+      to: {
+        pathNot: "^apps/api/src/config/env\\.ts$|^node_modules/zod/",
+      },
     },
     {
       name: "no-local-dist-or-node-modules",
@@ -64,11 +91,12 @@ module.exports = {
     },
   ],
   options: {
-    doNotFollow: { path: "node_modules" },
+    preserveSymlinks: true,
+    doNotFollow: { path: "(^|/)node_modules/|(^|/)dist/" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "apps/web/tsconfig.json" },
     exclude: {
-      path: "(^|/)node_modules/|(^|/)\\.next/|(^|/)dist/|(^|/)coverage/",
+      path: "(^|/)\\.next/|(^|/)coverage/",
     },
   },
 };

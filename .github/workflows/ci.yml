@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - staging
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run boundaries
+      - run: npm run deadcode
+      - run: npm test
+      - run: npm run build
+
+  db-tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://brief_a_tickets:brief_a_tickets@localhost:5432/brief_a_tickets
+      DIRECT_URL: postgresql://brief_a_tickets:brief_a_tickets@localhost:5432/brief_a_tickets
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: brief_a_tickets
+          POSTGRES_PASSWORD: brief_a_tickets
+          POSTGRES_DB: brief_a_tickets
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brief_a_tickets -d brief_a_tickets"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run db:deploy
+      - run: npm run test:db
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    # Read-only exception to the workflow baseline: gitleaks-action@v3 lists PR commits and gets 403 without it.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v5

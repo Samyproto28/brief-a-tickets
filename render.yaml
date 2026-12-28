@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: api-prod
+    runtime: node
+    plan: free
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /health
+    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
+    startCommand: npm start -w @brief-a-tickets/api
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: EMBEDDINGS_PROVIDER
+        value: local
+      - key: GENERATION_ENABLED
+        value: "false"
+      - key: DEMO_KEY_ENABLED
+        value: "false"
+      - key: BYOK_ENABLED
+        value: "false"
+      - key: ADMIN_INGEST_ENABLED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+
+  - type: web
+    name: api-staging
+    runtime: node
+    plan: free
+    branch: staging
+    autoDeploy: true
+    healthCheckPath: /health
+    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
+    startCommand: npm start -w @brief-a-tickets/api
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: LLM_PROVIDER
+        value: fake
+      - key: EMBEDDINGS_PROVIDER
+        value: fake
+      - key: GENERATION_ENABLED
+        value: "false"
+      - key: DEMO_KEY_ENABLED
+        value: "false"
+      - key: BYOK_ENABLED
+        value: "false"
+      - key: ADMIN_INGEST_ENABLED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false

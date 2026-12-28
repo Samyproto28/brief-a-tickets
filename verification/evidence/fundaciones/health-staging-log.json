@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-28T22:47:56.484Z","level":"info","event":"http_request","requestId":"b8d65ac3-f759-4c5e-8693-b054493decfc","method":"GET","path":"/health","statusCode":200,"durationMs":122}

@@ -1,12 +1,13 @@
 # Deploy smoke evidence — web staging
-timestamp_utc: 2026-12-28T22:42:17Z
+timestamp_utc: 2026-12-28T23:01:53Z
 url: https://brief-a-tickets-git-staging-samuelangarita2006-4201s-projects.vercel.app
-initial_http_status: 302
-redirected_to: https://vercel.com/login (Vercel SSO; parámetros efímeros omitidos)
+final_url: https://brief-a-tickets-git-staging-samuelangarita2006-4201s-projects.vercel.app/
+initial_http_status: 200
+redirects: 0
 final_http_status: 200
-final_content_type: text/html; charset=utf-8
-expected_content_ok: 0
+content_type: text/html; charset=utf-8
+expected_content_ok: 1
 expected_text: Brief a Tickets Técnicos | Estado del proyecto | De un brief de producto a tickets técnicos verificables
 screenshot_file: web-staging.png
 screenshot_status: ok
-note: La captura corresponde a la pantalla de login de Vercel, no a la portada de la app.
+note: Sin redirección a login; la portada pública de la app responde directo.

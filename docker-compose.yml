@@ -1,0 +1,14 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: brief_a_tickets
+      POSTGRES_PASSWORD: brief_a_tickets
+      POSTGRES_DB: brief_a_tickets
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brief_a_tickets -d brief_a_tickets"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

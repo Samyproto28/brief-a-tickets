@@ -1,0 +1,12 @@
+# 02: Contratos públicos, configuración validada y estado público de la API
+
+**What to build:** Un contribuyente obtiene una API NestJS que arranca sin base de datos, valida su entorno al boot y expone un estado público mínimo. El paquete de contratos define con Zod los esquemas estrictos de la respuesta de estado y del sobre de error. La configuración valida `APP_ENV`, `PORT`, `DATABASE_URL` y `DIRECT_URL` (sintaxis, no conectividad), `WEB_ORIGIN`, `LLM_PROVIDER`, `EMBEDDINGS_PROVIDER`, `LLM_MODEL` pineado y `OPENROUTER_API_KEY_DEMO` opcional; las cuatro flags arrancan en false por defecto; `APP_ENV=production` prohíbe proveedores fake y `APP_ENV=test` los exige; `EMBEDDINGS_PROVIDER` admite `local` sin exigir `openrouter` ni `OPENROUTER_API_KEY_EMBEDDINGS`; el arranque falla con un error de configuración que no expone valores de entorno. `GET /api/status` es público, no consulta la base y devuelve exclusivamente `{generationEnabled, demoKeyEnabled, byokEnabled}`; nunca expone el flag de admin. La API aplica `helmet`, CORS por allowlist desde `WEB_ORIGIN` y un filtro global de errores que responde con el sobre `ApiError` sin stack, detalles internos ni connection strings. La plantilla de entorno de ejemplo es coherente con todo lo anterior y los scripts raíz se extienden a contratos y API (`typecheck`, `test`, `build`, `dev` con web + API).
+
+**Blocked by:** 01 — Baseline del monorepo y portada mínima web.
+
+**Status:** ready-for-agent
+
+- [ ] Guardrail/test de configuración: tests unitarios verifican defaults de las cuatro flags en false, falla rápida ante entorno inválido sin exponer valores, rechazo de fake en producción, exigencia de fake en test, arranque sin claves con flags apagadas y configuración sin `OPENROUTER_API_KEY_EMBEDDINGS` ni `EMBEDDINGS_PROVIDER=openrouter` obligatorio.
+- [ ] Guardrail/test HTTP sin DB: con una `DATABASE_URL` sintácticamente válida e inalcanzable, la app bootea y `GET /api/status` responde 200 con exactamente las tres flags y valida el contrato; el flag de admin no aparece; `helmet` está activo; CORS autoriza el origen de `WEB_ORIGIN` y no otro; los errores salen con `ApiError` genérico sin stack, detalles internos ni connection string.
+- [ ] La plantilla de entorno de ejemplo contiene solo placeholders no secretos, flags en false, `LLM_MODEL` pineado y ningún `OPENROUTER_API_KEY_EMBEDDINGS`.
+- [ ] Evidencia de done: `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde con salidas reales.

@@ -12,6 +12,19 @@ export default defineConfig([
       },
     },
   },
+  {
+    files: ["apps/api/**/*.ts", "packages/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+    },
+  },
   globalIgnores([
     "**/.next/**",
     "**/coverage/**",

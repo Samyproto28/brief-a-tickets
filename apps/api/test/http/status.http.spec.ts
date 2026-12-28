@@ -1,0 +1,261 @@
+import "reflect-metadata";
+import type { INestApplication } from "@nestjs/common";
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  HttpException,
+  Module,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import {
+  apiErrorSchema,
+  statusResponseSchema,
+  type ApiError,
+  type StatusResponse,
+} from "@brief-a-tickets/contracts";
+import request from "supertest";
+import { afterEach, describe, expect, it } from "vitest";
+import { createApp } from "../../src/app.js";
+import { parseConfig, type AppConfig } from "../../src/config/index.js";
+import { ApiExceptionFilter } from "../../src/http/api-exception.filter.js";
+import { ApiHttpException } from "../../src/http/api-http.exception.js";
+
+const UNREACHABLE_DATABASE_URL =
+  "postgresql://brief_a_tickets:brief_a_tickets@127.0.0.1:1/brief_a_tickets";
+const SECRET_SENTINEL = "SECRET_MESSAGE_SENTINEL_4c9f";
+const apps: INestApplication[] = [];
+
+function testConfig(overrides: Record<string, string | undefined> = {}): AppConfig {
+  return parseConfig({
+    APP_ENV: "test",
+    WEB_ORIGIN: "http://localhost:3000",
+    DATABASE_URL: UNREACHABLE_DATABASE_URL,
+    DIRECT_URL: UNREACHABLE_DATABASE_URL,
+    ...overrides,
+  });
+}
+
+async function boot(config: AppConfig): Promise<INestApplication> {
+  const app = await createApp(config);
+  apps.push(app);
+  await app.init();
+  return app;
+}
+
+function assertApiError(body: unknown): ApiError {
+  const parsed = apiErrorSchema.parse(body);
+  expect(parsed).toEqual(body);
+  expect(JSON.stringify(body)).not.toContain(SECRET_SENTINEL);
+  expect(JSON.stringify(body)).not.toContain("postgresql://");
+  expect(JSON.stringify(body)).not.toContain("stack");
+  return parsed;
+}
+
+@Controller("test-errors")
+class TestErrorsController {
+  @Get("http-400")
+  badRequest(): never {
+    throw new BadRequestException(SECRET_SENTINEL);
+  }
+
+  @Get("http-404")
+  notFound(): never {
+    throw new NotFoundException(SECRET_SENTINEL);
+  }
+
+  @Get("http-503")
+  unavailable(): never {
+    throw new ServiceUnavailableException(SECRET_SENTINEL);
+  }
+
+  @Get("api-503")
+  apiUnavailable(): never {
+    throw new ApiHttpException(503, "SERVICE_UNAVAILABLE");
+  }
+
+  @Get("unmapped-status")
+  unmappedStatus(): never {
+    throw new HttpException(SECRET_SENTINEL, 418);
+  }
+
+  @Get("unexpected")
+  unexpected(): never {
+    throw new Error(`${SECRET_SENTINEL} postgresql://user:pass@localhost:5432/db`);
+  }
+}
+
+@Module({ controllers: [TestErrorsController] })
+class TestErrorsModule {}
+
+async function bootErrorApp(): Promise<INestApplication> {
+  const app = await NestFactory.create(TestErrorsModule, { logger: false });
+  app.useGlobalFilters(new ApiExceptionFilter());
+  apps.push(app);
+  await app.init();
+  return app;
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+describe("GET /api/status", () => {
+  it("boots with an unreachable database and returns the exact default contract", async () => {
+    const app = await boot(testConfig());
+    const response = await request(app.getHttpServer()).get("/api/status").expect(200);
+
+    expect(response.body).toEqual({
+      generationEnabled: false,
+      demoKeyEnabled: false,
+      byokEnabled: false,
+    });
+    expect(Object.keys(response.body as StatusResponse).sort()).toEqual([
+      "byokEnabled",
+      "demoKeyEnabled",
+      "generationEnabled",
+    ]);
+    expect(statusResponseSchema.parse(response.body)).toEqual(response.body);
+    expect(response.headers["content-type"]).toContain("application/json");
+  });
+
+  it("returns only the three public flags and never exposes the admin flag", async () => {
+    const app = await boot(
+      testConfig({
+        GENERATION_ENABLED: "true",
+        DEMO_KEY_ENABLED: "false",
+        BYOK_ENABLED: "true",
+        ADMIN_INGEST_ENABLED: "true",
+        OPENROUTER_API_KEY_DEMO: "demo-key-placeholder",
+      }),
+    );
+    const response = await request(app.getHttpServer()).get("/api/status").expect(200);
+
+    expect(response.body).toEqual({
+      generationEnabled: true,
+      demoKeyEnabled: false,
+      byokEnabled: true,
+    });
+    expect(response.body).not.toHaveProperty("adminIngestEnabled");
+    expect(JSON.stringify(response.body)).not.toContain("admin");
+    expect(JSON.stringify(response.body)).not.toContain("placeholder");
+    expect(statusResponseSchema.parse(response.body)).toEqual(response.body);
+  });
+
+  it("sends helmet security headers", async () => {
+    const app = await boot(testConfig());
+    const response = await request(app.getHttpServer()).get("/api/status").expect(200);
+
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(response.headers["content-security-policy"]).toBeDefined();
+    expect(response.headers["strict-transport-security"]).toBeDefined();
+  });
+
+  it("allows exact configured origins and rejects others without credentials", async () => {
+    const app = await boot(
+      testConfig({ WEB_ORIGIN: "http://localhost:3000, https://allowed.example" }),
+    );
+
+    for (const origin of ["http://localhost:3000", "https://allowed.example"]) {
+      const response = await request(app.getHttpServer())
+        .get("/api/status")
+        .set("Origin", origin)
+        .expect(200);
+      expect(response.headers["access-control-allow-origin"]).toBe(origin);
+      expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+    }
+
+    const disallowed = await request(app.getHttpServer())
+      .get("/api/status")
+      .set("Origin", "https://evil.example")
+      .expect(200);
+    expect(disallowed.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(disallowed.headers["access-control-allow-credentials"]).toBeUndefined();
+
+    const preflight = await request(app.getHttpServer())
+      .options("/api/status")
+      .set("Origin", "http://localhost:3000")
+      .set("Access-Control-Request-Method", "GET")
+      .expect(204);
+    expect(preflight.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(preflight.headers["access-control-allow-credentials"]).toBeUndefined();
+  });
+});
+
+describe("HTTP error boundary", () => {
+  it("maps unknown routes to the generic ApiError envelope", async () => {
+    const app = await boot(testConfig());
+    const response = await request(app.getHttpServer()).get("/api/does-not-exist").expect(404);
+
+    expect(response.body).toEqual({
+      error: { code: "NOT_FOUND", message: "Not found" },
+    });
+    const envelope = assertApiError(response.body);
+    expect(envelope.error.code).toBe("NOT_FOUND");
+    expect(JSON.stringify(response.body)).not.toContain("Cannot GET");
+  });
+
+  it("maps malformed JSON to a generic BAD_REQUEST envelope", async () => {
+    const app = await boot(testConfig());
+    const response = await request(app.getHttpServer())
+      .post("/api/status")
+      .set("Content-Type", "application/json")
+      .send("{not-json")
+      .expect(400);
+
+    expect(response.body).toEqual({
+      error: { code: "BAD_REQUEST", message: "Bad request" },
+    });
+    assertApiError(response.body);
+    expect(response.text).not.toContain("SyntaxError");
+    expect(response.text).not.toContain(" at ");
+  });
+
+  it("maps Nest HttpExceptions and unexpected errors without leaking details", async () => {
+    const app = await bootErrorApp();
+
+    const expectations = [
+      { path: "/test-errors/http-400", status: 400, code: "BAD_REQUEST", message: "Bad request" },
+      { path: "/test-errors/http-404", status: 404, code: "NOT_FOUND", message: "Not found" },
+      {
+        path: "/test-errors/http-503",
+        status: 503,
+        code: "SERVICE_UNAVAILABLE",
+        message: "Service unavailable",
+      },
+      {
+        path: "/test-errors/api-503",
+        status: 503,
+        code: "SERVICE_UNAVAILABLE",
+        message: "Service unavailable",
+      },
+      {
+        path: "/test-errors/unmapped-status",
+        status: 500,
+        code: "INTERNAL_ERROR",
+        message: "Internal server error",
+      },
+      {
+        path: "/test-errors/unexpected",
+        status: 500,
+        code: "INTERNAL_ERROR",
+        message: "Internal server error",
+      },
+    ];
+
+    for (const expected of expectations) {
+      const response = await request(app.getHttpServer())
+        .get(expected.path)
+        .expect(expected.status);
+      expect(response.body).toEqual({
+        error: { code: expected.code, message: expected.message },
+      });
+      assertApiError(response.body);
+      expect(JSON.stringify(response.body)).not.toContain("Prisma");
+      expect(JSON.stringify(response.body)).not.toContain("at ");
+    }
+  });
+});

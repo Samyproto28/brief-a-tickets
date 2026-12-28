@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+
+# Tests and coverage
+coverage/
+
+# Environment files (solo .env.example se versiona)
+.env*
+!.env.example
+
+# Hold-out sellado
+.sealed/
+
+# Prisma artifacts
+.prisma/
+*.db
+*.db-journal
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

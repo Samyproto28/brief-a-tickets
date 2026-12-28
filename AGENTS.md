@@ -1,0 +1,21 @@
+# brief-a-tickets — guía para agentes
+
+- El runbook operativo es `WORKFLOW.md` (raíz del repo): proceso, controles, flags, gates y prompts. Leelo antes de trabajar.
+- El alcance es `docs/prd.md` (copia del PRD original; la crea el Paso 0). El tablero es `.scratch/SPRINT.md`.
+- El vocabulario vive en `GLOSSARY.md`, las decisiones técnicas en `docs/adr/` y la barra de calidad en `CONSTRAINTS.md` (se crean en la slice `fundaciones`).
+- Si el PRD y `WORKFLOW.md` se contradicen en alcance, manda el PRD y se reporta. Si un resumen de chat contradice a los archivos, mandan los archivos.
+- No implementes código de producto hasta que el Paso 0 y la slice `fundaciones` estén planificados y aprobados según `WORKFLOW.md`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage roles used as-is (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

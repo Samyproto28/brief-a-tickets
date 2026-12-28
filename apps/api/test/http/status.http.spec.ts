@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createServer } from "node:net";
 import type { INestApplication } from "@nestjs/common";
 import {
   BadRequestException,
@@ -119,6 +120,37 @@ describe("GET /api/status", () => {
     ]);
     expect(statusResponseSchema.parse(response.body)).toEqual(response.body);
     expect(response.headers["content-type"]).toContain("application/json");
+  });
+
+  it("boots and serves status without opening any Prisma connection", async () => {
+    let connections = 0;
+    const server = createServer((socket) => {
+      connections += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        throw new Error("Expected a TCP address");
+      }
+      const reachableButUntouchedUrl = `postgresql://brief_a_tickets:brief_a_tickets@127.0.0.1:${address.port}/brief_a_tickets`;
+      const app = await boot(
+        testConfig({
+          DATABASE_URL: reachableButUntouchedUrl,
+          DIRECT_URL: reachableButUntouchedUrl,
+        }),
+      );
+
+      const response = await request(app.getHttpServer()).get("/api/status").expect(200);
+      expect(statusResponseSchema.parse(response.body)).toEqual(response.body);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(connections).toBe(0);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
   });
 
   it("returns only the three public flags and never exposes the admin flag", async () => {

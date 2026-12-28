@@ -14,6 +14,8 @@
     "build": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web",
     "typecheck": "npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present",
+    "test:db": "npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api",
+    "db:deploy": "npm run db:deploy -w @brief-a-tickets/api",
     "lint": "eslint . && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

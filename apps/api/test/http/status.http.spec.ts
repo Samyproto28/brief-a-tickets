@@ -74,7 +74,7 @@ class TestErrorsController {
 
   @Get("api-503")
   apiUnavailable(): never {
-    throw new ApiHttpException(503, "SERVICE_UNAVAILABLE");
+    throw new ApiHttpException("SERVICE_UNAVAILABLE");
   }
 
   @Get("unmapped-status")

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Contratos públicos, configuración validada y estado público de la API; 06 — Blueprint de deploy gratuito y preparación del smoke.
 
-**Status:** done
+Status: done
 
 - [x] ADR-0003 contiene la decisión completa de embeddings de costo cero, proveedores fake/OpenRouter, secretos y límites, y coincide con la configuración y la plantilla de entorno.
 - [x] `WORKFLOW.md` queda alineado en §1.2, §3.1, §7.3 (W1/W2/W3), §7.5 y §11.5, sin exigir `OPENROUTER_API_KEY_EMBEDDINGS` ni `EMBEDDINGS_PROVIDER=openrouter`; las menciones técnicas diferidas quedan anotadas para `nucleo-rag`/`evals`.

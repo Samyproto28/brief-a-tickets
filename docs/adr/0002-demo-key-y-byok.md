@@ -8,7 +8,7 @@
 
 La Demo pública tiene que permitir que un reclutador o un Product Owner pruebe el flujo completo en menos de 2 minutos sin registrarse. El PRD excluye cuentas, login y pagos para v1. A la vez, el repo es público y la clave del proyecto vive en el servidor, así que cualquier endpoint que llame a un proveedor de IA queda expuesto a abuso y a gasto no controlado.
 
-El dueño fijó un presupuesto de API de USD 0 al mes y no cargará crédito en OpenRouter. La clave demo se acota con límites y con el límite de crédito de la propia clave. Si la Demo se agota o se apaga, el visitante necesita una salida que no dependa del presupuesto del proyecto.
+El dueño fijó un presupuesto de API de USD 0 al mes y no cargará crédito en OpenRouter. La clave demo se acota con límites de la aplicación y con los límites de los modelos free de OpenRouter, sin crédito cargado. Si la Demo se agota o se apaga, el visitante necesita una salida que no dependa del presupuesto del proyecto.
 
 ## Decisión
 
@@ -23,7 +23,7 @@ Es el camino por defecto. La API usa la clave server-side `OPENROUTER_API_KEY_DE
 - Tope diario de gasto (`DAILY_BUDGET_USD=1.00`) sobre LLM y embeddings. La API estima el peor costo antes de llamar al proveedor y registra el uso real después. Si el gasto acumulado supera el tope, rechaza sin llamar al proveedor.
 - Kill switch `DEMO_KEY_ENABLED`, con default `false`. Apagarlo desactiva el Camino demo sin desplegar.
 
-El límite de crédito de USD 5 configurado en la clave de OpenRouter es un tope externo que complementa a los controles de la aplicación. Los contadores diarios se guardan en PostgreSQL y sobreviven a reinicios o deploys. El rate limit en memoria es por instancia y se reinicia con el deploy.
+La clave de OpenRouter no tiene crédito cargado, así que el abuso del Camino demo no genera gasto directo y queda acotado por el rate limit, los topes diarios de generaciones, los límites de los modelos free (50 requests/día y 20/min), el manejo server-side de la clave y la rotación prevista. Los contadores diarios se guardan en PostgreSQL y sobreviven a reinicios o deploys. El rate limit en memoria es por instancia y se reinicia con el deploy.
 
 ### Camino BYOK
 
@@ -64,7 +64,7 @@ En esta slice solo existen las decisiones, las flags en la configuración valida
 ## Consecuencias
 
 - Un reclutador puede probar la Demo sin cuenta y sin clave. El Camino demo tiene cupo, gasto y velocidad acotados por IP.
-- El riesgo de abuso de la clave demo queda acotado por el rate limit, los topes diarios y el límite de crédito externo. El contador diario en base sobrevive reinicios. El rate limit en memoria puede reiniciarse con un deploy o multiplicarse si hay más de una instancia.
+- El riesgo de abuso de la clave demo queda acotado por el rate limit, los topes diarios, los límites de los modelos free de OpenRouter (50 requests/día y 20/min), el manejo server-side de la clave y la rotación, sin crédito cargado. El contador diario en base sobrevive reinicios. El rate limit en memoria puede reiniciarse con un deploy o multiplicarse si hay más de una instancia.
 - El visitante que quiera seguir cuando la Demo está agotada puede usar su propia clave. El costo y la disponibilidad de esa llamada pasan al visitante.
 - La clave del visitante no toca disco, logs ni base. Un XSS en la web sigue siendo el riesgo principal de la pestaña, y se mitiga con CSP y headers en `endurecimiento-demo`.
 - La UI necesita estados específicos para cupo agotado, demo apagada, rate limit y BYOK, y un aviso de privacidad claro.
@@ -73,7 +73,7 @@ En esta slice solo existen las decisiones, las flags en la configuración valida
 
 ## Alternativas consideradas
 
-- **Solo clave demo.** Es la experiencia más simple, pero un abuso o un cupo agotado deja la Demo inutilizable hasta el día siguiente. Con crédito USD 0, además, el cupo real depende del límite externo de la clave.
+- **Solo clave demo.** Es la experiencia más simple, pero un abuso o un cupo agotado deja la Demo inutilizable hasta el día siguiente. Sin crédito cargado, el cupo real depende de los límites de los modelos free (50 requests/día y 20/min) y de los topes de la aplicación.
 - **Solo BYOK.** Evita el abuso de una clave compartida, pero obliga al reclutador a conseguir y pegar una clave antes de ver el flujo. Rompe el requisito de probar en menos de 2 minutos sin fricción.
 - **Registro, cuentas o login.** Está fuera de alcance en v1 y suma PII, sesiones y operación. No se adopta.
 - **Guardar la clave BYOK en `localStorage` o en el servidor.** Persistir la clave agranda el riesgo de fuga y contradice la promesa de privacidad. Se descarta.

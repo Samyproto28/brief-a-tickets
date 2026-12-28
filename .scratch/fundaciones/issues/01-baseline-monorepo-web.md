@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** done
+Status: done
 
 - [x] Los workspaces base, la configuración estricta y las herramientas de calidad quedan operativos; `npm run dev` levanta la portada.
 - [x] Guardrail/test: `npm test` queda verde al cerrar este ticket de forma aislada, con un test mínimo propio de la portada o configuración de Vitest equivalente, sin depender de la API ni de contratos (02/03/04 no son necesarios).

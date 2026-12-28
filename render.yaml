@@ -6,7 +6,7 @@ services:
     branch: main
     autoDeploy: true
     healthCheckPath: /health
-    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api
+    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
     startCommand: npm start -w @brief-a-tickets/api
     envVars:
       - key: APP_ENV
@@ -37,7 +37,7 @@ services:
     branch: staging
     autoDeploy: true
     healthCheckPath: /health
-    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api
+    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
     startCommand: npm start -w @brief-a-tickets/api
     envVars:
       - key: APP_ENV

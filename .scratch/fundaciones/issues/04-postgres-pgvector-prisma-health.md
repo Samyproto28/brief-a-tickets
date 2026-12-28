@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Logger JSON con allowlist y registro de requests.
 
-**Status:** done
+Status: done
 
 - [x] Guardrail/test de integración DB (seam de salud): `npm run db:deploy && npm run test:db` contra PostgreSQL con `pgvector/pgvector:pg17`; el éxito devuelve 200 válido contra el contrato; el fallo con una conexión sintácticamente válida e inalcanzable devuelve 503 con `ApiError` genérico, sin stack, Prisma ni connection string, y sin tocar ni quitar la extensión de la base compartida.
 - [x] Guardrail/test sin DB: con la base inalcanzable la app bootea, `GET /api/status` responde 200 y no hay conexión eager de Prisma al arrancar; `npm test` sigue siendo hermético.

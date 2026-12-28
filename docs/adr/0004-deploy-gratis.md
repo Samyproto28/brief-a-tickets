@@ -23,9 +23,11 @@ El deploy completo usa planes gratuitos:
 
 `render.yaml` declara los dos web services con `plan: free`, `autoDeploy: true` y `healthCheckPath: /health`. Ambos usan:
 
-- Build: `npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api`.
+- Build: `npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy`.
 - Start: `npm start -w @brief-a-tickets/api`, que ejecuta `node dist/main.js`.
 - `DATABASE_URL`, `DIRECT_URL` y `WEB_ORIGIN` con `sync: false`, para cargarlas en el panel de Render.
+
+`npm run db:deploy` ejecuta `prisma migrate deploy` en el build de cada servicio con `DATABASE_URL`/`DIRECT_URL` inyectadas por Render. La migración inicial es idempotente (`CREATE EXTENSION IF NOT EXISTS vector`), así que cada rama nueva de Neon (`main` o `staging`) queda lista antes de que el health check llame a `/health`. Se mantiene `plan: free`: `preDeployCommand` de Render no está disponible en el plan gratuito, mientras que el build corre en cada deploy y aplica la migración pendiente. En W2 se confirma en los logs del build que la migración se aplicó o está al día antes del smoke.
 
 Las variables no sensibles del blueprint son:
 
@@ -38,7 +40,7 @@ La rama `staging` se crea desde `main` y avanza solo por fast-forward desde `mai
 
 ### Deploy de humo y W2
 
-La configuración de cuentas, branch protection, settings de seguridad, variables de panel y servicios se hace en W2. Es un paso humano posterior al merge de `fundaciones` y previo al smoke. El smoke corre con las flags apagadas y sin claves de proveedor:
+La configuración de cuentas, branch protection, settings de seguridad, variables de panel y servicios se hace en W2. Es un paso humano posterior al merge de `fundaciones` y previo al smoke. Antes del smoke, los logs del build de Render tienen que mostrar que `npm run db:deploy` aplicó la migración o informó que no hay migraciones pendientes. El smoke corre con las flags apagadas y sin claves de proveedor:
 
 - `GET /health` en staging y producción responde 200 con `{ "db": "ok", "pgvector": true }`.
 - `GET /api/status` en ambos ambientes devuelve `{ "generationEnabled": false, "demoKeyEnabled": false, "byokEnabled": false }`.

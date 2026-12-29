@@ -13,11 +13,13 @@ import { HealthService } from "./health/health.service.js";
 import { AdminIngestController } from "./ingestion/admin-ingest.controller.js";
 import { FixedWindowRateLimiter } from "./ingestion/admin-rate-limit.js";
 import { IngestionService } from "./ingestion/index.js";
+import { LLM_PROVIDER, createLlmProvider, type LlmProvider } from "./llm/index.js";
 import { DocumentChunkRepository } from "./retrieval/index.js";
 import { StatusController } from "./status/status.controller.js";
 import { StatusService } from "./status/status.service.js";
 
 export interface AppModuleOptions {
+  readonly llmProvider?: LlmProvider;
   readonly embeddingsProvider?: EmbeddingsProvider;
   readonly localModelLoader?: LocalEmbeddingModelLoader;
   readonly now?: () => number;
@@ -26,6 +28,7 @@ export interface AppModuleOptions {
 @Module({})
 export class AppModule {
   static register(config: AppConfig, options: AppModuleOptions = {}): DynamicModule {
+    const llmProvider = options.llmProvider ?? createLlmProvider(config);
     const embeddingsProvider =
       options.embeddingsProvider ?? createEmbeddingsProvider(config, options.localModelLoader);
     return {
@@ -36,6 +39,10 @@ export class AppModule {
         StatusService,
         LazyPrisma,
         HealthService,
+        {
+          provide: LLM_PROVIDER,
+          useValue: llmProvider,
+        },
         {
           provide: EMBEDDINGS_PROVIDER,
           useValue: embeddingsProvider,

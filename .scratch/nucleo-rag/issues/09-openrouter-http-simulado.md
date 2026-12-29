@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 02 — Contratos estrictos, errores tipados y configuración validada; 04 — Migración `vector(384)`, índice HNSW cosine y repositorio único de Chunks.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El puerto `LlmProvider` expone los tipos de mensaje/pedido/resultado y el `FakeLlmProvider` responde de forma determinista con citas reales del top-k y permite respuestas scriptadas para tests.
-- [ ] El adapter OpenRouter construye el pedido OpenAI-compatible con modelo fijado, `max_tokens`, timeout y autorización, sin registrar clave, cuerpo ni headers.
-- [ ] El adapter reintenta como máximo una vez con backoff acotado solo en 429, 5xx o timeout; no reintenta 4xx ni errores de parseo y devuelve error tipado seguro.
-- [ ] No existe fallback automático de OpenRouter al proveedor falso en producción; la configuración exige clave cuando la Generación con OpenRouter está habilitada.
-- [ ] Guardrail/evidencia: `npm test` con HTTP simulado y fetch/espera inyectados cubriendo éxito, 429, 500, timeout, respuesta parcial/malformada, 400 sin reintento, reintento único, cabecera de autorización, modelo y ausencia de clave/cuerpo/headers en errores y logs; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El puerto `LlmProvider` expone los tipos de mensaje/pedido/resultado y el `FakeLlmProvider` responde de forma determinista con citas reales del top-k y permite respuestas scriptadas para tests.
+- [x] El adapter OpenRouter construye el pedido OpenAI-compatible con modelo fijado, `max_tokens`, timeout y autorización, sin registrar clave, cuerpo ni headers.
+- [x] El adapter reintenta como máximo una vez con backoff acotado solo en 429, 5xx o timeout; no reintenta 4xx ni errores de parseo y devuelve error tipado seguro.
+- [x] No existe fallback automático de OpenRouter al proveedor falso en producción; la configuración exige clave cuando la Generación con OpenRouter está habilitada.
+- [x] Guardrail/evidencia: `npm test` con HTTP simulado y fetch/espera inyectados cubriendo éxito, 429, 500, timeout, respuesta parcial/malformada, 400 sin reintento, reintento único, cabecera de autorización, modelo y ausencia de clave/cuerpo/headers en errores y logs; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm test` con la suite HTTP simulada y de los checks canónicos en verde, sin red real ni claves reales.
+**Evidencia de done:** [ticket-09-checks.txt](../../../verification/evidence/nucleo-rag/ticket-09-checks.txt) con la salida real de `npm test` (API 200 tests en 23 archivos, web 2 tests), `npm run db:deploy` sobre base fresca descartable (2 migraciones), `npm run test:db` (31 tests en 5 archivos), `npm run typecheck`, `npm run lint`, `npm run boundaries` (122 módulos, 368 dependencias, 0 violaciones), `npm run deadcode` y `npm run build`, todos con exit code 0; `apps/api/.cache/embeddings` ausente antes y después y base `brief_a_tickets_ticket09_sub` eliminada con conteo 0 en `pg_database`. [ticket-09-review.md](../../../verification/evidence/nucleo-rag/ticket-09-review.md) documenta el diseño (puerto `LlmProvider`, `FakeLlmProvider` determinista con citas reales y respondedor scriptado, adapter OpenRouter con timeout abortado, reintento único de 250 ms solo en 429/5xx/timeout, errores tipados estáticos sin fugas, factoría sin fallback y cableado DI `LLM_PROVIDER`) y los tests herméticos.

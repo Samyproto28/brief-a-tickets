@@ -161,4 +161,34 @@ describe("createTransformersRuntimeFactory", () => {
     expect(await runtime.embed([])).toEqual([]);
     expect(transformersMock.extractor).toHaveBeenCalledTimes(1);
   });
+
+  it("fails before calling pipeline for missing, size-mismatched and hash-mismatched cache artifacts without network", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      throw new Error("network should not be called");
+    });
+    try {
+      for (const scenario of ["missing", "size_mismatch", "hash_mismatch"] as const) {
+        const cacheDir = makeTempDir();
+        const manifest = fixtureManifest(cacheDir);
+        if (scenario === "missing") {
+          rmSync(join(cacheDir, "onnx/model_quantized.onnx"));
+        } else if (scenario === "size_mismatch") {
+          writeFileSync(join(cacheDir, "config.json"), Buffer.from("tampered-size"));
+        } else {
+          writeFileSync(join(cacheDir, "config.json"), Buffer.from('{"hidden_size":385}'));
+        }
+
+        await expect(createTransformersRuntimeFactory(cacheDir, manifest)()).rejects.toMatchObject({
+          name: "ModelArtifactError",
+          issue: scenario,
+        });
+        expect(transformersMock.pipeline).not.toHaveBeenCalled();
+        expect(transformersMock.extractor).not.toHaveBeenCalled();
+        expect(transformersMock.env.allowRemoteModels).toBe(true);
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EMBEDDING_DIMENSION,
   LOCAL_EMBEDDING_ARCHITECTURE,
@@ -38,6 +38,35 @@ function sha256(value: Buffer | string): string {
 
 function unitVector(): number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) => (index === 0 ? 1 : 0));
+}
+
+function fixtureManifest(dir: string): LocalModelManifest {
+  const config = Buffer.from('{"hidden_size":384}');
+  const onnx = Buffer.from("fixture-onnx-q8");
+  mkdirSync(join(dir, "onnx"), { recursive: true });
+  writeFileSync(join(dir, "config.json"), config);
+  writeFileSync(join(dir, "onnx/model_quantized.onnx"), onnx);
+  return {
+    model: LOCAL_EMBEDDING_MODEL,
+    revision: "a".repeat(40),
+    license: "Apache-2.0",
+    quantization: "q8",
+    dimension: 384,
+    files: [
+      {
+        path: "config.json",
+        cachePath: "config.json",
+        sha256: sha256(config),
+        bytes: config.length,
+      },
+      {
+        path: "onnx/model_quint8_avx2.onnx",
+        cachePath: "onnx/model_quantized.onnx",
+        sha256: sha256(onnx),
+        bytes: onnx.length,
+      },
+    ],
+  };
 }
 
 afterEach(() => {
@@ -168,35 +197,6 @@ describe("local embedding model manifest", () => {
 });
 
 describe("local model cache verification", () => {
-  function fixtureManifest(dir: string): LocalModelManifest {
-    const config = Buffer.from('{"hidden_size":384}');
-    const onnx = Buffer.from("fixture-onnx-q8");
-    mkdirSync(join(dir, "onnx"), { recursive: true });
-    writeFileSync(join(dir, "config.json"), config);
-    writeFileSync(join(dir, "onnx/model_quantized.onnx"), onnx);
-    return {
-      model: LOCAL_EMBEDDING_MODEL,
-      revision: "a".repeat(40),
-      license: "Apache-2.0",
-      quantization: "q8",
-      dimension: 384,
-      files: [
-        {
-          path: "config.json",
-          cachePath: "config.json",
-          sha256: sha256(config),
-          bytes: config.length,
-        },
-        {
-          path: "onnx/model_quint8_avx2.onnx",
-          cachePath: "onnx/model_quantized.onnx",
-          sha256: sha256(onnx),
-          bytes: onnx.length,
-        },
-      ],
-    };
-  }
-
   it("accepts a complete cache keyed by cachePath that matches sizes and SHA-256 values", async () => {
     const dir = makeTempDir();
     const manifest = fixtureManifest(dir);
@@ -443,5 +443,61 @@ describe("LocalEmbeddingsProvider", () => {
       name: "ModelArtifactError",
       issue: "missing",
     });
+  });
+
+  it("returns 384 finite numbers for queries and document batches", async () => {
+    const vector = Array.from(
+      { length: EMBEDDING_DIMENSION },
+      (_value, index) => (index + 1) / EMBEDDING_DIMENSION,
+    );
+    const provider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector) }),
+    });
+
+    const query = await provider.embedQuery("liquidación de regalías");
+    const documents = await provider.embedDocuments(["documento uno", "documento dos"]);
+
+    expect(query).toHaveLength(EMBEDDING_DIMENSION);
+    expect(documents).toHaveLength(2);
+    for (const result of [query, ...documents]) {
+      expect(result).toHaveLength(EMBEDDING_DIMENSION);
+      for (const value of result) {
+        expect(typeof value).toBe("number");
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    }
+  });
+
+  it("maps missing, size-mismatched and hash-mismatched cache artifacts to model_unavailable without network", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      throw new Error("network should not be called");
+    });
+    try {
+      for (const scenario of ["missing", "size_mismatch", "hash_mismatch"] as const) {
+        const dir = makeTempDir();
+        const manifest = fixtureManifest(dir);
+        if (scenario === "missing") {
+          rmSync(join(dir, "onnx/model_quantized.onnx"));
+        } else if (scenario === "size_mismatch") {
+          writeFileSync(join(dir, "config.json"), Buffer.from("tampered-size"));
+        } else {
+          writeFileSync(join(dir, "config.json"), Buffer.from('{"hidden_size":385}'));
+        }
+        const loader = new LazyLocalModelLoader(createTransformersRuntimeFactory(dir, manifest));
+        const provider = new LocalEmbeddingsProvider(loader);
+
+        await expect(provider.embedQuery("consulta")).rejects.toSatisfy(
+          (error: unknown) =>
+            error instanceof ProviderError &&
+            error.reason === "model_unavailable" &&
+            error.message === "Provider error" &&
+            !error.message.includes("Model artifact") &&
+            !error.message.includes(dir),
+        );
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

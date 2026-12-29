@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 02 — Contratos estrictos, errores tipados y configuración validada.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El proveedor falso devuelve vectores deterministas de 384 dimensiones, no nulos y normalizados L2, sin red ni estado externo.
-- [ ] La factoría selecciona `fake|local` sin fallback y la composición acepta inyección para tests.
-- [ ] El adapter local maneja prefijos E5, dimensión, finitud, carga perezosa singleton, timeout, y artefacto ausente/corrupto o hash inválido como error tipado sin descarga.
-- [ ] `/health` y `/api/status` con `EMBEDDINGS_PROVIDER=local` no cargan el modelo ni acceden al artefacto.
-- [ ] Guardrail/evidencia: `npm test` con tests del proveedor falso, adapter local simulado y HTTP perezoso (`/api/status` 200, `/health` 503 genérico en hermético, loader nunca llamado); `npm run test:db` con `/health` 200 y loader nunca llamado; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El proveedor falso devuelve vectores deterministas de 384 dimensiones, no nulos y normalizados L2, sin red ni estado externo.
+- [x] La factoría selecciona `fake|local` sin fallback y la composición acepta inyección para tests.
+- [x] El adapter local maneja prefijos E5, dimensión, finitud, carga perezosa singleton, timeout, y artefacto ausente/corrupto o hash inválido como error tipado sin descarga.
+- [x] `/health` y `/api/status` con `EMBEDDINGS_PROVIDER=local` no cargan el modelo ni acceden al artefacto.
+- [x] Guardrail/evidencia: `npm test` con tests del proveedor falso, adapter local simulado y HTTP perezoso (`/api/status` 200, `/health` 503 genérico en hermético, loader nunca llamado); `npm run test:db` con `/health` 200 y loader nunca llamado; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm test`, `npm run test:db` y checks canónicos en verde, con la caché del modelo ausente o inaccesible en las pruebas herméticas.
+**Evidencia de done:** Salidas reales de `npm test`, `npm run test:db` y checks canónicos en verde, con la caché del modelo ausente o inaccesible en las pruebas herméticas: [ticket-05-checks.txt](../../../verification/evidence/nucleo-rag/ticket-05-checks.txt) y [ticket-05-review.md](../../../verification/evidence/nucleo-rag/ticket-05-review.md). **Nota de reconciliación E5 (2026-12-29):** el enunciado de este ticket y partes viejas de `spec.md` mencionan prefijos E5 `query:`/`passage:`, pero la opción B aprobada, `.scratch/nucleo-rag/architecture.md` y `docs/adr/0003-openrouter-ia-y-secretos.md` fijan `ibm-granite/granite-embedding-97m-multilingual-r2` con pooling CLS y sin prefijos; este ticket no agrega prefijos E5 ni cambia modelo, dimensión 384, umbrales ni contratos, y el test del adapter local verifica que pasa consulta y documentos crudos sin prefijos. `spec.md` también usa `FakeEmbeddingProvider` (singular) en una sección; se implementó `FakeEmbeddingsProvider` según `architecture.md` y la discrepancia queda reportada en la revisión.

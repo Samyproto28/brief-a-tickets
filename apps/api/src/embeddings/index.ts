@@ -1,4 +1,6 @@
-export type { EmbeddingsProvider } from "./embeddings.provider.js";
+export { EMBEDDINGS_PROVIDER, type EmbeddingsProvider } from "./embeddings.provider.js";
+export { createEmbeddingsProvider } from "./create-embeddings-provider.js";
+export { FakeEmbeddingsProvider } from "./fake-embeddings.provider.js";
 export {
   EMBEDDING_DIMENSION,
   LOCAL_EMBEDDING_ARCHITECTURE,

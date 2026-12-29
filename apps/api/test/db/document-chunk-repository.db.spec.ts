@@ -53,6 +53,17 @@ function obliqueVector(): readonly number[] {
   return vector;
 }
 
+function constantVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function twoAxisVector(first: number, second: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[0] = first;
+  vector[1] = second;
+  return vector;
+}
+
 function chunk(
   overrides: Partial<PersistableChunk> & { readonly chunkId: string },
 ): PersistableChunk {
@@ -92,6 +103,20 @@ async function listChunkIds(): Promise<readonly string[]> {
     SELECT "chunkId" FROM "DocumentChunk" ORDER BY "chunkId" ASC
   `;
   return rows.map((row) => row.chunkId);
+}
+
+async function rejectedError(action: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await action();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected the repository call to reject");
+}
+
+function expectInvalidEmbeddingError(error: unknown): void {
+  expect(error).toBeInstanceOf(RangeError);
+  expect((error as RangeError).message).toBe("Invalid embedding vector");
 }
 
 describe("DocumentChunk migration", () => {
@@ -184,6 +209,28 @@ describe("DocumentChunkRepository.replaceSource", () => {
       ]),
     ).rejects.toThrow("Invalid embedding vector");
 
+    expect(await listChunkIds()).toEqual(["existing"]);
+  });
+
+  it("rejects zero-norm vectors without modifying the table", async () => {
+    const source = "corpus/music-saas/reglas-de-negocio.md";
+    await repository.replaceSource(source, [chunk({ chunkId: "existing", source })]);
+
+    for (const embedding of [constantVector(0), constantVector(-0)]) {
+      const error = await rejectedError(() =>
+        repository.replaceSource(source, [chunk({ chunkId: "would-replace", source, embedding })]),
+      );
+      expectInvalidEmbeddingError(error);
+      expect(await listChunkIds()).toEqual(["existing"]);
+    }
+
+    const otherSource = "corpus/music-saas/nueva.md";
+    const error = await rejectedError(() =>
+      repository.replaceSource(otherSource, [
+        chunk({ chunkId: "would-insert", source: otherSource, embedding: constantVector(0) }),
+      ]),
+    );
+    expectInvalidEmbeddingError(error);
     expect(await listChunkIds()).toEqual(["existing"]);
   });
 
@@ -287,6 +334,73 @@ describe("DocumentChunkRepository.searchByEmbedding", () => {
       "heading",
       "source",
     ]);
+  });
+
+  it("breaks cosine distance ties by ascending chunkId regardless of insertion order", async () => {
+    await repository.replaceSource("corpus/ties.md", [
+      chunk({ chunkId: "tie-c", source: "corpus/ties.md", embedding: unitVector(0) }),
+      chunk({ chunkId: "tie-a", source: "corpus/ties.md", embedding: unitVector(0) }),
+      chunk({ chunkId: "tie-b", source: "corpus/ties.md", embedding: unitVector(0) }),
+    ]);
+
+    const results = await repository.searchByEmbedding(unitVector(0), 3);
+
+    expect(results.map((result) => result.chunkId)).toEqual(["tie-a", "tie-b", "tie-c"]);
+    expect(results.map((result) => result.distance)).toEqual([0, 0, 0]);
+  });
+
+  it("orders non-normalized vectors by cosine distance independent of magnitude", async () => {
+    await repository.replaceSource("corpus/scales.md", [
+      chunk({
+        chunkId: "opposite-small",
+        source: "corpus/scales.md",
+        embedding: twoAxisVector(-0.25, 0),
+      }),
+      chunk({
+        chunkId: "oblique",
+        source: "corpus/scales.md",
+        embedding: twoAxisVector(6, 8),
+      }),
+      chunk({
+        chunkId: "orthogonal-huge",
+        source: "corpus/scales.md",
+        embedding: twoAxisVector(0, 20),
+      }),
+      chunk({
+        chunkId: "short-same",
+        source: "corpus/scales.md",
+        embedding: twoAxisVector(0.5, 0),
+      }),
+    ]);
+
+    const results = await repository.searchByEmbedding(twoAxisVector(2, 0), 4);
+
+    expect(results.map((result) => result.chunkId)).toEqual([
+      "short-same",
+      "oblique",
+      "orthogonal-huge",
+      "opposite-small",
+    ]);
+    expect(results[0]?.distance).toBeCloseTo(0, 6);
+    expect(results[1]?.distance).toBeCloseTo(0.4, 6);
+    expect(results[2]?.distance).toBeCloseTo(1, 6);
+    expect(results[3]?.distance).toBeCloseTo(2, 6);
+  });
+
+  it("rejects zero-norm query vectors without modifying the table", async () => {
+    await repository.replaceSource("corpus/keep.md", [
+      chunk({ chunkId: "keep", source: "corpus/keep.md", embedding: unitVector(0) }),
+    ]);
+    const idsBefore = await listChunkIds();
+
+    for (const embedding of [constantVector(0), constantVector(-0)]) {
+      const error = await rejectedError(() => repository.searchByEmbedding(embedding, 5));
+      expectInvalidEmbeddingError(error);
+      expect(await listChunkIds()).toEqual(idsBefore);
+    }
+
+    const results = await repository.searchByEmbedding(unitVector(0), 5);
+    expect(results.map((result) => result.chunkId)).toEqual(["keep"]);
   });
 
   it("returns an empty list when the table has no chunks", async () => {

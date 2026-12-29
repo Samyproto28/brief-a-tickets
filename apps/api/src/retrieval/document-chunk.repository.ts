@@ -118,11 +118,19 @@ function serializeVector(embedding: readonly number[]): string {
   }
 
   const components: string[] = [];
+  let hasNonZeroComponent = false;
   for (const value of embedding) {
     if (typeof value !== "number" || !Number.isFinite(value)) {
       throw new RangeError(INVALID_EMBEDDING_ERROR);
     }
+    if (value !== 0) {
+      hasNonZeroComponent = true;
+    }
     components.push(String(value));
+  }
+
+  if (!hasNonZeroComponent) {
+    throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 
   return `[${components.join(",")}]`;

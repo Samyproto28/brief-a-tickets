@@ -100,6 +100,30 @@ describe("DocumentChunkRepository vector validation", () => {
     }
   });
 
+  it("rejects zero-norm vectors including negative zero before touching the database", async () => {
+    const zeroVectors: readonly (readonly number[])[] = [
+      Array.from({ length: EMBEDDING_DIMENSION }, () => 0),
+      Array.from({ length: EMBEDDING_DIMENSION }, () => -0),
+      Array.from({ length: EMBEDDING_DIMENSION }, (_item, index) => (index % 2 === 0 ? 0 : -0)),
+    ];
+
+    for (const embedding of zeroVectors) {
+      const search = createRepository();
+      const searchError = await rejectedError(() =>
+        search.repository.searchByEmbedding(embedding, 5),
+      );
+      expectInvalidEmbeddingError(searchError);
+      expect(search.database.calls).toBe(0);
+
+      const replace = createRepository();
+      const replaceError = await rejectedError(() =>
+        replace.repository.replaceSource("corpus/music-saas/test.md", [chunk({ embedding })]),
+      );
+      expectInvalidEmbeddingError(replaceError);
+      expect(replace.database.calls).toBe(0);
+    }
+  });
+
   it("validates every chunk before opening a transaction", async () => {
     const { repository, database } = createRepository();
 
@@ -160,4 +184,18 @@ describe("DocumentChunkRepository vector validation", () => {
 
 function fillVector(value: unknown): readonly unknown[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+async function rejectedError(action: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await action();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected the repository call to reject");
+}
+
+function expectInvalidEmbeddingError(error: unknown): void {
+  expect(error).toBeInstanceOf(RangeError);
+  expect((error as RangeError).message).toBe("Invalid embedding vector");
 }

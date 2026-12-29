@@ -590,6 +590,7 @@ model DocumentChunk {
   embedding   Unsupported("vector(384)")
 
   @@index([source], map: "DocumentChunk_source_idx")
+  @@index([embedding], map: "DocumentChunk_embedding_hnsw_cosine_idx")
 }
 ```
 

@@ -13,6 +13,7 @@
     "test:db": "node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts",
     "db:deploy": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy",
     "db:migrate": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate dev",
+    "ingest": "node --env-file-if-exists=../../.env --import tsx src/ingestion/ingest-cli.ts",
     "embeddings:fetch": "tsx scripts/fetch-embeddings-model.ts",
     "embeddings:bench": "node dist/embeddings/benchmark-embeddings-model.js"
   },

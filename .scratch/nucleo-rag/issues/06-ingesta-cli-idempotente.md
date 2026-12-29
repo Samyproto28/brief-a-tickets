@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 03 — Corpus sintético de SaaS musical y chunker determinista; 04 — Migración `vector(384)`, índice HNSW cosine y repositorio único de Chunks; 05 — Embeddings falsos, selección de proveedor y carga perezosa sin modelo en salud.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] La carga del Corpus es determinista, en UTF-8 con separadores POSIX, y funciona desde el código fuente y desde el build compilado.
-- [ ] La ingesta usa embeddings por lotes secuenciales acotados, reemplazo transaccional por fuente y limpieza de fuentes obsoletas.
-- [ ] Reingestar el mismo Corpus dos veces deja el mismo conteo y los mismos `chunkId`, sin duplicados ni fuentes ausentes.
-- [ ] El CLI valida configuración, cierra la conexión en `finally` y muestra solo el resumen agregado seguro o error estático con exit code 1.
-- [ ] Guardrail/evidencia: `npm run test:db` con ingesta repetida, comparación de conteo/IDs, limpieza de fuentes ausentes y fallo de proveedor controlado; ejecución real del CLI dos veces contra base de prueba; `npm test` para carga de Corpus/CLI y checks canónicos `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] La carga del Corpus es determinista, en UTF-8 con separadores POSIX, y funciona desde el código fuente y desde el build compilado.
+- [x] La ingesta usa embeddings por lotes secuenciales acotados, reemplazo transaccional por fuente y limpieza de fuentes obsoletas.
+- [x] Reingestar el mismo Corpus dos veces deja el mismo conteo y los mismos `chunkId`, sin duplicados ni fuentes ausentes.
+- [x] El CLI valida configuración, cierra la conexión en `finally` y muestra solo el resumen agregado seguro o error estático con exit code 1.
+- [x] Guardrail/evidencia: `npm run test:db` con ingesta repetida, comparación de conteo/IDs, limpieza de fuentes ausentes y fallo de proveedor controlado; ejecución real del CLI dos veces contra base de prueba; `npm test` para carga de Corpus/CLI y checks canónicos `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm run test:db`, de las dos ejecuciones del CLI con resumen seguro y de los checks canónicos en verde.
+**Evidencia de done:** Salidas reales de `npm run test:db` (25 tests), de las dos ejecuciones reales del CLI desde TypeScript y de las dos desde el build compilado con resumen seguro e idempotencia verificada por `psql`, limpieza de fuente obsoleta, fallo controlado sin fuga y checks canónicos en verde: [ticket-06-checks.txt](../../../verification/evidence/nucleo-rag/ticket-06-checks.txt) y [ticket-06-review.md](../../../verification/evidence/nucleo-rag/ticket-06-review.md). **Desviación aceptada:** `IngestionService` recibe un tercer argumento `chunking: ChunkerOptions` con `config.ingestion.chunkSize/chunkOverlap` según el ticket, aunque `architecture.md` esbozaba dos argumentos para el constructor; se documenta en la revisión sin modificar `architecture.md` fuera del alcance de este ticket.

@@ -10,6 +10,7 @@
         "src/logging/index.ts",
         "src/embeddings/index.ts",
         "src/embeddings/benchmark-embeddings-model.ts",
+        "src/ingestion/index.ts",
         "src/**/*.spec.ts",
         "test/**/*.spec.ts",
         "scripts/**/*.ts"

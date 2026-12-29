@@ -4,12 +4,17 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 08 — Endpoint admin de ingesta con 404, token en tiempo constante, rate limit 429 y body acotado; 11 — Pipeline de Generación estructurada con proveedores falsos y Postgres; 12 — Seam adversarial de inyección de prompt y fuga de centinelas.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] ADR-0003 conserva la decisión original y agrega la actualización completa de `nucleo-rag` con valores reales, licencias, hashes, mediciones y persistencia en Render, cerrando la mención diferida.
-- [ ] El threat model describe solo controles implementados de la slice y deja explícitos los diferidos y riesgos residuales, incluyendo cadena de suministro, admin, generación, citas, inyección, SQL, logs y no persistencia.
-- [ ] El README mínimo documenta dependencia, licencias, manifiesto/hashes, fetch en build y alcance del README completo diferido a lanzamiento.
-- [ ] `WORKFLOW.md` queda reconciliado en §10.2 y su prompt, timeouts/reintentos, §11.6 en embeddings de costo cero y §14 con fallas del modelo local, sin tocar las menciones diferidas de §10.3/§10.4/§10.6.
-- [ ] Guardrail/evidencia: revisión del diff documental contra la evidencia real del benchmark y de los tests; búsqueda en las secciones reconciliadas sin requisitos de embeddings pagos/OpenRouter/1536; `npm run lint` y `npm test` sin regresiones; checks canónicos `npm run typecheck`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] ADR-0003 conserva la decisión original y agrega la actualización completa de `nucleo-rag` con valores reales, licencias, hashes, mediciones y persistencia en Render, cerrando la mención diferida.
+- [x] El threat model describe solo controles implementados de la slice y deja explícitos los diferidos y riesgos residuales, incluyendo cadena de suministro, admin, generación, citas, inyección, SQL, logs y no persistencia.
+- [x] El README mínimo documenta dependencia, licencias, manifiesto/hashes, fetch en build y alcance del README completo diferido a lanzamiento.
+- [x] `WORKFLOW.md` queda reconciliado en §10.2 y su prompt, timeouts/reintentos, §11.6 en embeddings de costo cero y §14 con fallas del modelo local, sin tocar las menciones diferidas de §10.3/§10.4/§10.6.
+- [x] Guardrail/evidencia: revisión del diff documental contra la evidencia real del benchmark y de los tests; búsqueda en las secciones reconciliadas sin requisitos de embeddings pagos/OpenRouter/1536; `npm run lint` y `npm test` sin regresiones; checks canónicos `npm run typecheck`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Diff documental revisado contra ADR-0003, threat model, README, `WORKFLOW.md` y evidencia real; salidas de búsqueda sin menciones obsoletas en secciones reconciliadas y checks canónicos en verde.
+
+- [Checks canónicos y búsquedas](../../../verification/evidence/nucleo-rag/ticket-13-checks.txt)
+- [Revisión del diff documental](../../../verification/evidence/nucleo-rag/ticket-13-review.md)
+
+Nota: el texto histórico del ticket menciona E5, prefijos E5 y licencia MIT; la documentación y la evidencia reales de la slice se reconciliaron a `ibm-granite/granite-embedding-97m-multilingual-r2` (Apache-2.0, sin prefijos E5, 384 dimensiones, q8) sin reescribir este cuerpo histórico del ticket.

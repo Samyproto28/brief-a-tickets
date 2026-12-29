@@ -539,7 +539,7 @@ export interface LlmProvider {
 - `FakeLlmProvider` es determinista y sin red. Por defecto arma una respuesta válida a partir de `request.retrieval.chunks`, con citas que son substrings reales del top-k. Acepta una función `respond?: (request: LlmRequest) => string | Promise<string>` para tests de reparación y de inyección; el caso de staging usa el comportamiento por defecto.
 - `OpenRouterLlmProvider` es el único adapter HTTP OpenAI-compatible. Construye el request de chat completions con `config.llm.model` (`LLM_MODEL`), `messages`, `max_tokens` acotado por `MAX_OUTPUT_TOKENS` y header `Authorization: Bearer <OPENROUTER_API_KEY_DEMO>`. No envía ni registra `retrieval` como metadato adicional; solo los mensajes.
 - El adapter recibe `fetchImpl` y `sleep` inyectables con defaults `globalThis.fetch` y espera acotada. Timeout por intento con `AbortController` y `LLM_TIMEOUT_MS`. Como máximo un reintento con backoff fijo acotado (250 ms) solo ante 429, 5xx o timeout; 4xx y errores de parseo no se reintentan. Agotado, lanza `ProviderError` sin incluir cuerpo crudo, headers, clave ni URL con query. Una respuesta sin `choices[0].message.content` string o JSON inválido del sobre del proveedor se mapea a `PROVIDER_ERROR` (proveedor) o queda como texto crudo para validación del pipeline según corresponda; nunca se loguea contenido.
-- `FakeEmbeddingsProvider` y `LocalEmbeddingsProvider` implementan `EmbeddingsProvider`. El local valida longitud 384, valores finitos y normalización; el fake garantiza vector no nulo y L2=1.
+- `FakeEmbeddingsProvider` y `LocalEmbeddingsProvider` implementan `EmbeddingsProvider`. El local valida longitud 384 y valores finitos; la normalización L2 la aplica el extractor con `normalize: true`; el fake garantiza vector no nulo y L2=1.
 - `createLlmProvider(config)` y `createEmbeddingsProvider(config, localModelLoader?)` son las únicas factorías de selección de adapters; las usan `AppModule` y el CLI. `createApp` permite inyectar `llmProvider`, `embeddingsProvider` y `localModelLoader` para tests sin cambiar la selección de producción.
 - No hay fallback automático de OpenRouter a fake; en producción el fake está prohibido por configuración y un fallo del adapter siempre es `PROVIDER_ERROR`.
 
@@ -658,10 +658,13 @@ export class IngestionService {
   constructor(
     embeddings: EmbeddingsProvider,
     repository: DocumentChunkRepository,
+    chunking: ChunkerOptions,
   );
   ingestCorpus(sourceDir: string): Promise<IngestSummary>;
 }
 ```
+
+`AppModule` arma `IngestionService` pasando `config.ingestion` (`chunkSize` y `chunkOverlap`) como tercer argumento; el CLI usa la misma factoría de configuración.
 
 Flujo único para CLI y admin:
 

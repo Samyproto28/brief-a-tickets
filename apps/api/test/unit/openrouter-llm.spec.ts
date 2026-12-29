@@ -10,7 +10,7 @@ import {
 } from "../../src/llm/index.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const SENTINEL_KEY = "sk-or-v1-SENTINEL_KEY_9f3a";
+const SENTINEL_KEY = "test-sentinel-key";
 const SENTINEL_PROMPT = "SENTINEL_PROMPT_b2c1";
 const SENTINEL_MESSAGE = "SENTINEL_MESSAGE_f7a8";
 const SENTINEL_BRIEF = "SENTINEL_BRIEF_d4e5";

@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 02 — Contratos estrictos, errores tipados y configuración validada; 06 — Ingesta idempotente compartida y CLI segura.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Con admin apagado la ruta responde 404 `NOT_FOUND` antes de parser, rate limit o auth; con Generación apagada el middleware deja preparado el 503 `GENERATION_DISABLED`.
-- [ ] El parser global limita el body a 16 KB con 413 `PAYLOAD_TOO_LARGE` y JSON roto con 400 `BAD_REQUEST`, ambos con mensajes estáticos.
-- [ ] El endpoint admin aplica rate limit 5/60 s con 429 `RATE_LIMITED`, luego Bearer en tiempo constante con 401 `UNAUTHORIZED` y finalmente reingesta el Corpus fijado respondiendo 200 con resumen.
-- [ ] Los rechazos de configuración (admin en producción o sin token) fallan al arrancar y no se loguean token, headers, IP ni contenido.
-- [ ] Guardrail/evidencia: `npm test` HTTP sin DB para 404, 401, 429, 413, configuración inválida y comparación de token; `npm run test:db` para 200, reingesta fijada idempotente, ruta del cliente ignorada y ausencia de centinelas en logs; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Con admin apagado la ruta responde 404 `NOT_FOUND` antes de parser, rate limit o auth; con Generación apagada el middleware deja preparado el 503 `GENERATION_DISABLED`.
+- [x] El parser global limita el body a 16 KB con 413 `PAYLOAD_TOO_LARGE` y JSON roto con 400 `BAD_REQUEST`, ambos con mensajes estáticos.
+- [x] El endpoint admin aplica rate limit 5/60 s con 429 `RATE_LIMITED`, luego Bearer en tiempo constante con 401 `UNAUTHORIZED` y finalmente reingesta el Corpus fijado respondiendo 200 con resumen.
+- [x] Los rechazos de configuración (admin en producción o sin token) fallan al arrancar y no se loguean token, headers, IP ni contenido.
+- [x] Guardrail/evidencia: `npm test` HTTP sin DB para 404, 401, 429, 413, configuración inválida y comparación de token; `npm run test:db` para 200, reingesta fijada idempotente, ruta del cliente ignorada y ausencia de centinelas en logs; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de los tests HTTP herméticos, de `npm run test:db` y de los checks canónicos en verde.
+**Evidencia de done:** [ticket-08-checks.txt](../../../verification/evidence/nucleo-rag/ticket-08-checks.txt) con la salida real de `npm test` (API 167 tests en 20 archivos, web 2 tests), `npm run db:deploy` sobre base fresca descartable (2 migraciones), `npm run test:db` dos veces consecutivas sobre esa misma base (31 tests en 5 archivos en cada corrida), spec enfocado `test/db/admin-ingest.db.spec.ts --reporter=verbose` (3/3), `npm run typecheck`, `npm run lint`, `npm run boundaries` (114 módulos, 339 dependencias, 0 violaciones), `npm run deadcode` y `npm run build`, todos con exit code 0; `apps/api/.cache/embeddings` ausente antes y después y base `brief_a_tickets_ticket08_sub` eliminada con conteo 0 en `pg_database`. [ticket-08-review.md](../../../verification/evidence/nucleo-rag/ticket-08-review.md) documenta el diseño (parser JSON global de 16 KB, gates normalizados, Bearer en tiempo constante con SHA-256, rate limit 5/60 s con reloj inyectado, mapeo `ProviderError` → 502 y otros → 500, `now?: () => number` en epoch ms, config intacta) y los tests HTTP y de DB.

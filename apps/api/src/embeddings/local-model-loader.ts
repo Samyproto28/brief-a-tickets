@@ -5,6 +5,7 @@ import path from "node:path";
 import { ProviderError } from "../providers/provider-error.js";
 import {
   LOCAL_EMBEDDING_MANIFEST,
+  LOCAL_EMBEDDING_POOLING,
   type LocalModelFile,
   type LocalModelManifest,
 } from "./local-model-manifest.js";
@@ -49,6 +50,7 @@ export interface LocalEmbeddingModelLoader {
 
 export interface ModelFileVerification {
   readonly path: string;
+  readonly cachePath: string;
   readonly bytes: number;
   readonly sha256: string;
 }
@@ -85,7 +87,8 @@ export async function sha256File(filePath: string): Promise<{ bytes: number; sha
 }
 
 export async function verifyModelFile(cacheDir: string, file: LocalModelFile): Promise<void> {
-  const target = resolveModelFilePath(cacheDir, file.path);
+  resolveModelFilePath(cacheDir, file.path);
+  const target = resolveModelFilePath(cacheDir, file.cachePath);
   let stats;
   try {
     stats = await lstat(target);
@@ -135,15 +138,28 @@ export async function verifyLocalModelCache(
     throw new ModelArtifactError("invalid_manifest", "Model manifest has no files");
   }
 
-  const seen = new Set<string>();
+  const seenPaths = new Set<string>();
+  const seenCachePaths = new Set<string>();
   const verified: ModelFileVerification[] = [];
   for (const file of manifest.files) {
-    if (seen.has(file.path)) {
+    if (seenPaths.has(file.path)) {
       throw new ModelArtifactError("invalid_manifest", "Model manifest has duplicate file paths");
     }
-    seen.add(file.path);
+    if (seenCachePaths.has(file.cachePath)) {
+      throw new ModelArtifactError(
+        "invalid_manifest",
+        "Model manifest has duplicate cache file paths",
+      );
+    }
+    seenPaths.add(file.path);
+    seenCachePaths.add(file.cachePath);
     await verifyModelFile(cacheDir, file);
-    verified.push({ path: file.path, bytes: file.bytes, sha256: file.sha256 });
+    verified.push({
+      path: file.path,
+      cachePath: file.cachePath,
+      bytes: file.bytes,
+      sha256: file.sha256,
+    });
   }
   return verified;
 }
@@ -216,7 +232,10 @@ export function createTransformersRuntimeFactory(
         if (texts.length === 0) {
           return [];
         }
-        const output = await extractor([...texts], { pooling: "mean", normalize: true });
+        const output = await extractor([...texts], {
+          pooling: LOCAL_EMBEDDING_POOLING,
+          normalize: true,
+        });
         const values = output.tolist() as unknown;
         if (
           !Array.isArray(values) ||

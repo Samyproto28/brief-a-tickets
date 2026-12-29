@@ -1,10 +1,13 @@
 export type { EmbeddingsProvider } from "./embeddings.provider.js";
 export {
   EMBEDDING_DIMENSION,
+  LOCAL_EMBEDDING_ARCHITECTURE,
   LOCAL_EMBEDDING_LICENSE,
   LOCAL_EMBEDDING_MANIFEST,
   LOCAL_EMBEDDING_MODEL,
+  LOCAL_EMBEDDING_ONNX_CACHE_FILE,
   LOCAL_EMBEDDING_ONNX_FILE,
+  LOCAL_EMBEDDING_POOLING,
   LOCAL_EMBEDDING_QUANTIZATION,
   LOCAL_EMBEDDING_REVISION,
   type LocalModelFile,
@@ -28,8 +31,6 @@ export {
 export {
   DEFAULT_EMBEDDINGS_TIMEOUT_MS,
   LocalEmbeddingsProvider,
-  PASSAGE_PREFIX,
-  QUERY_PREFIX,
   type LocalEmbeddingsProviderOptions,
 } from "./local-embeddings.provider.js";
 export { apiPackageRoot, localEmbeddingModelCacheDir } from "./model-paths.js";

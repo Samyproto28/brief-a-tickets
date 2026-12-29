@@ -1,12 +1,16 @@
 export const EMBEDDING_DIMENSION = 384 as const;
-export const LOCAL_EMBEDDING_MODEL = "Xenova/multilingual-e5-small";
-export const LOCAL_EMBEDDING_LICENSE = "MIT";
-export const LOCAL_EMBEDDING_REVISION = "761b726dd34fb83930e26aab4e9ac3899aa1fa78";
+export const LOCAL_EMBEDDING_MODEL = "ibm-granite/granite-embedding-97m-multilingual-r2";
+export const LOCAL_EMBEDDING_LICENSE = "Apache-2.0";
+export const LOCAL_EMBEDDING_REVISION = "d0638e6c9b1f30388df3fd3187951b547c422883";
 export const LOCAL_EMBEDDING_QUANTIZATION = "q8" as const;
-export const LOCAL_EMBEDDING_ONNX_FILE = "onnx/model_quantized.onnx";
+export const LOCAL_EMBEDDING_ARCHITECTURE = "ModernBertModel";
+export const LOCAL_EMBEDDING_POOLING = "cls" as const;
+export const LOCAL_EMBEDDING_ONNX_FILE = "onnx/model_quint8_avx2.onnx";
+export const LOCAL_EMBEDDING_ONNX_CACHE_FILE = "onnx/model_quantized.onnx";
 
 export interface LocalModelFile {
   readonly path: string;
+  readonly cachePath: string;
   readonly sha256: string;
   readonly bytes: number;
 }
@@ -28,29 +32,46 @@ export const LOCAL_EMBEDDING_MANIFEST = Object.freeze({
   dimension: EMBEDDING_DIMENSION,
   files: Object.freeze([
     Object.freeze({
+      path: "1_Pooling/config.json",
+      cachePath: "1_Pooling/config.json",
+      sha256: "8bc5c9a40814fcf48d2fbe7cfeff4bee6736c3c2a823ba0ce098985c59d12ab7",
+      bytes: 313,
+    }),
+    Object.freeze({
       path: "config.json",
-      sha256: "cb99455288675345e1a4f411438d5d0adbba5fbd3a67ea4fb03c015433b996c1",
-      bytes: 658,
+      cachePath: "config.json",
+      sha256: "de948b0bdc6f356afad7a84b276d8dd7e7fe10fb9add1bb5e610621c28e41ebc",
+      bytes: 1216,
+    }),
+    Object.freeze({
+      path: "config_sentence_transformers.json",
+      cachePath: "config_sentence_transformers.json",
+      sha256: "93a59cbc7d82a47a7148719d9b21c0f2f111121e495b3918143184f4cd0ea25e",
+      bytes: 283,
     }),
     Object.freeze({
       path: LOCAL_EMBEDDING_ONNX_FILE,
-      sha256: "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
-      bytes: 118308185,
+      cachePath: LOCAL_EMBEDDING_ONNX_CACHE_FILE,
+      sha256: "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+      bytes: 98247878,
     }),
     Object.freeze({
       path: "special_tokens_map.json",
-      sha256: "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7",
-      bytes: 167,
+      cachePath: "special_tokens_map.json",
+      sha256: "013787ee251ff611722479197c00853b62113ad303cb0a36524231783c676c69",
+      bytes: 871,
     }),
     Object.freeze({
       path: "tokenizer.json",
-      sha256: "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
-      bytes: 17082730,
+      cachePath: "tokenizer.json",
+      sha256: "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
+      bytes: 25301672,
     }),
     Object.freeze({
       path: "tokenizer_config.json",
-      sha256: "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
-      bytes: 443,
+      cachePath: "tokenizer_config.json",
+      sha256: "6ed69389e30a8ecabfce2f9ebcdf0c908b34056f24d994340f2f216521c057d5",
+      bytes: 12860,
     }),
   ]),
 }) satisfies LocalModelManifest;

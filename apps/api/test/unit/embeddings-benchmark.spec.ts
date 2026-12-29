@@ -7,6 +7,7 @@ import {
   BENCHMARK_MAX_PEAK_RSS_MB,
   evaluateBenchmarkBudget,
   parseProcVmHwmBytes,
+  verifyNoPrefixes,
 } from "../../src/embeddings/benchmark-embeddings-model.js";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,20 @@ describe("benchmark OS memory and budgets", () => {
   });
 });
 
+describe("benchmark no-prefix verification", () => {
+  it("accepts raw query and passage calls and rejects E5-prefixed calls", () => {
+    const query = "consulta de prueba";
+    const passage = "documento de prueba";
+
+    expect(verifyNoPrefixes([[query], [passage], [query]], query, passage)).toBe(true);
+    expect(verifyNoPrefixes([[`query: ${query}`], [passage], [query]], query, passage)).toBe(false);
+    expect(verifyNoPrefixes([[query], [`passage: ${passage}`], [query]], query, passage)).toBe(
+      false,
+    );
+    expect(verifyNoPrefixes([[query], [passage]], query, passage)).toBe(false);
+  });
+});
+
 describe("ticket 01 deploy guardrails", () => {
   it("fetches the model only in api-prod and keeps api-staging without download", () => {
     const renderYaml = readFileSync(join(REPO_ROOT, "render.yaml"), "utf8");
@@ -70,6 +85,16 @@ describe("ticket 01 deploy guardrails", () => {
   it("keeps the local model cache ignored by git", () => {
     const gitignore = readFileSync(join(REPO_ROOT, ".gitignore"), "utf8");
     expect(gitignore).toMatch(/^\.cache\/$/m);
+  });
+
+  it("keeps the A4 and B Render logs tracked through gitignore exceptions", () => {
+    const gitignore = readFileSync(join(REPO_ROOT, ".gitignore"), "utf8");
+    expect(gitignore).toContain(
+      "!verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a4.log",
+    );
+    expect(gitignore).toContain(
+      "!verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-b.log",
+    );
   });
 
   it("runs the benchmark compiled with Node from dist instead of tsx", () => {

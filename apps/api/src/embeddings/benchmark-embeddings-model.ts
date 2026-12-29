@@ -4,12 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   LazyLocalModelLoader,
+  LOCAL_EMBEDDING_ARCHITECTURE,
   LOCAL_EMBEDDING_MANIFEST,
+  LOCAL_EMBEDDING_POOLING,
   LOCAL_MODEL_SESSION_OPTIONS,
   LocalEmbeddingsProvider,
-  PASSAGE_PREFIX,
   ProviderError,
-  QUERY_PREFIX,
   createTransformersRuntimeFactory,
   localEmbeddingModelCacheDir,
   type LocalModelFile,
@@ -43,6 +43,7 @@ export interface BenchmarkBudgetResult {
 
 export interface BenchmarkFileDigest {
   readonly path: string;
+  readonly cachePath: string;
   readonly sha256: string;
   readonly bytes: number;
 }
@@ -50,6 +51,8 @@ export interface BenchmarkFileDigest {
 export interface BenchmarkResult {
   readonly model: string;
   readonly revision: string;
+  readonly architecture: string;
+  readonly pooling: string;
   readonly dimension: number;
   readonly quantization: string;
   readonly sessionOptions: typeof LOCAL_MODEL_SESSION_OPTIONS;
@@ -65,7 +68,7 @@ export interface BenchmarkResult {
   readonly loadAndFirstEmbeddingMs: number;
   readonly dimensionVerified: boolean;
   readonly normalizedL2: boolean;
-  readonly prefixesVerified: boolean;
+  readonly noPrefixesVerified: boolean;
   readonly deterministic: boolean;
   readonly thresholds: {
     readonly maxPeakRssMb: number;
@@ -137,7 +140,28 @@ function maxAbsDiff(left: readonly number[], right: readonly number[]): number {
   return max;
 }
 
-function wrapRuntimeForPrefixCheck(inner: LocalModelRuntime, calls: string[][]): LocalModelRuntime {
+export function verifyNoPrefixes(
+  calls: readonly (readonly string[])[],
+  query: string,
+  passage: string,
+): boolean {
+  const expected = [query, passage, query] as const;
+  return (
+    calls.length === expected.length &&
+    expected.every((input, index) => {
+      const received = calls[index]?.[0];
+      return (
+        calls[index]?.length === 1 &&
+        received === input &&
+        received !== undefined &&
+        !received.startsWith("query: ") &&
+        !received.startsWith("passage: ")
+      );
+    })
+  );
+}
+
+function wrapRuntimeForCallCapture(inner: LocalModelRuntime, calls: string[][]): LocalModelRuntime {
   return {
     async embed(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
       calls.push([...texts]);
@@ -152,7 +176,7 @@ export async function runBenchmark(): Promise<BenchmarkResult> {
   const calls: string[][] = [];
   const createRuntime = createTransformersRuntimeFactory(cacheDir, manifest);
   const loader = new LazyLocalModelLoader(async () =>
-    wrapRuntimeForPrefixCheck(await createRuntime(), calls),
+    wrapRuntimeForCallCapture(await createRuntime(), calls),
   );
   const provider = new LocalEmbeddingsProvider(loader);
 
@@ -174,24 +198,18 @@ export async function runBenchmark(): Promise<BenchmarkResult> {
     secondQuery.length === manifest.dimension;
   const normalizedL2 =
     isUnitNorm(firstQuery) && isUnitNorm(firstPassage) && isUnitNorm(secondQuery);
-  const prefixesVerified =
-    calls.length === 3 &&
-    calls[0]?.[0] === `${QUERY_PREFIX}${BENCHMARK_QUERY}` &&
-    calls[0]?.length === 1 &&
-    calls[1]?.[0] === `${PASSAGE_PREFIX}${BENCHMARK_PASSAGE}` &&
-    calls[1]?.length === 1 &&
-    calls[2]?.[0] === `${QUERY_PREFIX}${BENCHMARK_QUERY}` &&
-    calls[2]?.length === 1;
+  const noPrefixesVerified = verifyNoPrefixes(calls, BENCHMARK_QUERY, BENCHMARK_PASSAGE);
   const deterministic = maxAbsDiff(firstQuery, secondQuery) <= DETERMINISM_TOLERANCE;
 
   const memory = await readOsMemory();
   const peakRssBytes = Math.max(memory.rssBytes, memory.vmHwmBytes ?? 0);
   const budget = evaluateBenchmarkBudget({ peakRssBytes, loadAndFirstEmbeddingMs });
   const passed =
-    budget.passed && dimensionVerified && normalizedL2 && prefixesVerified && deterministic;
+    budget.passed && dimensionVerified && normalizedL2 && noPrefixesVerified && deterministic;
 
   const files: BenchmarkFileDigest[] = manifest.files.map((file: LocalModelFile) => ({
     path: file.path,
+    cachePath: file.cachePath,
     sha256: file.sha256,
     bytes: file.bytes,
   }));
@@ -199,6 +217,8 @@ export async function runBenchmark(): Promise<BenchmarkResult> {
   return {
     model: manifest.model,
     revision: manifest.revision,
+    architecture: LOCAL_EMBEDDING_ARCHITECTURE,
+    pooling: LOCAL_EMBEDDING_POOLING,
     dimension: manifest.dimension,
     quantization: manifest.quantization,
     sessionOptions: LOCAL_MODEL_SESSION_OPTIONS,
@@ -215,7 +235,7 @@ export async function runBenchmark(): Promise<BenchmarkResult> {
     loadAndFirstEmbeddingMs: roundTo(loadAndFirstEmbeddingMs, 2),
     dimensionVerified,
     normalizedL2,
-    prefixesVerified,
+    noPrefixesVerified,
     deterministic,
     thresholds: {
       maxPeakRssMb: BENCHMARK_MAX_PEAK_RSS_MB,

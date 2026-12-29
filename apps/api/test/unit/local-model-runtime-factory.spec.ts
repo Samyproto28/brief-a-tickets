@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,12 +60,22 @@ function fixtureManifest(dir: string): LocalModelManifest {
   return {
     model: LOCAL_EMBEDDING_MODEL,
     revision: "a".repeat(40),
-    license: "MIT",
+    license: "Apache-2.0",
     quantization: "q8",
     dimension: 384,
     files: [
-      { path: "config.json", sha256: sha256(config), bytes: config.length },
-      { path: "onnx/model_quantized.onnx", sha256: sha256(onnx), bytes: onnx.length },
+      {
+        path: "config.json",
+        cachePath: "config.json",
+        sha256: sha256(config),
+        bytes: config.length,
+      },
+      {
+        path: "onnx/model_quint8_avx2.onnx",
+        cachePath: "onnx/model_quantized.onnx",
+        sha256: sha256(onnx),
+        bytes: onnx.length,
+      },
     ],
   };
 }
@@ -91,6 +101,8 @@ describe("createTransformersRuntimeFactory", () => {
   it("passes option A4 session_options to pipeline and configures the local cache env", async () => {
     const cacheDir = makeTempDir();
     const manifest = fixtureManifest(cacheDir);
+    expect(existsSync(join(cacheDir, "onnx/model_quantized.onnx"))).toBe(true);
+    expect(existsSync(join(cacheDir, "onnx/model_quint8_avx2.onnx"))).toBe(false);
 
     await createTransformersRuntimeFactory(cacheDir, manifest)();
 
@@ -129,7 +141,7 @@ describe("createTransformersRuntimeFactory", () => {
     });
   });
 
-  it("runs the extractor with mean pooling and normalization and returns its vectors", async () => {
+  it("runs the extractor with CLS pooling and normalization and returns its vectors", async () => {
     const cacheDir = makeTempDir();
     const manifest = fixtureManifest(cacheDir);
 
@@ -138,7 +150,7 @@ describe("createTransformersRuntimeFactory", () => {
 
     expect(transformersMock.extractor).toHaveBeenCalledTimes(1);
     expect(transformersMock.extractor).toHaveBeenCalledWith(["consulta", "documento"], {
-      pooling: "mean",
+      pooling: "cls",
       normalize: true,
     });
     expect(vectors).toEqual([

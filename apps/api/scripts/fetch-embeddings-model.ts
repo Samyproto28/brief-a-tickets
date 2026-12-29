@@ -160,7 +160,7 @@ async function downloadAndVerifyFile(options: {
   readonly fetchImpl: FetchLike;
 }): Promise<void> {
   const { file, url, cacheDir, fetchImpl } = options;
-  const destination = resolveModelFilePath(cacheDir, file.path);
+  const destination = resolveModelFilePath(cacheDir, file.cachePath);
   await mkdir(path.dirname(destination), { recursive: true });
   const tempPath = path.join(
     path.dirname(destination),
@@ -235,22 +235,33 @@ export async function fetchEmbeddingsModel(
     throw new ModelFetchError("Model manifest has no files");
   }
 
-  const seen = new Set<string>();
-  const files: FetchedModelFile[] = [];
+  const seenPaths = new Set<string>();
+  const seenCachePaths = new Set<string>();
+  const planned: { file: LocalModelFile; url: URL }[] = [];
   for (const file of manifest.files) {
-    if (seen.has(file.path)) {
+    if (seenPaths.has(file.path)) {
       throw new ModelFetchError("Model manifest contains duplicate file paths");
     }
-    seen.add(file.path);
+    if (seenCachePaths.has(file.cachePath)) {
+      throw new ModelFetchError("Model manifest contains duplicate cache paths");
+    }
+    seenPaths.add(file.path);
+    seenCachePaths.add(file.cachePath);
     try {
       resolveModelFilePath(cacheDir, file.path);
+      resolveModelFilePath(cacheDir, file.cachePath);
     } catch {
       throw new ModelFetchError("Invalid model artifact path");
     }
-    const url = buildModelFileUrl(manifest, file);
+    planned.push({ file, url: buildModelFileUrl(manifest, file) });
+  }
+
+  const files: FetchedModelFile[] = [];
+  for (const { file, url } of planned) {
     if (await existingFileIsValid(cacheDir, file)) {
       files.push({
         path: file.path,
+        cachePath: file.cachePath,
         bytes: file.bytes,
         sha256: file.sha256,
         downloaded: false,
@@ -265,6 +276,7 @@ export async function fetchEmbeddingsModel(
     }
     files.push({
       path: file.path,
+      cachePath: file.cachePath,
       bytes: file.bytes,
       sha256: file.sha256,
       downloaded: true,

@@ -4,8 +4,6 @@ import { EMBEDDING_DIMENSION } from "./local-model-manifest.js";
 import type { LocalEmbeddingModelLoader, LocalModelRuntime } from "./local-model-loader.js";
 
 export const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10_000;
-export const QUERY_PREFIX = "query: ";
-export const PASSAGE_PREFIX = "passage: ";
 
 export interface LocalEmbeddingsProviderOptions {
   readonly timeoutMs?: number;
@@ -23,7 +21,7 @@ export class LocalEmbeddingsProvider implements EmbeddingsProvider {
 
   async embedQuery(text: string): Promise<readonly number[]> {
     const runtime = await this.getRuntime();
-    const vectors = await this.runInference(runtime, [`${QUERY_PREFIX}${text}`]);
+    const vectors = await this.runInference(runtime, [text]);
     const vector = vectors[0];
     if (vectors.length !== 1 || vector === undefined) {
       throw new ProviderError("invalid_vector");
@@ -36,8 +34,7 @@ export class LocalEmbeddingsProvider implements EmbeddingsProvider {
       return [];
     }
     const runtime = await this.getRuntime();
-    const prefixed = texts.map((text) => `${PASSAGE_PREFIX}${text}`);
-    const vectors = await this.runInference(runtime, prefixed);
+    const vectors = await this.runInference(runtime, [...texts]);
     if (vectors.length !== texts.length) {
       throw new ProviderError("invalid_vector");
     }

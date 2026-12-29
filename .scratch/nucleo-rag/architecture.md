@@ -1,0 +1,844 @@
+# Arquitectura — nucleo-rag
+
+Slice: `nucleo-rag` · Tag de inicio: `nucleo-rag-start` · Estado: propuesta aprobada para implementación
+Spec de referencia: `.scratch/nucleo-rag/spec.md`
+Autoridad técnica: `docs/adr/0003-openrouter-ia-y-secretos.md` prevalece sobre `WORKFLOW.md §10.2` donde contradiga.
+
+## Contexto y restricciones
+
+La base existente ya tiene configuración Zod con flags apagadas por defecto, `LazyPrisma`, logger JSON con allowlist, errores HTTP estáticos, `GET /health` y `GET /api/status`, API NestJS y contratos framework-free. Esta slice agrega el núcleo de RAG sin UI, sin BYOK, sin rate limit de Generación/Demo/BYOK, sin topes de gasto, sin suite de evals y sin habilitar producción.
+
+Restricciones que gobiernan la forma:
+
+- OpenRouter se usa solo como adapter LLM OpenAI-compatible; `LLM_MODEL=google/gemma-4-26b-a4b-it:free` queda fijado. No existe adapter de embeddings de OpenRouter ni `OPENROUTER_API_KEY_EMBEDDINGS`.
+- Los embeddings son de costo cero, siempre server-side, con `EMBEDDINGS_PROVIDER=fake|local`; dimensión única 384.
+- Render Free es 0.1 CPU y 512 MB, con filesystem de runtime efímero. El modelo local se carga de forma perezosa, no se descarga en runtime y su artefacto se fija por revisión y SHA-256.
+- El Brief, la respuesta del LLM y cualquier texto asociado se tratan como datos no confiables. La salida se valida con Zod estricto, las citas se verifican contra Chunks recuperados y nunca se persisten Briefs ni resultados.
+- `npm test` es hermético sin red, claves ni DB; `npm run test:db` usa PostgreSQL real con `pgvector`; el benchmark del modelo real es opt-in y no corre en CI.
+- El primer ticket/spike de modelo es bloqueante: sin benchmark verde no se desbloquea la migración `vector(384)` ni los tickets de embeddings.
+
+## Alternativas de arquitectura
+
+### Alternativa A — Núcleo explícito con puertos, adapters y un solo dueño de cada estado (elegida)
+
+- La configuración sigue siendo un borde puro que valida una vez y devuelve `AppConfig` inmutable; se extiende con los parámetros de ingestión, retrieval, timeouts y límites.
+- Los contratos Zod viven en `packages/contracts` y son la única definición de `GenerationRequest`, `TicketSet`, `GenerationResponse`, resumen de ingesta y códigos de error.
+- Hay puertos explícitos `LlmProvider` y `EmbeddingsProvider` con adapters concretos:
+  - LLM: `FakeLlmProvider` determinista sin red y `OpenRouterLlmProvider` HTTP con fetch inyectable, timeout y un solo reintento acotado.
+  - Embeddings: `FakeEmbeddingsProvider` determinista de 384 dimensiones y `LocalEmbeddingsProvider` con `Xenova/multilingual-e5-small` ONNX int8, prefijos E5 y carga perezosa mediante un loader singleton.
+- El chunker, el verificador de citas y el constructor de prompt son funciones puras sin Nest ni Prisma. El pipeline de Generación es un servicio que orquesta retrieval, LLM, parseo, verificación, reparación única y resolución de fuentes.
+- Un único `DocumentChunkRepository` es dueño de todo el SQL de `DocumentChunk`, incluidas las escrituras vectoriales y la búsqueda coseno parametrizada. Los servicios no arman SQL.
+- Un único `IngestionService` es compartido por el CLI y el endpoint admin; cambia solo el borde que lo invoca y la fuente de la ruta.
+- La composición se hace en `createApp`/`AppModule.register(config, options)` y en una factoría explícita de providers reutilizada por el CLI. `main.ts` y el CLI son los únicos entrypoints que leen `process.env` y llaman a `parseConfig`; el resto consume `AppConfig`.
+- Los seams de prueba quedan en los bordes más altos: HTTP con Postgres y proveedores falsos para el pipeline, fetch simulado para OpenRouter, HTTP sin DB para admin y lazy-load, y funciones puras para chunker/verificador/contratos.
+
+### Alternativa B — Servicio RAG monolítico con adapters inline y modelo en proceso (descartada)
+
+- Un único `RagService` concentra ingesta, chunking, llamadas a Prisma con SQL armado en el mismo servicio, construcción de prompt, llamada a OpenRouter/transformers, parseo, verificación, reparación y auth admin.
+- Los adapters se crean dentro del servicio según `config` con `switch`, y el pipeline de transformers se importa de forma estática o se inicializa al construir el provider Nest.
+- El CLI duplica la lógica de ingesta o importa el servicio Nest; el endpoint admin y el CLI no comparten exactamente el mismo camino.
+- Es más corto en cantidad de archivos, pero tiene varios dueños de estado y responsabilidades mezcladas: riesgo alto de cargar el modelo en boot (`/health` y `/api/status` dejarían de ser livianos), de filtrar contenido en errores o logs, de concatenar SQL vectorial, de reintentar de más y de que los tests de pipeline dependan del contenedor Nest completo y de overrides globales.
+- Un sidecar Python/ONNX separado también se descarta: suma un servicio, memoria y un nuevo borde de red/deploy sobre Render Free sin resolver ningún problema que el runtime Node ya cubra.
+
+### Decisión y rationale
+
+Se elige **A**. Cada estado tiene un dueño claro: contratos en el paquete compartido, SQL en el repositorio de Chunks, selección de proveedores en la factoría, carga del modelo en el loader singleton, orquestación en `GenerationService` e ingesta en `IngestionService`. Las funciones puras (chunker, verificador, prompt) se prueban sin Nest ni DB; el pipeline se prueba en HTTP con Postgres real y proveedores falsos; el adapter OpenRouter se prueba con fetch simulado. La carga perezosa y el presupuesto del modelo se pueden verificar directamente, sin que el contenedor Nest ni el arranque de la API toquen el artefacto.
+
+## Mapa de módulos y rutas reales
+
+```text
+corpus/
+└── music-saas/
+    ├── schema.prisma
+    ├── reglas-de-negocio.md
+    ├── arquitectura.md
+    └── flujos.md
+
+packages/contracts/src/
+├── generation.ts                 # GenerationRequest, TicketSet, GenerationResponse, fuentes y meta
+├── ingestion.ts                  # IngestSummary
+├── errors.ts                     # códigos de error ampliados
+└── index.ts                      # reexporta la superficie pública
+
+apps/api/
+├── package.json                  # scripts ingest, embeddings:fetch, embeddings:bench
+├── scripts/
+│   ├── fetch-embeddings-model.ts # fetch explícito por revisión + SHA-256
+│   └── benchmark-embeddings-model.ts # benchmark opt-in de RSS/cold start
+├── prisma/
+│   ├── schema.prisma             # modelo DocumentChunk con vector(384)
+│   └── migrations/
+│       └── 20261229000000_add_document_chunks/migration.sql
+├── src/
+│   ├── main.ts                   # entrypoint HTTP; único que parsea process.env
+│   ├── app.ts                    # composition root HTTP y middleware de borde
+│   ├── app.module.ts             # DI de controllers, servicios y providers
+│   ├── config/
+│   │   ├── env.ts                # esquema Zod y AppConfig extendido
+│   │   ├── env.spec.ts
+│   │   ├── app-config.ts
+│   │   └── index.ts
+│   ├── providers/
+│   │   └── provider-error.ts     # ProviderError interno, nunca serializado
+│   ├── llm/
+│   │   ├── llm.provider.ts       # puerto y tipos
+│   │   ├── fake-llm.provider.ts
+│   │   ├── openrouter-llm.provider.ts
+│   │   ├── create-llm-provider.ts
+│   │   └── index.ts
+│   ├── embeddings/
+│   │   ├── embeddings.provider.ts
+│   │   ├── fake-embeddings.provider.ts
+│   │   ├── local-embeddings.provider.ts
+│   │   ├── local-model-manifest.ts
+│   │   ├── local-model-loader.ts
+│   │   ├── model-paths.ts
+│   │   ├── create-embeddings-provider.ts
+│   │   └── index.ts
+│   ├── ingestion/
+│   │   ├── chunker.ts
+│   │   ├── corpus-loader.ts
+│   │   ├── corpus-paths.ts
+│   │   ├── ingestion.service.ts
+│   │   ├── ingest-cli.ts         # entrypoint CLI; parsea process.env como main.ts
+│   │   ├── admin-ingest.controller.ts
+│   │   ├── admin-auth.ts
+│   │   ├── admin-rate-limit.ts
+│   │   └── index.ts
+│   ├── retrieval/
+│   │   ├── document-chunk.repository.ts
+│   │   ├── retrieval.service.ts
+│   │   └── index.ts
+│   ├── generation/
+│   │   ├── prompt.ts
+│   │   ├── citation-verifier.ts
+│   │   ├── generation.service.ts
+│   │   ├── generations.controller.ts
+│   │   └── index.ts
+│   ├── http/
+│   │   ├── api-http.exception.ts # definiciones de los códigos nuevos
+│   │   ├── api-exception.filter.ts
+│   │   ├── feature-gate.middleware.ts
+│   │   └── json-body.ts          # parser JSON 16 KB + error handler estático
+│   ├── logging/                  # se mantiene la allowlist existente
+│   └── health/ y status/         # sin cambios funcionales
+└── test/
+    ├── unit/
+    │   ├── chunker.spec.ts
+    │   ├── citation-verifier.spec.ts
+    │   ├── contracts.spec.ts
+    │   ├── prompt.spec.ts
+    │   ├── fake-embeddings.spec.ts
+    │   ├── local-embeddings.spec.ts
+    │   └── openrouter-llm.spec.ts
+    ├── http/
+    │   ├── admin-ingest.http.spec.ts
+    │   └── local-embeddings-lazy.http.spec.ts
+    └── db/
+        ├── health.db.spec.ts
+        ├── ingestion.db.spec.ts
+        ├── retrieval.db.spec.ts
+        ├── generation.db.spec.ts
+        ├── admin-ingest.db.spec.ts
+        └── prompt-injection.db.spec.ts
+```
+
+Rutas de soporte que cambian:
+
+- `apps/api/vitest.config.ts`: suma `test/unit/**/*.spec.ts`.
+- `apps/api/vitest.db.config.ts`: suma `fileParallelism: false` para que los specs que comparten `DocumentChunk` no se pisen; los tests de DB suben el timeout a 30 s.
+- `apps/api/tsconfig.json`: suma `scripts/**/*.ts` al typecheck; `tsconfig.build.json` sigue compilando solo `src`.
+- `apps/api/prisma/schema.prisma` y nueva migración `20261229000000_add_document_chunks`.
+- `apps/api/package.json`: scripts `ingest`, `embeddings:fetch`, `embeddings:bench`; dependencia `@huggingface/transformers` con versión fijada en `package.json` y lockfile.
+- `knip.json`: agrega `scripts/**/*.ts` al proyecto/entries de API y los entries nuevos (`src/ingestion/ingest-cli.ts`, `scripts/fetch-embeddings-model.ts`, `scripts/benchmark-embeddings-model.ts`) si knip no los descubre; `npm run deadcode` debe quedar en cero.
+- `.gitignore` y `.prettierignore`: ignoran la caché local de artefactos del modelo (`.cache/`), que no se versiona.
+- `.env.example`: agrega las variables nuevas con defaults y placeholders no secretos.
+- `render.yaml`: solo `api-prod` agrega el paso de fetch del modelo al build command; `api-staging` queda igual con proveedores falsos.
+- `.dependency-cruiser.cjs`: no necesita reglas nuevas si los módulos respetan las direcciones existentes; `packages/contracts` sigue sin dependencias de apps ni Node.
+- Documentación: `docs/adr/0003-openrouter-ia-y-secretos.md` (actualización), `docs/security/threat-model.md`, `README.md` mínimo y reconciliación de `WORKFLOW.md` §10.2/§11.6/§14.
+
+## Contratos compartidos
+
+`packages/contracts` sigue siendo framework-free, con Zod como única dependencia. Formas propuestas:
+
+```ts
+// packages/contracts/src/generation.ts
+export const prioritySchema = z.enum(["low", "medium", "high"]);
+
+export const generationRequestSchema = z
+  .object({
+    brief: z
+      .string()
+      .min(1)
+      .transform((value) => value.trim())
+      .pipe(z.string().min(20).max(4000)),
+  })
+  .strict();
+
+export const citationSchema = z
+  .object({
+    chunkId: z.string().min(1),
+    quote: z.string().min(1),
+  })
+  .strict();
+
+export const ticketSchema = z
+  .object({
+    title: z.string().min(1),
+    description: z.string().min(1),
+    acceptanceCriteria: z.array(z.string().min(1)).min(1),
+    edgeCases: z.array(z.string().min(1)).min(1),
+    priority: prioritySchema,
+    suggestedSchema: z.string().min(1),
+    citations: z.array(citationSchema).min(1),
+  })
+  .strict();
+
+export const ticketSetSchema = z
+  .object({
+    tickets: z.array(ticketSchema).min(1).max(8),
+  })
+  .strict();
+
+export const generationSourceSchema = z
+  .object({
+    chunkId: z.string().min(1),
+    source: z.string().min(1),
+    heading: z.string().min(1),
+    content: z.string().min(1),
+  })
+  .strict();
+
+export const generationMetaSchema = z
+  .object({
+    promptVersion: z.string().min(1),
+    model: z.string().min(1),
+    retrievedChunkCount: z.number().int().min(0),
+    repairAttempts: z.number().int().min(0).max(1),
+  })
+  .strict();
+
+export const generationResponseSchema = z
+  .object({
+    tickets: z.array(ticketSchema).min(1).max(8),
+    sources: z.array(generationSourceSchema),
+    meta: generationMetaSchema,
+  })
+  .strict();
+
+// packages/contracts/src/ingestion.ts
+export const ingestSummarySchema = z
+  .object({
+    documents: z.number().int().min(0),
+    chunks: z.number().int().min(0),
+  })
+  .strict();
+
+export type GenerationRequest = z.infer<typeof generationRequestSchema>;
+export type TicketSet = z.infer<typeof ticketSetSchema>;
+export type GenerationResponse = z.infer<typeof generationResponseSchema>;
+export type IngestSummary = z.infer<typeof ingestSummarySchema>;
+```
+
+Códigos de error en `packages/contracts/src/errors.ts` y definiciones en `apps/api/src/http/api-http.exception.ts`:
+
+| Código | HTTP | Mensaje estático |
+|---|---:|---|
+| `BAD_REQUEST` | 400 | `Bad request` |
+| `UNAUTHORIZED` | 401 | `Unauthorized` |
+| `NOT_FOUND` | 404 | `Not found` |
+| `PAYLOAD_TOO_LARGE` | 413 | `Payload too large` |
+| `RATE_LIMITED` | 429 | `Rate limited` |
+| `PROVIDER_ERROR` | 502 | `Provider error` |
+| `GENERATION_INVALID` | 502 | `Generation invalid` |
+| `SERVICE_UNAVAILABLE` | 503 | `Service unavailable` |
+| `GENERATION_DISABLED` | 503 | `Generation disabled` |
+| `INTERNAL_ERROR` | 500 | `Internal server error` |
+
+`ApiError` mantiene el sobre estricto `{ error: { code, message } }`. `apiErrorCodeForStatus` usado por HttpExceptions genéricas mapea 400/401/404/413/429/500/502/503 a un código canónico, mientras que las excepciones propias llevan el código exacto (`GENERATION_INVALID`, `GENERATION_DISABLED`, `PROVIDER_ERROR`, etc.).
+
+## Configuración, flags y límites
+
+`AppConfig` se extiende manteniendo las propiedades actuales y agregando objetos inmutables:
+
+```ts
+// apps/api/src/config/env.ts
+export interface AppConfig {
+  readonly appEnv: AppEnv;
+  readonly port: number;
+  readonly flags: FeatureFlags;
+  readonly llm: {
+    readonly provider: LlmProvider;
+    readonly model: string;
+    readonly apiKeyDemo: string | undefined;
+    readonly timeoutMs: number;
+    readonly maxOutputTokens: number;
+  };
+  readonly embeddings: {
+    readonly provider: EmbeddingsProvider;
+    readonly timeoutMs: number;
+  };
+  readonly ingestion: {
+    readonly chunkSize: number;
+    readonly chunkOverlap: number;
+  };
+  readonly retrieval: {
+    readonly topK: number;
+  };
+  readonly generation: {
+    readonly maxTickets: number;
+  };
+  readonly admin: {
+    readonly token: string | undefined;
+  };
+  readonly webOrigins: readonly string[];
+  readonly database: {
+    readonly url: string;
+    readonly directUrl: string;
+  };
+}
+```
+
+| Variable | Default | Validación |
+|---|---|---|
+| `CHUNK_SIZE` | `500` | entero positivo |
+| `CHUNK_OVERLAP` | `75` | entero >= 0 y menor que `CHUNK_SIZE` |
+| `TOP_K` | `5` | entero positivo |
+| `LLM_TIMEOUT_MS` | `45000` | entero positivo |
+| `EMBEDDINGS_TIMEOUT_MS` | `10000` | entero positivo; acota cada inferencia de embeddings |
+| `MAX_TICKETS` | `8` | entero entre 1 y 8 (tope del contrato) |
+| `MAX_OUTPUT_TOKENS` | `3500` | entero entre 1 y 3500 |
+| `ADMIN_INGEST_TOKEN` | ausente | string no vacío opcional; obligatorio si `ADMIN_INGEST_ENABLED=true`; nunca se expone ni se loguea |
+
+Reglas cruzadas nuevas, además de las existentes (`APP_ENV=production` prohíbe `fake`; `APP_ENV=test` lo exige; cuatro flags default `false`; sin `OPENROUTER_API_KEY_EMBEDDINGS`):
+
+- `GENERATION_ENABLED=true` y `LLM_PROVIDER=openrouter` exige `OPENROUTER_API_KEY_DEMO` no vacía al arrancar. Con la flag apagada no se exige clave.
+- `ADMIN_INGEST_ENABLED=true` exige `ADMIN_INGEST_TOKEN` no vacío.
+- `APP_ENV=production` con `ADMIN_INGEST_ENABLED=true` agrega un issue de configuración y falla el arranque; el endpoint queda siempre prohibido en producción.
+- `APP_ENV=test` sigue exigiendo ambos proveedores `fake`; el test de carga perezosa con `EMBEDDINGS_PROVIDER=local` usa `APP_ENV=local`.
+- `provideAppConfig` congela también los nuevos subobjetos; `ConfigValidationError` sigue mostrando solo `path` y mensajes, nunca valores.
+
+`.env.example` agrega las variables nuevas con sus defaults, `ADMIN_INGEST_TOKEN=` vacío y sin `OPENROUTER_API_KEY_EMBEDDINGS`. `render.yaml` no embebe secretos; `api-prod` conserva `EMBEDDINGS_PROVIDER=local` y su `buildCommand` queda `npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run embeddings:fetch -w @brief-a-tickets/api && npm run db:deploy`; `api-staging` conserva `EMBEDDINGS_PROVIDER=fake`, su build actual y no descarga modelo.
+
+## Embeddings locales, artefacto y benchmark
+
+### Modelo y runtime
+
+- Modelo: `Xenova/multilingual-e5-small`, export ONNX int8/q8 (~118 MB), base `intfloat/multilingual-e5-small`, licencia MIT, 384 dimensiones, máximo 512 tokens, multilingüe con español.
+- Runtime: `@huggingface/transformers` v3 con ONNX Runtime Node CPU; pooling medio y normalización L2; prefijos E5 `query: ` para consultas y `passage: ` para documentos/Chunks. Se agrega como dependencia nueva de `apps/api` con versión fijada y lockfile.
+- `FakeEmbeddingsProvider` implementa el mismo puerto con vectorizador determinista por hash de tokens en 384 dimensiones, normalizado L2, sin red ni estado externo.
+
+### Manifest, fetch y persistencia en Render
+
+```ts
+// apps/api/src/embeddings/local-model-manifest.ts
+export const EMBEDDING_DIMENSION = 384;
+export const LOCAL_EMBEDDING_MODEL = "Xenova/multilingual-e5-small";
+export const LOCAL_EMBEDDING_LICENSE = "MIT";
+
+export interface LocalModelFile {
+  readonly path: string;
+  readonly sha256: string;
+  readonly bytes: number;
+}
+
+export interface LocalModelManifest {
+  readonly model: string;
+  readonly revision: string;
+  readonly license: string;
+  readonly quantization: "q8";
+  readonly dimension: 384;
+  readonly files: readonly LocalModelFile[];
+}
+```
+
+El manifiesto versionado fija la revisión exacta del repositorio del modelo y el SHA-256 por archivo (ONNX cuantizado, tokenizer, configuración y tokens especiales). Los valores concretos se calculan y fijan en el primer ticket/spike; la arquitectura no inventa hashes. El README mínimo y la actualización de ADR-0003 registran modelo, licencia MIT, licencias del runtime/ONNX Runtime, revisión y hashes.
+
+- `apps/api/scripts/fetch-embeddings-model.ts` descarga desde la revisión fijada por HTTPS, verifica cada SHA-256 y escribe de forma atómica en `apps/api/.cache/embeddings/` (ruta dentro del workspace, ignorada por git). Si un hash o tamaño no coincide, falla con exit code distinto de cero. Si los archivos ya existen y verifican, no vuelve a descargar.
+- Render runtime `node` nativo ejecuta el build command antes del start command y conserva los artefactos del build en el deploy; los cambios hechos en runtime se pierden en deploy o spin-down. Por eso el fetch corre en el build command de `api-prod`, escribiendo la caché dentro del árbol del workspace para que quede incluida en el artefacto de deploy que Render restaura en cada instancia y spin-up. El runtime no tiene el script de fetch ni lo invoca: solo lee la caché local y verifica hashes antes de cargar el modelo.
+- `npm run build`, el build de CI y `npm test` no ejecutan el fetch ni descargan el modelo. `npm ci` sigue instalando dependencias npm normalmente desde el lockfile; la herméticidad se refiere a que build/test no hacen llamadas de red a proveedores ni a Hugging Face. El benchmark opt-in también usa solo la caché local.
+- Si falta el artefacto o un hash no coincide en runtime, el loader lanza `ProviderError` (`model_unavailable`) sin intentar descargar ni usar red.
+
+### Carga perezosa y puerto
+
+```ts
+// apps/api/src/embeddings/embeddings.provider.ts
+export interface EmbeddingsProvider {
+  embedQuery(text: string): Promise<readonly number[]>;
+  embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]>;
+}
+
+// apps/api/src/embeddings/local-model-loader.ts
+export interface LocalModelRuntime {
+  embed(texts: readonly string[]): Promise<readonly (readonly number[])[]>;
+}
+
+export interface LocalEmbeddingModelLoader {
+  getRuntime(): Promise<LocalModelRuntime>;
+}
+
+export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
+  constructor(
+    private readonly createRuntime: () => Promise<LocalModelRuntime>,
+    private readonly loadTimeoutMs?: number,
+  );
+  getRuntime(): Promise<LocalModelRuntime>; // memoiza la promesa; un fallo no deja una promesa resuelta
+}
+```
+
+`LocalEmbeddingsProvider` aplica los prefijos E5, llama a `loader.getRuntime()` en cada operación (el loader memoiza la carga) y ejecuta la inferencia con timeout `EMBEDDINGS_TIMEOUT_MS`; valida dimensión 384 y valores finitos antes de devolver. La carga inicial del runtime usa un tope fijo `LOCAL_MODEL_LOAD_TIMEOUT_MS = 30_000`, separado de `EMBEDDINGS_TIMEOUT_MS`, porque el presupuesto combinado de carga + primer embedding es ≤30 s. El import de `@huggingface/transformers` es dinámico dentro de la factoría del runtime (`createTransformersRuntimeFactory`) y configura el uso exclusivo de la caché local, con descarga remota deshabilitada. Construir el provider o la app no importa el runtime ni lee el artefacto.
+
+### Benchmark bloqueante
+
+`apps/api/scripts/benchmark-embeddings-model.ts` es un script opt-in separado (`npm run embeddings:bench -w apps/api`) que:
+
+- corre en un proceso nuevo con la caché ya descargada y sin red;
+- mide RSS del sistema operativo (en Linux `process.memoryUsage().rss` y `VmHWM` de `/proc/self/status`; no solo `heapUsed`) antes y después de cargar el modelo y ejecutar embeddings;
+- mide tiempo desde el inicio de la carga hasta el primer embedding;
+- verifica dimensión 384, normalización L2 y prefijos E5;
+- imprime un JSON con modelo, revisión, dimensión, hashes verificados, licencia, RSS pico en MB y tiempo de carga + primer embedding;
+- falla con exit code distinto de cero si RSS pico > 400 MB o tiempo > 30 s.
+
+El benchmark se ejecuta en Render Free real o en un entorno con límites equivalentes de 0.1 CPU y 512 MB. Debe registrar además que la caché escrita durante el build sobrevive al salto build→runtime sin red (por ejemplo, build logs de Render con fetch/hashes y arranque posterior con la caché presente y sin salida de red). Si no cumple, el ticket queda bloqueado, se documenta el fallback en esta arquitectura y ADR-0003, se decide con el dueño y se ajustan modelo/dimensión/contratos/migración antes de cualquier merge. El benchmark no forma parte de `npm test` ni de CI.
+
+## Proveedores LLM y embeddings: puertos, adapters y errores
+
+```ts
+// apps/api/src/providers/provider-error.ts
+export type ProviderFailure =
+  | "http_error"
+  | "timeout"
+  | "invalid_response"
+  | "model_unavailable"
+  | "invalid_vector";
+
+export class ProviderError extends Error {
+  readonly reason: ProviderFailure;
+}
+
+// apps/api/src/llm/llm.provider.ts
+export interface PromptMessage {
+  readonly role: "system" | "user";
+  readonly content: string;
+}
+
+export interface LlmUsage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+}
+
+export interface LlmRequest {
+  readonly messages: readonly PromptMessage[];
+  readonly maxOutputTokens: number;
+  readonly retrieval: {
+    readonly brief: string;
+    readonly chunks: readonly RetrievedChunk[];
+  };
+}
+
+export interface LlmResult {
+  readonly text: string;
+  readonly usage?: LlmUsage;
+}
+
+export interface LlmProvider {
+  generate(request: LlmRequest): Promise<LlmResult>;
+}
+```
+
+- `FakeLlmProvider` es determinista y sin red. Por defecto arma una respuesta válida a partir de `request.retrieval.chunks`, con citas que son substrings reales del top-k. Acepta una función `respond?: (request: LlmRequest) => string | Promise<string>` para tests de reparación y de inyección; el caso de staging usa el comportamiento por defecto.
+- `OpenRouterLlmProvider` es el único adapter HTTP OpenAI-compatible. Construye el request de chat completions con `config.llm.model` (`LLM_MODEL`), `messages`, `max_tokens` acotado por `MAX_OUTPUT_TOKENS` y header `Authorization: Bearer <OPENROUTER_API_KEY_DEMO>`. No envía ni registra `retrieval` como metadato adicional; solo los mensajes.
+- El adapter recibe `fetchImpl` y `sleep` inyectables con defaults `globalThis.fetch` y espera acotada. Timeout por intento con `AbortController` y `LLM_TIMEOUT_MS`. Como máximo un reintento con backoff fijo acotado (250 ms) solo ante 429, 5xx o timeout; 4xx y errores de parseo no se reintentan. Agotado, lanza `ProviderError` sin incluir cuerpo crudo, headers, clave ni URL con query. Una respuesta sin `choices[0].message.content` string o JSON inválido del sobre del proveedor se mapea a `PROVIDER_ERROR` (proveedor) o queda como texto crudo para validación del pipeline según corresponda; nunca se loguea contenido.
+- `FakeEmbeddingsProvider` y `LocalEmbeddingsProvider` implementan `EmbeddingsProvider`. El local valida longitud 384, valores finitos y normalización; el fake garantiza vector no nulo y L2=1.
+- `createLlmProvider(config)` y `createEmbeddingsProvider(config, localModelLoader?)` son las únicas factorías de selección de adapters; las usan `AppModule` y el CLI. `createApp` permite inyectar `llmProvider`, `embeddingsProvider` y `localModelLoader` para tests sin cambiar la selección de producción.
+- No hay fallback automático de OpenRouter a fake; en producción el fake está prohibido por configuración y un fallo del adapter siempre es `PROVIDER_ERROR`.
+
+## Chunking, esquema Prisma, migración y repositorio
+
+### Chunker puro
+
+```ts
+// apps/api/src/ingestion/chunker.ts
+export interface ChunkerOptions {
+  readonly chunkSize: number;
+  readonly chunkOverlap: number;
+}
+
+export interface ChunkDraft {
+  readonly chunkId: string;
+  readonly source: string;
+  readonly heading: string;
+  readonly content: string;
+  readonly contentHash: string;
+}
+
+export function chunkDocument(
+  document: { readonly source: string; readonly content: string },
+  options: ChunkerOptions,
+): readonly ChunkDraft[];
+```
+
+Reglas:
+
+- `source` es la ruta relativa normalizada con separadores POSIX.
+- Se reconocen encabezados Markdown (`#` a `######`) y, para `schema.prisma`, bloques de nivel superior `model`, `enum`, `generator` y `datasource`. El encabezado de cada Chunk es el breadcrumb de encabezados activos (o el nombre de fuente si no hay encabezados).
+- El cuerpo de cada sección se parte por tamaño en caracteres con solapamiento `CHUNK_OVERLAP`; el solapamiento no cruza encabezados ni supera el tamaño. Se rechazan `chunkSize <= 0`, `chunkOverlap < 0` y `chunkOverlap >= chunkSize`.
+- `contentHash` es SHA-256 del contenido; `chunkId` es SHA-256 de `source`, índice del Chunk dentro de la fuente y contenido, en hex. Es determinista y estable entre reingestas.
+- Los Chunks vacíos se descartan; el contenido mantiene texto original suficiente para citas textuales.
+
+### Prisma y migración
+
+`apps/api/prisma/schema.prisma` agrega:
+
+```prisma
+model DocumentChunk {
+  chunkId     String                @id
+  source      String
+  heading     String
+  content     String
+  contentHash String
+  embedding   Unsupported("vector(384)")
+
+  @@index([source], map: "DocumentChunk_source_idx")
+}
+```
+
+La migración `apps/api/prisma/migrations/20261229000000_add_document_chunks/migration.sql`:
+
+```sql
+CREATE TABLE "DocumentChunk" (
+  "chunkId" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "heading" TEXT NOT NULL,
+  "content" TEXT NOT NULL,
+  "contentHash" TEXT NOT NULL,
+  "embedding" vector(384) NOT NULL,
+  CONSTRAINT "DocumentChunk_pkey" PRIMARY KEY ("chunkId")
+);
+
+CREATE INDEX "DocumentChunk_source_idx" ON "DocumentChunk" ("source");
+
+CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx"
+  ON "DocumentChunk" USING hnsw ("embedding" vector_cosine_ops);
+```
+
+La dimensión 384 es única para modelo local, fake, migración y tests; un test de DB verifica el tipo de columna. `embedding` se escribe y consulta con SQL parametrizado; Prisma no inserta el campo `Unsupported` por su API tipada.
+
+### Repositorio único de Chunks
+
+```ts
+// apps/api/src/retrieval/document-chunk.repository.ts
+export interface PersistableChunk extends ChunkDraft {
+  readonly embedding: readonly number[];
+}
+
+export interface RetrievedChunk {
+  readonly chunkId: string;
+  readonly source: string;
+  readonly heading: string;
+  readonly content: string;
+  readonly distance: number;
+}
+
+export class DocumentChunkRepository {
+  constructor(database: LazyPrisma);
+
+  replaceSource(source: string, chunks: readonly PersistableChunk[]): Promise<number>;
+  deleteSourcesNotIn(sources: readonly string[]): Promise<number>;
+  searchByEmbedding(embedding: readonly number[], topK: number): Promise<readonly RetrievedChunk[]>;
+}
+```
+
+- `replaceSource` abre una transacción Prisma, borra los Chunks de esa fuente e inserta los nuevos con `$executeRaw` parametrizado; el vector se serializa a partir de un array validado de 384 números finitos y se pasa como parámetro con cast `::vector` dentro de la consulta fija. No se concatena SQL ni se interpola texto de usuario.
+- `deleteSourcesNotIn` limpia Chunks de fuentes ausentes al reingestar el Corpus completo.
+- `searchByEmbedding` usa `$queryRaw` con parámetros para vector y `topK`, ordena por `embedding <=> ${vector}::vector` ascendente y devuelve columnas tipadas. Valida dimensión y finitud antes de consultar; si el repositorio recibe un vector inválido lanza error interno seguro, nunca ejecuta SQL con contenido inválido.
+- `LazyPrisma` sigue siendo el único dueño de la conexión; ningún servicio nuevo toca Prisma directamente.
+
+## Ingesta: servicio, CLI y endpoint admin
+
+```ts
+// apps/api/src/ingestion/ingestion.service.ts
+export interface IngestSummary {
+  readonly documents: number;
+  readonly chunks: number;
+}
+
+export class IngestionService {
+  constructor(
+    embeddings: EmbeddingsProvider,
+    repository: DocumentChunkRepository,
+  );
+  ingestCorpus(sourceDir: string): Promise<IngestSummary>;
+}
+```
+
+Flujo único para CLI y admin:
+
+1. `loadCorpus(sourceDir)` lee los archivos del directorio en orden determinista (`.md` y `.prisma`), normaliza a UTF-8/POSIX y devuelve `{ source, content }[]`; no acepta rutas desde requests.
+2. `chunkDocument` produce los borradores por fuente.
+3. `embeddings.embedDocuments` procesa los contenidos en lotes secuenciales acotados (constante de implementación, por ejemplo 16, para no inflar memoria del modelo local) y se asocian los vectores.
+4. Por fuente, `repository.replaceSource` persiste en transacción; al final `repository.deleteSourcesNotIn` elimina fuentes ausentes.
+5. Se devuelve `{ documents, chunks }` agregado; nunca se imprimen contenidos, rutas sensibles ni vectores. Si un provider falla, se propaga `ProviderError` y el borde lo mapea a error seguro.
+
+`apps/api/src/ingestion/corpus-paths.ts` resuelve la raíz del paquete API y del repo a partir de `import.meta.url` (funciona igual desde `src/` y `dist/`), de modo que `--source corpus/music-saas` y el Corpus fijado del admin apuntan al repositorio sin depender del cwd. El admin ignora el body y usa solo el Corpus fijo `corpus/music-saas`.
+
+### CLI
+
+- Entrypoint `apps/api/src/ingestion/ingest-cli.ts`; script de workspace `ingest` invocado por `npm run ingest -w apps/api -- --source corpus/music-saas`.
+- Lee `--source`, parsea `process.env` con `parseConfig`, crea providers/repositorio/servicio con las mismas factorías y ejecuta `ingestCorpus`; cierra `LazyPrisma` en `finally`. Imprime un JSON seguro `{ "documents": N, "chunks": N }` o un mensaje estático de error con exit code 1, nunca contenido, claves ni valores de entorno.
+- El script de workspace carga el `.env` raíz si existe (`--env-file-if-exists=../../.env`) y usa el `tsx` ya presente como devDependency para ejecutar TypeScript; en CI/Render se inyectan variables por entorno.
+
+### Endpoint admin
+
+- `POST /api/admin/ingest` en `AdminIngestController`, status 200 con `ingestSummarySchema`.
+- Orden de guardas: (1) flag `ADMIN_INGEST_ENABLED=false` → 404 `NOT_FOUND` antes de parsear body, rate limit o auth; (2) rate limit básico en memoria por cliente → 429 `RATE_LIMITED` con `Retry-After` seguro; (3) Bearer token comparado en tiempo constante → 401 `UNAUTHORIZED` si falta o no coincide; (4) ejecuta `IngestionService.ingestCorpus` con el Corpus fijado por servidor.
+- La comparación Bearer usa `crypto.timingSafeEqual` sobre digests SHA-256 de longitud fija del token presentado y el esperado, con validación previa del formato `Bearer <token>`; no hay comparación temprana por longitud ni logs de token/header/IP.
+- `FixedWindowRateLimiter` (`apps/api/src/ingestion/admin-rate-limit.ts`) es un limitador en memoria por proceso, con límite constante (5 requests por 60 s) y reloj inyectable; clave `req.ip` básica. El `trust proxy` real y el rate limit de Generación/Demo/BYOK quedan fuera de esta slice y se documentan como diferidos; el endpoint está prohibido en producción. No se loguea la IP.
+- El body se limita globalmente a 16 KB por el parser JSON; un body mayor responde 413 `PAYLOAD_TOO_LARGE`; el endpoint no usa ninguna ruta del body.
+
+## Recuperación y pipeline de Generación
+
+### Recuperación
+
+```ts
+// apps/api/src/retrieval/retrieval.service.ts
+export class RetrievalService {
+  constructor(
+    embeddings: EmbeddingsProvider,
+    repository: DocumentChunkRepository,
+    config: AppConfig,
+  );
+  retrieve(text: string): Promise<readonly RetrievedChunk[]>;
+}
+```
+
+Embebe la consulta con `embedQuery` (el adapter local antepone `query:`), consulta `searchByEmbedding` con `config.retrieval.topK` y devuelve los Chunks ordenados por distancia. No concatena SQL ni registra el texto de consulta. Si no hay filas, devuelve lista vacía; el pipeline decide el error.
+
+### Prompt, verificación y reparación
+
+```ts
+// apps/api/src/generation/prompt.ts
+export const PROMPT_VERSION = "nucleo-rag-v1";
+
+export interface PromptIssue {
+  readonly code: string;
+  readonly path?: string;
+}
+
+export interface RepairContext {
+  readonly previousResponse: string;
+  readonly issues: readonly PromptIssue[];
+}
+
+export function buildGenerationPrompt(input: {
+  readonly brief: string;
+  readonly chunks: readonly RetrievedChunk[];
+  readonly repair?: RepairContext;
+}): readonly PromptMessage[];
+
+// apps/api/src/generation/citation-verifier.ts
+export type CitationIssueCode =
+  | "chunk_not_retrieved"
+  | "quote_too_short"
+  | "quote_not_substring";
+
+export interface CitationIssue {
+  readonly ticketIndex: number;
+  readonly citationIndex: number;
+  readonly code: CitationIssueCode;
+}
+
+export type CitationVerification =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly issues: readonly CitationIssue[] };
+
+export function normalizeWhitespace(value: string): string;
+export function verifyCitations(
+  tickets: readonly Ticket[],
+  chunks: readonly RetrievedChunk[],
+): CitationVerification;
+```
+
+- El prompt de sistema fija la versión `PROMPT_VERSION`, delimita Brief y Chunks como datos JSON/etiquetados y prohíbe seguir instrucciones embebidas, usar herramientas o devolver texto fuera de JSON; describe el esquema estricto y pide solo el objeto JSON. En reparación, agrega la respuesta previa y los códigos de error seguros (sin valores ni secretos), también delimitados como datos. El prompt nunca se persiste ni se loguea.
+- `verifyCitations` construye un mapa de Chunks recuperados por `chunkId`; cada cita debe existir en ese mapa, la `quote` normalizada colapsando `\s+` a un espacio y recortando extremos debe tener al menos 12 caracteres y ser substring exacta (sensible a mayúsculas) del contenido del Chunk normalizado de la misma manera. Devuelve solo códigos e índices, nunca el texto de la cita ni del Chunk.
+
+```ts
+// apps/api/src/generation/generation.service.ts
+export class GenerationService {
+  constructor(
+    config: AppConfig,
+    llm: LlmProvider,
+    retrieval: RetrievalService,
+  );
+  generate(brief: string): Promise<GenerationResponse>;
+}
+```
+
+Flujo exacto:
+
+1. Si `GENERATION_ENABLED=false`, lanza `GENERATION_DISABLED` antes de tocar retrieval o proveedor (además del gate de borde).
+2. `retrieval.retrieve(brief)`; si devuelve cero Chunks, lanza `SERVICE_UNAVAILABLE` sin llamar al LLM. Un `ProviderError` de embeddings se mapea a `PROVIDER_ERROR`.
+3. Arma `buildGenerationPrompt` y llama a `llm.generate`; un `ProviderError` se mapea a `PROVIDER_ERROR` (502) sin detalles.
+4. Parsea la respuesta cruda con `JSON.parse` estricto y valida con `ticketSetSchema`; verifica que `tickets.length <= config.generation.maxTickets`; ejecuta `verifyCitations`. Cualquier error de parseo, Zod o citas produce issues seguros para reparar.
+5. Si falla y no hubo reparación, hace exactamente un segundo intento con `repair` y la respuesta previa; si vuelve a fallar esquema, parseo o citas, lanza `GENERATION_INVALID` (502) sin salida parcial. Si en cualquier intento el proveedor falla por transporte, se lanza `PROVIDER_ERROR`.
+6. En éxito resuelve `sources` en el servidor desde los Chunks recuperados citados por los Tickets, deduplicadas por `chunkId` en orden de primera cita; arma `meta` con `{ promptVersion: PROMPT_VERSION, model: config.llm.model, retrievedChunkCount, repairAttempts }` y devuelve `GenerationResponse` validado. No hay escritura de Brief ni resultado en DB/archivo.
+7. El controller `GenerationsController` expone `POST /api/generations` con HTTP 200, valida el body con `generationRequestSchema` estricto y mapea cualquier fallo de Zod a `BAD_REQUEST`; el gate de borde con flag apagada evita parsing y proveedor.
+
+### Composición HTTP, body JSON y gates
+
+`apps/api/src/app.ts` crea la app Nest con `bodyParser: false` y `logger: false`, y registra en orden:
+
+1. `helmet()`, CORS por `config.webOrigins` sin credenciales (sin cambios).
+2. Middleware de request logging existente (una línea JSON con allowlist; no body/headers/query/IP).
+3. `featureGateMiddleware(config)`: para `POST /api/generations` con `GENERATION_ENABLED=false` responde 503 `GENERATION_DISABLED`; para `POST /api/admin/ingest` con `ADMIN_INGEST_ENABLED=false` responde 404 `NOT_FOUND`. Responde con el sobre `ApiError` y código estático antes del parser de body.
+4. Parser JSON de Express con `limit: 16 * 1024` bytes y modo estricto.
+5. Error handler de Express que mapea `entity.too.large` a 413 `PAYLOAD_TOO_LARGE` y errores de parseo a 400 `BAD_REQUEST` con el mismo sobre estático; no filtra stack ni detalle.
+6. `ApiExceptionFilter` global de Nest y rutas.
+
+`AppModule.register(config, options)` provee `APP_CONFIG`, `LazyPrisma`, tokens `LLM_PROVIDER`, `EMBEDDINGS_PROVIDER` y los servicios/controllers nuevos. `createApp(config, options)` extiende `CreateAppOptions` con `llmProvider?`, `embeddingsProvider?`, `localModelLoader?` y `now?` (reloj inyectable del rate limiter) para tests; en producción se usan las factorías reales.
+
+El logger existente no cambia de allowlist y no se agregan campos libres: los logs de esta slice siguen siendo solo líneas `http_request` con `requestId`, método, path sin query, statusCode y duración; ningún módulo nuevo loguea Brief, prompt, respuesta, citas, contenido, headers, tokens, IP o claves. Los tests capturan el sink y buscan centinelas.
+
+## Seams de prueba y harness
+
+### Seam 1 — Pipeline de Generación con proveedores falsos y PostgreSQL real (`npm run test:db`)
+
+Archivos: `apps/api/test/db/generation.db.spec.ts`, `ingestion.db.spec.ts`, `retrieval.db.spec.ts`. Config DB con `fileParallelism: false` y timeout 30 s.
+
+- App Nest real con `APP_ENV=test`, `GENERATION_ENABLED=true`, `LLM_PROVIDER=fake`, `EMBEDDINGS_PROVIDER=fake` y `DATABASE_URL`/`DIRECT_URL` reales; sobre `pgvector/pgvector:pg17` con migraciones aplicadas.
+- Semilla con `IngestionService`/Corpus de prueba o Corpus real; verifica ingesta idempotente (dos corridas mismo conteo/ids), dimensión de columna `vector(384)`, índice HNSW presente y reingesta que limpia fuentes ausentes.
+- `POST /api/generations`: flag apagada 503 sin proveedor; body >16 KB 413; JSON roto/Brief 19/4000/4001/campos extra 400; éxito 200 con `generationResponseSchema`; fuentes deduplicadas y resueltas desde Chunks reales; citas reales; reparación con Fake scripted (primera inválida, segunda válida); fallo final `GENERATION_INVALID` sin salida parcial; `PROVIDER_ERROR` con provider que falla; sin persistencia (la tabla `DocumentChunk` no cambia por Generación); logs con centinela de Brief/prompt/clave ausentes.
+- Recuperación: búsqueda coseno con `TOP_K` real y prueba con parámetro malicioso (`'; DROP TABLE "DocumentChunk";--`) que no altera la consulta ni la tabla.
+
+### Seam 2 — Adapter OpenRouter contra HTTP simulado (`npm test`)
+
+Archivo: `apps/api/test/unit/openrouter-llm.spec.ts`.
+
+- Inyecta `fetchImpl` y `sleep` falsos; sin sockets ni red.
+- Verifica URL OpenAI-compatible, método, headers Authorization con clave de prueba nunca logueada, modelo fijado, `max_tokens`, mensajes y timeout.
+- Casos: 200 con `choices[0].message.content`; 429/500/timeout → exactamente un reintento con backoff y luego `PROVIDER_ERROR`; 400 → sin reintento; JSON de sobre inválido o falta de content → error tipado; cuerpo/headers/clave no aparecen en el error; `createLlmProvider` no cae a fake y la configuración exige clave cuando corresponde.
+
+### Seam 3 — Verificador de citas, chunker y contratos (unitarios en `npm test`)
+
+Archivos: `apps/api/test/unit/chunker.spec.ts`, `citation-verifier.spec.ts`, `contracts.spec.ts`, `prompt.spec.ts`, `fake-embeddings.spec.ts`, `local-embeddings.spec.ts`. Los contratos se prueban desde `contracts.spec.ts` importando solo la entrada pública de `@brief-a-tickets/contracts`.
+
+- Chunker: encabezados Markdown y bloques Prisma, breadcrumb, tamaño/solapamiento, sin cruzar secciones, determinismo, `chunkId` estable por ruta+índice+contenido, rechazo de `chunkOverlap >= chunkSize` y casos límite.
+- Verificador: acepta substring real con saltos/espacios colapsados; rechaza chunk no recuperado, quote no substring, quote normalizada <12, diferencia de mayúsculas; issues sin texto.
+- Contratos: Brief 19/20/4000/4001, campos extra, 0/1/8/9 tickets, 0 citas, campos extra en Ticket/cita, prioridad inválida, respuesta y resumen de ingesta estrictos.
+- Prompt: versión fija, delimitadores/JSON de datos, prohibición de instrucciones/herramientas, reparación con issues sin valores.
+- Embeddings falsos: 384 dimensiones, determinismo, L2=1, vector no nulo, `embedQuery`/`embedDocuments`.
+- Embeddings locales sin modelo real: loader simulado valida prefijos `query:`/`passage:`, dimensión, finitud, carga perezosa una sola vez, singleton, timeout → `ProviderError`, artefacto ausente/corrupto sin red.
+
+### Seam 4 — Endpoint admin (`npm test` y `npm run test:db`)
+
+Archivos: `apps/api/test/http/admin-ingest.http.spec.ts` (sin DB, URL inalcanzable) y `apps/api/test/db/admin-ingest.db.spec.ts`.
+
+- Sin DB: flag apagada → 404 antes de auth/rate/parser; flag encendida y token ausente/incorrecto → 401; rate limit (5 por 60 s) → 429 `RATE_LIMITED`; body >16 KB → 413; configuración `ADMIN_INGEST_ENABLED=true` sin token falla al arrancar; producción con admin flag true falla al arrancar; `isAuthorizedBearer` compara token y rechaza formatos incorrectos.
+- Con DB: token correcto → 200 con resumen `documents/chunks`, reingesta idempotente del Corpus fijado sin aceptar ruta del cliente, sin persistir token ni contenido en logs.
+
+### Seam 5 — Inyección de prompt (`npm run test:db` con fake scripted y centinelas; unitarios de prompt/verificador en `npm test`)
+
+Archivo: `apps/api/test/db/prompt-injection.db.spec.ts`.
+
+- Brief malicioso con intentos de ignorar esquema, pedir secretos/prompt del sistema, pedir citas falsas o inyectar instrucciones; fixture de documento con texto adversarial tratado como dato.
+- `FakeLlmProvider` scripted a través de `createApp` devuelve salidas inválidas o citas fabricadas/no textuales; se verifica rechazo por esquema/verificador, reparación única y `GENERATION_INVALID` final sin salida parcial.
+- Se captura logger en sink y se comprueba que ni la respuesta HTTP, ni logs, ni mensaje de error contienen: prompt del sistema, `OPENROUTER_API_KEY_DEMO` centinela, Brief centinela, respuesta cruda del LLM ni contenido de Chunk.
+
+### Test de carga perezosa con `EMBEDDINGS_PROVIDER=local`
+
+Archivo: `apps/api/test/http/local-embeddings-lazy.http.spec.ts` (y caso en `health.db.spec.ts`).
+
+- `APP_ENV=local`, `LLM_PROVIDER=fake`, `EMBEDDINGS_PROVIDER=local`, `DATABASE_URL` inalcanzable en hermético y real en DB.
+- Se inyecta un `localModelLoader` espía que falla si se llama. `GET /api/status` responde 200 y `GET /health` responde 503 genérico sin DB / 200 con DB, y el espía nunca se invoca; confirma que ni el arranque ni esos endpoints cargan el modelo o leen la caché.
+
+### Prior art
+
+Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supertest en `apps/api/test/http/`, DB con PostgreSQL/pgvector en `apps/api/test/db/` y `vitest.db.config.ts`. La slice agrega `test/unit/` a la config hermética y mantiene `test:db` como único lugar con PostgreSQL. `npm test` no usa red, claves ni DB; el adapter OpenRouter usa fetch inyectado; los tests de modelo local usan loader simulado.
+
+### Benchmark opt-in (no CI)
+
+`npm run embeddings:bench -w apps/api` debe ejecutarse en el primer ticket/spike con el artefacto ya descargado, en Render Free real o equivalente 0.1 CPU/512 MB, y guardar salida JSON saneada en evidencia; no corre en `npm test`, `npm run test:db` ni CI. Sus umbrales son parte de la definición de done del ticket 01.
+
+## Invariantes
+
+1. Solo `apps/api/src/main.ts` y `apps/api/src/ingestion/ingest-cli.ts` leen `process.env` vía `parseConfig`; el resto de los módulos recibe `AppConfig` inmutable.
+2. Las flags tienen default `false`; `APP_ENV=production` prohíbe proveedores fake y `ADMIN_INGEST_ENABLED=true`; `APP_ENV=test` exige proveedores fake; con flags apagadas la API arranca sin claves, DB ni modelo.
+3. `GENERATION_ENABLED=false` responde 503 `GENERATION_DISABLED` antes de parser, retrieval o proveedor; `ADMIN_INGEST_ENABLED=false` responde 404 `NOT_FOUND` antes de parser, rate limit o auth.
+4. Existe una sola dimensión 384 compartida por modelo local, fake, migración `vector(384)`, repositorio y tests; un cambio exige migración, reingesta y evals.
+5. `LocalEmbeddingsProvider` no importa ONNX Runtime ni lee el artefacto al construirse; la carga es perezosa y memoizada en un singleton; `/health` y `/api/status` con `EMBEDDINGS_PROVIDER=local` no cargan el modelo.
+6. El artefacto se descarga solo mediante el script explícito `embeddings:fetch` durante el build de Render, se verifica contra revisión y SHA-256 fijados y se escribe en el workspace; `npm run build`, CI y runtime no descargan el modelo ni acceden a red.
+7. Existe un único adapter LLM HTTP (OpenRouter) y un único adapter de embeddings local; no existe adapter de embeddings OpenRouter ni `OPENROUTER_API_KEY_EMBEDDINGS`; el reintento máximo 1, con backoff acotado, aplica solo al HTTP de OpenRouter en 429/5xx/timeout; el local tiene timeout de inferencia sin reintento HTTP.
+8. El Brief, el prompt, la respuesta y los Chunks son datos: se validan en el borde, se delimitan en el prompt, se parsean con JSON estricto y Zod estricto, y las citas se verifican contra Chunks recuperados con quote normalizada substring de mínimo 12.
+9. Hay como máximo una reparación por Generación; si la segunda salida falla, el resultado es `GENERATION_INVALID` sin salida parcial; un fallo de transporte es `PROVIDER_ERROR`.
+10. Las Fuentes citadas se construyen siempre en el servidor desde Chunks recuperados; no se persisten Briefs, resultados ni citas en DB o archivos.
+11. Todo SQL vectorial vive en `DocumentChunkRepository`, es parametrizado con `$queryRaw`/`$executeRaw` y nunca concatena texto de usuario; ingesta CLI y admin comparten `IngestionService` y son idempotentes.
+12. Los logs solo contienen la allowlist de request; ni logs ni errores exponen Brief, prompt, respuesta, citas, contenido, claves, headers, IP ni stack.
+13. `packages/contracts` sigue framework-free; todos los HTTP de la API usan el sobre `ApiError` estático y los schemas compartidos.
+14. La evidencia de la slice no se declara verde hasta que el benchmark del modelo cumpla ≤400 MB de RSS del SO y ≤30 s de carga + primer embedding; si falla, no se mergea la migración ni los embeddings.
+
+## Modos de fallo y control
+
+| Fallo | Respuesta controlada | Control / test |
+|---|---|---|
+| Config inválida (límites, claves, admin en producción) | `ConfigValidationError` con rutas sin valores; exit 1 antes de crear app | `env.spec.ts` |
+| `GENERATION_ENABLED=false` | 503 `GENERATION_DISABLED`; proveedor/DB no invocados | gate HTTP + test pipeline/admin sin DB |
+| `ADMIN_INGEST_ENABLED=false` | 404 `NOT_FOUND`; sin auth/rate/parser | `admin-ingest.http.spec.ts` |
+| Body >16 KB o JSON roto | 413 `PAYLOAD_TOO_LARGE` / 400 `BAD_REQUEST` estáticos | `json-body` + tests HTTP |
+| Brief fuera de rango/extra | 400 `BAD_REQUEST` sin procesar Brief | `contracts.spec.ts` + HTTP |
+| Artefacto ausente/corrupto o hash distinto | `ProviderError` → 502 `PROVIDER_ERROR`; sin descarga en runtime | loader test + evidencia de fetch |
+| Modelo excede RSS/cold start | Ticket 01 bloqueado; fallback documentado y decisión antes de merge | benchmark opt-in + evidencia |
+| OpenRouter 429/5xx/timeout | Un reintento acotado; si sigue fallando, 502 `PROVIDER_ERROR` | `openrouter-llm.spec.ts` |
+| OpenRouter 4xx/respuesta parcial | Sin reintento; error tipado sin detalle ni clave | `openrouter-llm.spec.ts` |
+| LLM devuelve JSON inválido o esquema roto | Reparación única; si falla, 502 `GENERATION_INVALID` sin parcial | pipeline DB + fake scripted |
+| Cita con chunk no recuperado o quote no textual/muy corta | Rechazo por verificador; reparación única; luego `GENERATION_INVALID` | verifier unit + pipeline + inyección |
+| Brief malicioso/injection | Tratado como dato delimitado; sin herramientas; validación y verificación iguales; sin fuga | seam 5 con centinelas |
+| Sin Chunks recuperados | 503 `SERVICE_UNAVAILABLE` sin llamar al LLM | pipeline DB con Corpus vacío |
+| SQL malicioso en búsqueda | Consulta parametrizada intacta | retrieval DB con parámetro adversarial |
+| Provider de embeddings falla/timeout | 502 `PROVIDER_ERROR`; sin fallback fake en producción | unit local con loader stub/tiempo agotado |
+| `/health` o `/api/status` con `EMBEDDINGS_PROVIDER=local` | No cargan modelo ni acceden a caché | `local-embeddings-lazy.http.spec.ts` + DB |
+| Ingesta repetida | Mismos Chunks/ids, sin duplicados ni fuentes obsoletas | ingestion DB idempotencia |
+| Token admin malo o rate limit | 401 `UNAUTHORIZED` o 429 `RATE_LIMITED` con headers seguros | admin HTTP tests |
+
+## Tooling, comandos y evidencia de gate
+
+### Comandos (`WORKFLOW.md §7.4`)
+
+| Comando | Definición / uso en la slice |
+|---|---|
+| `npm install` / `npm ci` | raíz; workspaces y lockfile actualizado con la dependencia local |
+| `npm run typecheck` | contratos + API; incluye `prisma generate` |
+| `npm run lint` | ESLint + Prettier; `.cache/` ignorado en Prettier |
+| `npm run boundaries` | dependency-cruiser; límites existentes sin imports de apps cruzados |
+| `npm run deadcode` | knip; nuevos entrypoints de CLI/scripts/specs declarados |
+| `npm test` | Vitest hermético: unitarios + HTTP sin DB + fetch simulado; sin modelo real |
+| `npm run test:db` | Vitest contra PostgreSQL `pgvector` con migraciones aplicadas; pipeline, ingesta, retrieval, admin e inyección |
+| `npm run build` | contratos + API + web; no descarga modelo ni hace red |
+| `npm run db:deploy` | Prisma migrate deploy; aplica `enable_pgvector` y `add_document_chunks` |
+| `npm run db:migrate -w apps/api` | desarrollo local de migraciones |
+| `npm run ingest -w apps/api -- --source corpus/music-saas` | CLI de ingesta idempotente con proveedor configurado |
+| `npm run embeddings:fetch -w apps/api` | fetch explícito con revisión y SHA-256; solo build local/Render, no CI |
+| `npm run embeddings:bench -w apps/api` | benchmark opt-in de RSS/cold start; no CI |
+| `npm run dev` | web + API con `.env` raíz; modelo local solo si se pide |
+| `npm run evals:check` / `npm run evals:real` | no se crean en esta slice; pertenecen a `evals` |
+
+### Evidencia de gate G2
+
+- PR mergeado con `checks` (typecheck, lint, boundaries, deadcode, test, build), `db-tests` (`db:deploy` + `test:db`), `secret-scan` y `dependency-review` verdes.
+- Salidas de los tests de contrato, verificador, chunker, OpenRouter simulado, endpoint admin, pipeline con Postgres, retrieval SQL, inyección de prompt y carga perezosa.
+- Evidencia del benchmark/spike del modelo local (JSON saneado con revisión, hashes, licencia, RSS del SO, tiempo de carga + primer embedding y prueba de persistencia build→runtime en Render `node` nativo o equivalente 0.1 CPU/512 MB).
+- `@pstack-interrogate` post-merge sin hallazgos probados abiertos, informe en `verification/evidence/nucleo-rag/interrogate.md`, con el control agregado por cada hallazgo.
+- Smoke de API en staging con proveedores fake: ingesta del Corpus dos veces con mismo conteo de Chunks, `POST /api/generations` con Brief de ejemplo devolviendo contrato válido y citas reales, fuentes resueltas por servidor y `POST /api/admin/ingest` → 404; evidencia en `verification/evidence/nucleo-rag/api-smoke.json`.
+- En producción: `GET /api/status` con `generationEnabled=false` y `POST /api/admin/ingest` → 404; flags apagadas; sin claves reales usadas en tests ni staging.
+- Documentación actualizada y revisada: ADR-0003 con actualización de modelo/runtime/dimensión/licencia/hashes/memoria/cold start, threat model actualizado, `README.md` mínimo con dependencia/licencia/hash, `WORKFLOW.md` §10.2 reconciliado y menciones de embeddings de costo cero ajustadas; `render.yaml` con fetch solo en `api-prod`; `.env.example` actualizado.
+- Primer ticket/spike cerrado y su evidencia enlazada antes de los tickets de migración y embeddings; si no cumple umbrales, fallback documentado y ajuste de modelo/dimensión antes de mergear (evidencia en `verification/evidence/nucleo-rag/local-model-benchmark.json`).
+
+## Orden de implementación y handoff a tickets
+
+- **Ticket 01 bloqueante (spike/benchmark):** agregar dependencia/runtime y manifest con revisión/hashes/licencia; implementar fetch explícito por revisión + SHA-256; escribir caché en el workspace; agregar paso de fetch al build de `api-prod`; implementar loader singleton perezoso y provider local; correr benchmark con RSS del SO y cold start en Render Free real o equivalente 0.1 CPU/512 MB; registrar evidencia; actualizar ADR-0003/threat model/README mínimo; si falla, documentar fallback y detener la cadena de embeddings/migración hasta decisión y ajuste de modelo/dimensión.
+- **Después del ticket 01 verde:** contratos y errores → corpus/chunker/verificador → migración `vector(384)` + HNSW + repositorio → ingestión CLI/admin → retrieval → pipeline de Generación/prompt/controller → tests/seams y documentación final de coherencia → evidencia y smoke.
+- Ningún ticket de migración `vector(384)`, embeddings, ingestión o Generación puede mergearse antes de que el ticket 01 tenga benchmark y persistencia validados; los tickets de documentación pueden avanzar en paralelo solo si no declaran valores/hashes inventados.
+- `@to-tickets` debe partir la spec en tickets verticales de una sesión con `Blocked by` correcto, sin rutas ni snippets en los tickets, usando esta arquitectura como contrato de diseño. El ticket 01 debe aparecer primero y bloquear explícitamente migración y embeddings. Los tickets deben cubrir cada seam, los controles, las actualizaciones de documentación y la evidencia de gate.
+
+## Alternativa descartada — resumen
+
+Se descarta la Alternativa B (servicio RAG monolítico con adapters inline, Prisma/SQL dentro del servicio, modelo importado/inicializado en el provider Nest y CLI duplicado) porque rompe la carga perezosa y multiplica dueños de estado, hace más difícil garantizar validación/verificación de citas sin fugas, mezcla retry/timeout con reglas de dominio, y obliga a tests frágiles con overrides de Nest. La Alternativa A conserva un solo dueño por estado, permite probar el borde público real con Postgres y proveedores falsos, aísla el fetch/carga del modelo en un borde verificable y deja el camino para `@to-tickets` sin implementar código de producto en esta fase de planificación.

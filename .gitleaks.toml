@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore only empty placeholder assignments whose accidental multiline match hits a benign continuation line"
+regexTarget = "line"
+regexes = ['''\A(?:OPENROUTER_API_KEY_DEMO|ADMIN_INGEST_TOKEN)=\n+(?:(?:OPENROUTER_API_KEY_DEMO|ADMIN_INGEST_TOKEN)=|(?:CHUNK_SIZE|CHUNK_OVERLAP|TOP_K)=\d+)\z''']

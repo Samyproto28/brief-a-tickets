@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 03 — Corpus sintético de SaaS musical y chunker determinista.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] La migración crea `DocumentChunk` con `vector(384)` y el índice HNSW cosine; Prisma modela la tabla sin intentar insertar el campo vectorial por su API tipada.
-- [ ] El repositorio único implementa reemplazo transaccional por fuente, limpieza de fuentes ausentes y búsqueda coseno parametrizada con validación de vector y `TOP_K`.
-- [ ] Ningún otro módulo ejecuta SQL de Chunks; no hay concatenación de texto en consultas vectoriales.
-- [ ] Guardrail/evidencia: `npm run db:deploy && npm run test:db` contra PostgreSQL con pgvector, verificando tipo `vector(384)`, índice HNSW, reemplazo y borrado de fuentes, orden por distancia coseno y parámetro adversarial sin alterar la tabla; `npm test` para validaciones herméticas del repositorio si aplica; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] La migración crea `DocumentChunk` con `vector(384)` y el índice HNSW cosine; Prisma modela la tabla sin intentar insertar el campo vectorial por su API tipada.
+- [x] El repositorio único implementa reemplazo transaccional por fuente, limpieza de fuentes ausentes y búsqueda coseno parametrizada con validación de vector y `TOP_K`.
+- [x] Ningún otro módulo ejecuta SQL de Chunks; no hay concatenación de texto en consultas vectoriales.
+- [x] Guardrail/evidencia: `npm run db:deploy && npm run test:db` contra PostgreSQL con pgvector, verificando tipo `vector(384)`, índice HNSW, reemplazo y borrado de fuentes, orden por distancia coseno y parámetro adversarial sin alterar la tabla; `npm test` para validaciones herméticas del repositorio si aplica; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salida real de `npm run db:deploy` (migración aplicada) y de `npm run test:db` en verde, más los checks canónicos verdes.
+**Evidencia de done:** [ticket-04-checks.txt](../../../verification/evidence/nucleo-rag/ticket-04-checks.txt) con la salida real de `npm run db:deploy` (2 migraciones aplicadas), `npm run test:db` (12 tests en verde), la verificación en PostgreSQL con pgvector del tipo `vector(384)`, extensión `vector` e índice HNSW cosine, el chequeo de alcance del SQL de Chunks y los checks canónicos (`npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode`, `npm run build`) en verde; [ticket-04-review.md](../../../verification/evidence/nucleo-rag/ticket-04-review.md) con la revisión del diff contra la spec y la arquitectura.

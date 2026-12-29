@@ -256,22 +256,24 @@ describe("verifyCitations", () => {
     });
   });
 
-  it("returns only indexes and code, never quote, chunk, source, or heading text", () => {
+  it("returns only indexes and code, never quote, chunkId, chunk, source, or heading text", () => {
     const quoteSentinel = "sentinel-q7";
+    const chunkIdSentinel = "sentinel-chunkid-8q2m";
+    const missingChunkIdSentinel = "sentinel-missing-chunkid-4v6n";
     const contentSentinel = "sentinel-chunk-5v8x";
     const sourceSentinel = "sentinel-source-3k1p";
     const headingSentinel = "sentinel-heading-9w4r";
     const chunk = makeChunk({
-      chunkId: "chunk-sensitive",
+      chunkId: chunkIdSentinel,
       source: `corpus/music-saas/${sourceSentinel}.md`,
       heading: headingSentinel,
       content: `${contentSentinel} contenido suficientemente largo para citar.`,
     });
     const tickets = [
       makeTicket([
-        { chunkId: "chunk-sensitive", quote: `${quoteSentinel} ausente en el chunk` },
-        { chunkId: "chunk-sensitive", quote: quoteSentinel },
-        { chunkId: "chunk-missing", quote: `${quoteSentinel} chunk ausente` },
+        { chunkId: chunkIdSentinel, quote: `${quoteSentinel} ausente en el chunk` },
+        { chunkId: chunkIdSentinel, quote: quoteSentinel },
+        { chunkId: missingChunkIdSentinel, quote: `${quoteSentinel} chunk ausente` },
       ]),
     ];
 
@@ -287,6 +289,8 @@ describe("verifyCitations", () => {
       ],
     });
     expect(serialized).not.toContain(quoteSentinel);
+    expect(serialized).not.toContain(chunkIdSentinel);
+    expect(serialized).not.toContain(missingChunkIdSentinel);
     expect(serialized).not.toContain(contentSentinel);
     expect(serialized).not.toContain(sourceSentinel);
     expect(serialized).not.toContain(headingSentinel);

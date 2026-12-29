@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 11 — Pipeline de Generación estructurada con proveedores falsos y Postgres.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Brief y documento adversariales se tratan como datos delimitados y no alteran las instrucciones ni habilitan herramientas.
-- [ ] Salidas inválidas, parciales o con citas fabricadas/no textuales se rechazan, siguen una reparación única y terminan en `GENERATION_INVALID` sin parcial.
-- [ ] Respuestas, errores y logs no contienen prompt del sistema, clave centinela, Brief centinela, respuesta cruda ni contenido del Chunk.
-- [ ] Guardrail/evidencia: `npm run test:db` con el spec adversarial de inyección y captura de logs; `npm test` con centinelas en prompt y verificador; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Brief y documento adversariales se tratan como datos delimitados y no alteran las instrucciones ni habilitan herramientas.
+- [x] Salidas inválidas, parciales o con citas fabricadas/no textuales se rechazan, siguen una reparación única y terminan en `GENERATION_INVALID` sin parcial.
+- [x] Respuestas, errores y logs no contienen prompt del sistema, clave centinela, Brief centinela, respuesta cruda ni contenido del Chunk.
+- [x] Guardrail/evidencia: `npm run test:db` con el spec adversarial de inyección y captura de logs; `npm test` con centinelas en prompt y verificador; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm run test:db` y `npm test` mostrando rechazo, reparación única y ausencia de fugas, más los checks canónicos en verde.
+**Evidencia de done:** Salidas reales de `npm run test:db` y `npm test` mostrando rechazo, reparación única y ausencia de fugas, más los checks canónicos en verde. Ver [ticket-12-checks.txt](../../../verification/evidence/nucleo-rag/ticket-12-checks.txt) y [ticket-12-review.md](../../../verification/evidence/nucleo-rag/ticket-12-review.md).

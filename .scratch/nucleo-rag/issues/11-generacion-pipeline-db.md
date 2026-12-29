@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 07 — Recuperación por similitud coseno con SQL parametrizado; 08 — Endpoint admin de ingesta con 404, token en tiempo constante, rate limit 429 y body acotado; 09 — Proveedor OpenRouter OpenAI-compatible y LLM falso determinista; 10 — Prompt versionado y verificador de citas.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Con la flag apagada responde 503 `GENERATION_DISABLED` sin parsear body, tocar base ni proveedor; los límites de body/Brief responden 413/400 estáticos con el sobre seguro.
-- [ ] El pipeline recupera Chunks, no llama al LLM si no hay ninguno, parsea con JSON/Zod estricto, verifica citas y permite exactamente una reparación antes de `GENERATION_INVALID` sin salida parcial.
-- [ ] Los fallos del proveedor se mapean a `PROVIDER_ERROR` sin detalles; el éxito valida `GenerationResponse`, resuelve fuentes deduplicadas en el servidor y arma metadatos seguros.
-- [ ] No se persisten Briefs ni resultados; los logs solo contienen la allowlist y ningún contenido sensible o centinela.
-- [ ] Guardrail/evidencia: `npm run test:db` con app Nest real, PostgreSQL/pgvector y proveedores falsos cubriendo éxito válido contra contrato, fuentes reales, reparación única, fallo final, `PROVIDER_ERROR`, flag apagada, límites de body/Brief, sin Chunks sin LLM, ausencia de persistencia y centinelas ausentes en logs; `npm test` y checks canónicos `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Con la flag apagada responde 503 `GENERATION_DISABLED` sin parsear body, tocar base ni proveedor; los límites de body/Brief responden 413/400 estáticos con el sobre seguro.
+- [x] El pipeline recupera Chunks, no llama al LLM si no hay ninguno, parsea con JSON/Zod estricto, verifica citas y permite exactamente una reparación antes de `GENERATION_INVALID` sin salida parcial.
+- [x] Los fallos del proveedor se mapean a `PROVIDER_ERROR` sin detalles; el éxito valida `GenerationResponse`, resuelve fuentes deduplicadas en el servidor y arma metadatos seguros.
+- [x] No se persisten Briefs ni resultados; los logs solo contienen la allowlist y ningún contenido sensible o centinela.
+- [x] Guardrail/evidencia: `npm run test:db` con app Nest real, PostgreSQL/pgvector y proveedores falsos cubriendo éxito válido contra contrato, fuentes reales, reparación única, fallo final, `PROVIDER_ERROR`, flag apagada, límites de body/Brief, sin Chunks sin LLM, ausencia de persistencia y centinelas ausentes en logs; `npm test` y checks canónicos `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm run test:db` con el pipeline completo, de `npm test` y de los checks canónicos en verde.
+**Evidencia de done:** Salidas reales de `npm run test:db` con el pipeline completo, de `npm test` y de los checks canónicos en verde. Ver [ticket-11-checks.txt](../../../verification/evidence/nucleo-rag/ticket-11-checks.txt) y [ticket-11-review.md](../../../verification/evidence/nucleo-rag/ticket-11-review.md).

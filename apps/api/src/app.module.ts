@@ -8,13 +8,14 @@ import {
   type EmbeddingsProvider,
   type LocalEmbeddingModelLoader,
 } from "./embeddings/index.js";
+import { GenerationService, GenerationsController } from "./generation/index.js";
 import { HealthController } from "./health/health.controller.js";
 import { HealthService } from "./health/health.service.js";
 import { AdminIngestController } from "./ingestion/admin-ingest.controller.js";
 import { FixedWindowRateLimiter } from "./ingestion/admin-rate-limit.js";
 import { IngestionService } from "./ingestion/index.js";
 import { LLM_PROVIDER, createLlmProvider, type LlmProvider } from "./llm/index.js";
-import { DocumentChunkRepository } from "./retrieval/index.js";
+import { DocumentChunkRepository, RetrievalService } from "./retrieval/index.js";
 import { StatusController } from "./status/status.controller.js";
 import { StatusService } from "./status/status.service.js";
 
@@ -33,7 +34,12 @@ export class AppModule {
       options.embeddingsProvider ?? createEmbeddingsProvider(config, options.localModelLoader);
     return {
       module: AppModule,
-      controllers: [StatusController, HealthController, AdminIngestController],
+      controllers: [
+        StatusController,
+        HealthController,
+        AdminIngestController,
+        GenerationsController,
+      ],
       providers: [
         provideAppConfig(config),
         StatusService,
@@ -52,13 +58,37 @@ export class AppModule {
           useFactory: () => new FixedWindowRateLimiter(options.now),
         },
         {
+          provide: DocumentChunkRepository,
+          useFactory: (prisma: LazyPrisma) => new DocumentChunkRepository(prisma),
+          inject: [LazyPrisma],
+        },
+        {
           provide: IngestionService,
-          useFactory: (appConfig: AppConfig, embeddings: EmbeddingsProvider, prisma: LazyPrisma) =>
-            new IngestionService(embeddings, new DocumentChunkRepository(prisma), {
+          useFactory: (
+            appConfig: AppConfig,
+            embeddings: EmbeddingsProvider,
+            repository: DocumentChunkRepository,
+          ) =>
+            new IngestionService(embeddings, repository, {
               chunkSize: appConfig.ingestion.chunkSize,
               chunkOverlap: appConfig.ingestion.chunkOverlap,
             }),
-          inject: [APP_CONFIG, EMBEDDINGS_PROVIDER, LazyPrisma],
+          inject: [APP_CONFIG, EMBEDDINGS_PROVIDER, DocumentChunkRepository],
+        },
+        {
+          provide: RetrievalService,
+          useFactory: (
+            appConfig: AppConfig,
+            embeddings: EmbeddingsProvider,
+            repository: DocumentChunkRepository,
+          ) => new RetrievalService(embeddings, repository, appConfig),
+          inject: [APP_CONFIG, EMBEDDINGS_PROVIDER, DocumentChunkRepository],
+        },
+        {
+          provide: GenerationService,
+          useFactory: (appConfig: AppConfig, llm: LlmProvider, retrieval: RetrievalService) =>
+            new GenerationService(appConfig, llm, retrieval),
+          inject: [APP_CONFIG, LLM_PROVIDER, RetrievalService],
         },
       ],
     };

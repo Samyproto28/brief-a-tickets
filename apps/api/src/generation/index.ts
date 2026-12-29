@@ -11,3 +11,5 @@ export {
   type CitationIssue,
   type CitationVerification,
 } from "./citation-verifier.js";
+export { GenerationService } from "./generation.service.js";
+export { GenerationsController } from "./generations.controller.js";

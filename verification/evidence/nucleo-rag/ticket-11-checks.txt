@@ -1,0 +1,298 @@
+# Ticket 11 — evidencia de checks canónicos
+Fecha: 2026-12-29
+Rama: slice/nucleo-rag (base aecbd0f333ddfe686cc06a23b3894fb0728fbbd5)
+Entorno de base: PostgreSQL 18.7 local/descartable + pgvector 0.8.1 en 127.0.0.1:55432 (binarios extraídos en /tmp/pgroot). Base fresca brief_a_tickets_ticket11_sub creada y eliminada al final; DATABASE_URL y DIRECT_URL se exportaron por entorno para db:deploy y test:db (prevalecen sobre --env-file-if-exists); no se inspeccionaron ni imprimieron archivos .env ni secretos.
+Caché del modelo local: apps/api/.cache/embeddings ausente antes y después de todos los checks (EMBEDDINGS_PROVIDER=fake).
+Tests HTTP/DB: proveedores falsos y preload de red bloqueada en Vitest.
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+exit code: 0
+
+$ git rev-parse HEAD
+aecbd0f333ddfe686cc06a23b3894fb0728fbbd5
+exit code: 0
+
+$ git status --short
+ M apps/api/src/app.module.ts
+ M apps/api/src/generation/index.ts
+?? .audit/
+?? apps/api/src/generation/generation.service.ts
+?? apps/api/src/generation/generations.controller.ts
+?? apps/api/test/db/generation.db.spec.ts
+?? apps/api/test/http/generations.http.spec.ts
+?? scripts/w2-deploy-wizard.sh
+exit code: 0
+(Nota: `.audit/` y `scripts/w2-deploy-wizard.sh` son untracked preexistentes y permanecen intactos.)
+
+$ createdb -h 127.0.0.1 -p 55432 -U brief_a_tickets brief_a_tickets_ticket11_sub
+exit code: 0
+
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = 'brief_a_tickets_ticket11_sub';"
+1
+exit code: 0
+
+$ DATABASE_URL="<brief_a_tickets_ticket11_sub>" DIRECT_URL="<brief_a_tickets_ticket11_sub>" npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_ticket11_sub", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+Applying migration `20261228000000_enable_pgvector`
+Applying migration `20261229000000_add_document_chunks`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261228000000_enable_pgvector/
+    └─ migration.sql
+  └─ 20261229000000_add_document_chunks/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+exit code: 0
+
+$ DATABASE_URL="<brief_a_tickets_ticket11_sub>" DIRECT_URL="<brief_a_tickets_ticket11_sub>" npm run test:db
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 43ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  6 passed (6)
+      Tests  46 passed (46)
+   Start at  21:38:56
+   Duration  5.04s (tests 64%, import 32%, transform 4%)
+
+    Isolate  6 workers spawned · ~80ms startup each (spawn + environment, per file)
+             at least ~401ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit code: 0
+
+$ dropdb -h 127.0.0.1 -p 55432 -U brief_a_tickets brief_a_tickets_ticket11_sub
+exit code: 0
+
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = 'brief_a_tickets_ticket11_sub';"
+0
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (131 modules, 425 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 36ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 31ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 143ms
+  Running TypeScript ...
+  Finished TypeScript in 1332ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 124ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 52ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-29T21:38:36.117Z","level":"info","event":"http_request","requestId":"51bc4312-93ae-4319-b588-54d3d45b4afa","method":"GET","path":"/api/status","statusCode":200,"durationMs":9}
+{"timestamp":"2026-12-29T21:38:36.126Z","level":"info","event":"http_request","requestId":"86144eb1-0bd7-4289-853f-9a55a3c42046","method":"GET","path":"/api/status","statusCode":200,"durationMs":8}
+{"timestamp":"2026-12-29T21:38:36.181Z","level":"info","event":"http_request","requestId":"b27c02c2-358d-469f-ab0d-1019cc32b9d1","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T21:38:36.213Z","level":"info","event":"http_request","requestId":"f5a59f82-3acb-4dd9-a106-1cf6d6778a3a","method":"GET","path":"/health","statusCode":503,"durationMs":77}
+{"timestamp":"2026-12-29T21:38:36.259Z","level":"info","event":"http_request","requestId":"1b6ee02a-6076-441d-8482-8c82eec65bdf","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T21:38:36.289Z","level":"info","event":"http_request","requestId":"210eea4d-5296-4fcc-9595-da4ef42bd441","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T21:38:36.319Z","level":"info","event":"http_request","requestId":"940617eb-c516-4028-b185-e10838198ca4","method":"GET","path":"/api/status","statusCode":200,"durationMs":3}
+{"timestamp":"2026-12-29T21:38:36.328Z","level":"info","event":"http_request","requestId":"957e8fa4-cd35-4ee5-b731-617f58d51d66","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T21:38:36.335Z","level":"info","event":"http_request","requestId":"0c6be3cd-3899-42b2-934c-67e0bc50b299","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T21:38:36.375Z","level":"info","event":"http_request","requestId":"5cfa296f-4322-47c3-bd72-5a8db0108caa","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":4}
+{"timestamp":"2026-12-29T21:38:36.422Z","level":"info","event":"http_request","requestId":"3847d0db-b330-43dd-bad3-63ee5865498c","method":"POST","path":"/api/status","statusCode":400,"durationMs":22}
+
+ Test Files  26 passed (26)
+      Tests  222 passed (222)
+   Start at  21:38:34
+   Duration  7.10s (tests 47%, import 39%, setup 7%, transform 6%, worker 1%)
+
+    Isolate  26 workers spawned · ~236ms startup each (spawn + environment, per file)
+             at least ~640ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  21:38:41
+   Duration  160ms (import 50%, transform 27%, tests 17%, worker 6%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+exit code: 0
+
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks dir apps/api/src/generation --redact --no-banner -v
+9:39PM INF scanned ~15104 bytes (15.10 KB) in 19.7ms
+9:39PM INF no leaks found
+exit code: 0
+
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks dir apps/api/test --redact --no-banner -v
+9:39PM INF scanned ~358632 bytes (358.63 KB) in 51.3ms
+9:39PM INF no leaks found
+exit code: 0

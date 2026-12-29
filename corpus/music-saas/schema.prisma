@@ -1,0 +1,250 @@
+// Esquema sintético de prueba de un SaaS musical ficticio.
+// Cubre catálogo de artistas, carga de lanzamientos y liquidación de regalías.
+// Los identificadores, nombres y datos son inventados; no hay datos reales.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ArtistStatus {
+  active
+  merged
+  archived
+}
+
+enum AliasKind {
+  legal
+  stage
+  transliteration
+  spelling
+}
+
+enum ReleaseStatus {
+  draft
+  validated
+  queued
+  processing
+  published
+  rejected
+  withdrawn
+}
+
+enum StatementStatus {
+  draft
+  calculated
+  approved
+  paid
+  disputed
+  voided
+}
+
+enum PayoutStatus {
+  pending
+  processing
+  paid
+  failed
+  reversed
+}
+
+enum IngestionStatus {
+  queued
+  running
+  completed
+  failed
+  retrying
+}
+
+model Artist {
+  id           String        @id @default(cuid())
+  displayName  String
+  status       ArtistStatus  @default(active)
+  countryCode  String
+  mergedIntoId String?
+  mergedInto   Artist?       @relation("ArtistMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom   Artist[]      @relation("ArtistMerge")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  aliases      ArtistAlias[]
+  tracks       Track[]
+  releases     Release[]
+  uploads      ReleaseUpload[]
+  contracts    Contract[]
+  royaltyLines RoyaltyLine[]
+  payouts      Payout[]
+
+  @@index([displayName])
+  @@index([status])
+}
+
+model ArtistAlias {
+  // Un alias normalizado permite resolver búsquedas y fusiones de artistas.
+  id              String     @id @default(cuid())
+  artistId        String
+  artist          Artist     @relation(fields: [artistId], references: [id])
+  alias           String
+  normalizedAlias String
+  kind            AliasKind  @default(stage)
+  createdAt       DateTime   @default(now())
+
+  @@unique([artistId, alias])
+  @@index([normalizedAlias])
+}
+
+model Track {
+  id           String           @id @default(cuid())
+  title        String
+  artistId     String
+  artist       Artist           @relation(fields: [artistId], references: [id])
+  durationMs   Int
+  language     String           @default("es")
+  referenceId  String?          @unique
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  releases     ReleaseTrack[]
+  royaltyLines RoyaltyLine[]
+
+  @@index([artistId])
+}
+
+model Release {
+  id             String           @id @default(cuid())
+  title          String
+  artistId       String
+  artist         Artist           @relation(fields: [artistId], references: [id])
+  status         ReleaseStatus    @default(draft)
+  releaseDate    DateTime?
+  territory      String           @default("WORLD")
+  idempotencyKey String           @unique
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  tracks         ReleaseTrack[]
+  uploads        ReleaseUpload[]
+  royaltyLines   RoyaltyLine[]
+
+  @@index([artistId, status])
+}
+
+model ReleaseTrack {
+  releaseId String
+  release   Release @relation(fields: [releaseId], references: [id])
+  trackId   String
+  track     Track   @relation(fields: [trackId], references: [id])
+  disc      Int     @default(1)
+  position  Int
+
+  @@id([releaseId, trackId])
+  @@unique([releaseId, disc, position])
+  @@index([trackId])
+}
+
+model ReleaseUpload {
+  // Cada carga de lanzamiento se identifica por idempotencyKey y payloadHash.
+  id             String          @id @default(cuid())
+  idempotencyKey String          @unique
+  payloadHash    String
+  artistId       String
+  artist         Artist          @relation(fields: [artistId], references: [id])
+  releaseId      String?
+  release        Release?        @relation(fields: [releaseId], references: [id])
+  status         IngestionStatus @default(queued)
+  attempts       Int             @default(0)
+  receivedAt     DateTime        @default(now())
+  completedAt    DateTime?
+
+  @@index([artistId, status])
+}
+
+model Contract {
+  id           String        @id @default(cuid())
+  artistId     String
+  artist       Artist        @relation(fields: [artistId], references: [id])
+  ratePercent  Decimal       @db.Decimal(5, 2)
+  currency     String        @default("USD")
+  validFrom    DateTime
+  validTo      DateTime?
+  createdAt    DateTime      @default(now())
+  royaltyLines RoyaltyLine[]
+
+  @@index([artistId, validFrom])
+}
+
+model RoyaltyStatement {
+  id            String          @id @default(cuid())
+  period        String
+  territory     String
+  status        StatementStatus @default(draft)
+  currency      String          @default("USD")
+  grossAmount   Decimal         @default(0) @db.Decimal(14, 2)
+  adjustments   Decimal         @default(0) @db.Decimal(14, 2)
+  netAmount     Decimal         @default(0) @db.Decimal(14, 2)
+  carryForward  Decimal         @default(0) @db.Decimal(14, 2)
+  calculatedAt  DateTime?
+  approvedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  lines         RoyaltyLine[]
+  payouts       Payout[]
+
+  @@unique([period, territory])
+  @@index([status])
+}
+
+model RoyaltyLine {
+  id              String           @id @default(cuid())
+  statementId     String
+  statement       RoyaltyStatement @relation(fields: [statementId], references: [id])
+  artistId        String
+  artist          Artist           @relation(fields: [artistId], references: [id])
+  trackId         String?
+  track           Track?           @relation(fields: [trackId], references: [id])
+  releaseId       String?
+  release         Release?         @relation(fields: [releaseId], references: [id])
+  contractId      String?
+  contract        Contract?        @relation(fields: [contractId], references: [id])
+  units           Int              @default(0)
+  grossAmount     Decimal          @db.Decimal(14, 2)
+  adjustments     Decimal          @default(0) @db.Decimal(14, 2)
+  netAmount       Decimal          @db.Decimal(14, 2)
+  sourceLineId    String?
+  adjustmentNote  String?
+  createdAt       DateTime         @default(now())
+
+  @@index([statementId])
+  @@index([artistId])
+}
+
+model Payout {
+  id             String           @id @default(cuid())
+  artistId       String
+  artist         Artist           @relation(fields: [artistId], references: [id])
+  statementId    String?
+  statement      RoyaltyStatement? @relation(fields: [statementId], references: [id])
+  status         PayoutStatus     @default(pending)
+  amount         Decimal          @db.Decimal(14, 2)
+  currency       String           @default("USD")
+  idempotencyKey String           @unique
+  paidAt         DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@index([artistId, status])
+}
+
+model IngestionJob {
+  // Tareas de ingesta de lanzamientos con reintentos acotados.
+  id          String          @id @default(cuid())
+  source      String
+  payloadHash String
+  status      IngestionStatus @default(queued)
+  attempt     Int             @default(0)
+  errorCode   String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@index([status, createdAt])
+}

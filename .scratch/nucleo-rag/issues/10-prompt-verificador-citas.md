@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto; 02 — Contratos estrictos, errores tipados y configuración validada; 04 — Migración `vector(384)`, índice HNSW cosine y repositorio único de Chunks; 09 — Proveedor OpenRouter OpenAI-compatible y LLM falso determinista.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El constructor de prompt devuelve mensajes tipados del puerto LLM con `PROMPT_VERSION` fija, Brief y Chunks delimitados como datos, prohibición de instrucciones/herramientas y reparación con errores seguros.
-- [ ] El verificador acepta una cita con `chunkId` recuperado y `quote` normalizada que sea substring real del Chunk normalizado con al menos 12 caracteres.
-- [ ] El verificador rechaza `chunkId` no recuperado, `quote` no substring, `quote` normalizada menor a 12 y diferencias de mayúsculas, sin exponer textos en los issues.
-- [ ] Guardrail/evidencia: `npm test` con tests unitarios de prompt y verificador cubriendo delimitadores, versión, reparación, espacios y saltos colapsados, cita válida, chunk no recuperado, quote no textual, quote corta, caso sensible y ausencia de texto de cita/Chunk en issues; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El constructor de prompt devuelve mensajes tipados del puerto LLM con `PROMPT_VERSION` fija, Brief y Chunks delimitados como datos, prohibición de instrucciones/herramientas y reparación con errores seguros.
+- [x] El verificador acepta una cita con `chunkId` recuperado y `quote` normalizada que sea substring real del Chunk normalizado con al menos 12 caracteres.
+- [x] El verificador rechaza `chunkId` no recuperado, `quote` no substring, `quote` normalizada menor a 12 y diferencias de mayúsculas, sin exponer textos en los issues.
+- [x] Guardrail/evidencia: `npm test` con tests unitarios de prompt y verificador cubriendo delimitadores, versión, reparación, espacios y saltos colapsados, cita válida, chunk no recuperado, quote no textual, quote corta, caso sensible y ausencia de texto de cita/Chunk en issues; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm test` con las suites de prompt y verificador y de los checks canónicos en verde.
+**Evidencia de done:** [ticket-10-checks.txt](../../../verification/evidence/nucleo-rag/ticket-10-checks.txt) con la salida real de las suites dirigidas de prompt (7 tests) y verificador de citas (13 tests), `npm test` (API 25 archivos/220 tests; web 1 archivo/2 tests), `npm run db:deploy` sobre base fresca descartable `brief_a_tickets_ticket10_sub` (2 migraciones), `npm run test:db` (5 archivos/31 tests) y `npm run typecheck`, `npm run lint`, `npm run boundaries` (127 módulos, 382 dependencias, 0 violaciones), `npm run deadcode` y `npm run build`, todos con exit code 0; `apps/api/.cache/embeddings` ausente antes y después, base eliminada con conteo 0 en `pg_database` y 8 mutaciones en copia temporal que fallaron como se esperaba con exit code 1. [ticket-10-review.md](../../../verification/evidence/nucleo-rag/ticket-10-review.md) documenta el diseño y los tests herméticos.

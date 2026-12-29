@@ -14,7 +14,7 @@ import {
   localEmbeddingModelCacheDir,
   type LocalModelFile,
   type LocalModelRuntime,
-} from "../src/embeddings/index.js";
+} from "./index.js";
 
 export const BENCHMARK_MAX_PEAK_RSS_MB = 400;
 export const BENCHMARK_MAX_LOAD_AND_FIRST_EMBED_MS = 30_000;

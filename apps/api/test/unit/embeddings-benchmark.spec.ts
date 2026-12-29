@@ -7,7 +7,7 @@ import {
   BENCHMARK_MAX_PEAK_RSS_MB,
   evaluateBenchmarkBudget,
   parseProcVmHwmBytes,
-} from "../../scripts/benchmark-embeddings-model.js";
+} from "../../src/embeddings/benchmark-embeddings-model.js";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(TEST_DIR, "../../../..");
@@ -70,5 +70,15 @@ describe("ticket 01 deploy guardrails", () => {
   it("keeps the local model cache ignored by git", () => {
     const gitignore = readFileSync(join(REPO_ROOT, ".gitignore"), "utf8");
     expect(gitignore).toMatch(/^\.cache\/$/m);
+  });
+
+  it("runs the benchmark compiled with Node from dist instead of tsx", () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(REPO_ROOT, "apps/api/package.json"), "utf8"),
+    ) as { scripts?: Record<string, unknown> };
+    const benchScript = packageJson.scripts?.["embeddings:bench"];
+
+    expect(benchScript).toBe("node dist/embeddings/benchmark-embeddings-model.js");
+    expect(benchScript).not.toContain("tsx");
   });
 });

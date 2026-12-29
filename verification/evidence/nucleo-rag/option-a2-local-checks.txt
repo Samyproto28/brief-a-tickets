@@ -1,0 +1,28 @@
+Opción A2 — checks locales previos al rerun en Render Free
+Date: 2026-12-29
+Branch: slice/nucleo-rag
+Base: c225f5d más cambios de A2
+
+Canonical checks:
+- npm run typecheck -> exit 0
+- npm run lint -> exit 0 (ESLint y Prettier en verde)
+- npm run boundaries -> exit 0 (sin violaciones; 79 módulos, 167 dependencias)
+- npm run deadcode -> exit 0 (sin hallazgos de código muerto; 2 configuration hints preexistentes: `.agents/**` sin coincidencias y `.prisma` excluido)
+- npm test -> exit 0
+  apps/api: 9 test files passed, 56 tests passed
+  apps/web: 1 test file passed, 2 tests passed
+  packages/contracts: sin tests (vitest --passWithNoTests)
+- npm run build -> exit 0 (contracts, api y web)
+
+Compiled artifact:
+- apps/api/dist/embeddings/benchmark-embeddings-model.js exists (6457 bytes)
+- apps/api/package.json embeddings:bench -> node dist/embeddings/benchmark-embeddings-model.js (sin tsx)
+- node --check apps/api/dist/embeddings/benchmark-embeddings-model.js -> exit 0
+- import del módulo compilado sin ejecutar benchmark -> OK (exports: BENCHMARK_MAX_LOAD_AND_FIRST_EMBED_MS, BENCHMARK_MAX_PEAK_RSS_MB, evaluateBenchmarkBudget, parseProcVmHwmBytes, readOsMemory, runBenchmark)
+
+No ejecutados en local:
+- npm run embeddings:fetch -w apps/api (no hay caché local del modelo y el fetch real corre en Render)
+- npm run embeddings:bench -w apps/api (prohibido ejecutarlo localmente; el rerun real de A2 en Render Free está pendiente)
+
+Nota:
+- No hay métricas reales nuevas de RSS ni tiempo; no se cambian umbrales, modelo, revisión, hashes, dimensión, contratos ni sessionOptions.

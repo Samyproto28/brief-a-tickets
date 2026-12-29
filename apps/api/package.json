@@ -14,7 +14,7 @@
     "db:deploy": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy",
     "db:migrate": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate dev",
     "embeddings:fetch": "tsx scripts/fetch-embeddings-model.ts",
-    "embeddings:bench": "tsx scripts/benchmark-embeddings-model.ts"
+    "embeddings:bench": "node dist/embeddings/benchmark-embeddings-model.js"
   },
   "dependencies": {
     "@brief-a-tickets/contracts": "0.1.0",

@@ -63,8 +63,7 @@ packages/contracts/src/
 apps/api/
 ├── package.json                  # scripts ingest, embeddings:fetch, embeddings:bench
 ├── scripts/
-│   ├── fetch-embeddings-model.ts # fetch explícito por revisión + SHA-256
-│   └── benchmark-embeddings-model.ts # benchmark opt-in de RSS/cold start
+│   └── fetch-embeddings-model.ts # fetch explícito por revisión + SHA-256
 ├── prisma/
 │   ├── schema.prisma             # modelo DocumentChunk con vector(384)
 │   └── migrations/
@@ -93,6 +92,7 @@ apps/api/
 │   │   ├── local-model-manifest.ts
 │   │   ├── local-model-loader.ts
 │   │   ├── model-paths.ts
+│   │   ├── benchmark-embeddings-model.ts # entrypoint opt-in compilado a dist (Node, sin tsx)
 │   │   ├── create-embeddings-provider.ts
 │   │   └── index.ts
 │   ├── ingestion/
@@ -147,10 +147,10 @@ Rutas de soporte que cambian:
 
 - `apps/api/vitest.config.ts`: suma `test/unit/**/*.spec.ts`.
 - `apps/api/vitest.db.config.ts`: suma `fileParallelism: false` para que los specs que comparten `DocumentChunk` no se pisen; los tests de DB suben el timeout a 30 s.
-- `apps/api/tsconfig.json`: suma `scripts/**/*.ts` al typecheck; `tsconfig.build.json` sigue compilando solo `src`.
+- `apps/api/tsconfig.json`: suma `scripts/**/*.ts` al typecheck; `tsconfig.build.json` compila solo `src`, incluido `src/embeddings/benchmark-embeddings-model.ts`, que emite `dist/embeddings/benchmark-embeddings-model.js` para el benchmark opt-in con Node.
 - `apps/api/prisma/schema.prisma` y nueva migración `20261229000000_add_document_chunks`.
 - `apps/api/package.json`: scripts `ingest`, `embeddings:fetch`, `embeddings:bench`; dependencia `@huggingface/transformers` con versión fijada en `package.json` y lockfile.
-- `knip.json`: agrega `scripts/**/*.ts` al proyecto/entries de API y los entries nuevos (`src/ingestion/ingest-cli.ts`, `scripts/fetch-embeddings-model.ts`, `scripts/benchmark-embeddings-model.ts`) si knip no los descubre; `npm run deadcode` debe quedar en cero.
+- `knip.json`: agrega `scripts/**/*.ts` al proyecto/entries de API y los entries nuevos (`src/ingestion/ingest-cli.ts`, `scripts/fetch-embeddings-model.ts`, `src/embeddings/benchmark-embeddings-model.ts`) si knip no los descubre; `npm run deadcode` debe quedar en cero.
 - `.gitignore` y `.prettierignore`: ignoran la caché local de artefactos del modelo (`.cache/`), que no se versiona.
 - `.env.example`: agrega las variables nuevas con defaults y placeholders no secretos.
 - `render.yaml`: solo `api-prod` agrega el paso de fetch del modelo al build command; `api-staging` queda igual con proveedores falsos.
@@ -390,7 +390,7 @@ export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
 
 ### Benchmark bloqueante
 
-`apps/api/scripts/benchmark-embeddings-model.ts` es un script opt-in separado (`npm run embeddings:bench -w apps/api`) que:
+`apps/api/src/embeddings/benchmark-embeddings-model.ts` es un entrypoint opt-in separado (`npm run embeddings:bench -w apps/api`) que se compila con `npm run build` en `apps/api/dist/embeddings/benchmark-embeddings-model.js` y se ejecuta con Node sobre `dist` (`node dist/embeddings/benchmark-embeddings-model.js`, sin `tsx`) para que el runtime del benchmark coincida con el de producción (`node dist/main.js`). Requiere `npm run build` previo y no corre en `npm test`, `npm run test:db` ni CI. El benchmark:
 
 - corre en un proceso nuevo con la caché ya descargada y sin red;
 - mide RSS del sistema operativo (en Linux `process.memoryUsage().rss` y `VmHWM` de `/proc/self/status`; no solo `heapUsed`) antes y después de cargar el modelo y ejecutar embeddings;
@@ -401,7 +401,7 @@ export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
 
 El benchmark se ejecuta en Render Free real o en un entorno con límites equivalentes de 0.1 CPU y 512 MB. Debe registrar además que la caché escrita durante el build sobrevive al salto build→runtime sin red (por ejemplo, build logs de Render con fetch/hashes y arranque posterior con la caché presente y sin salida de red). Si no cumple, el ticket queda bloqueado, se documenta el fallback en esta arquitectura y ADR-0003, se decide con el dueño y se ajustan modelo/dimensión/contratos/migración antes de cualquier merge. El benchmark no forma parte de `npm test` ni de CI.
 
-#### Resultado real del 2026-12-29
+#### Resultado real del primer intento (2026-12-29)
 
 - **Entorno y commit:** Render Free real temporal, 0.1 CPU y 512 MB, commit `7583a3c` en `slice/nucleo-rag`. El build terminó con éxito y el fetch dejó el artefacto. El comando de arranque temporal fue `npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api`.
 - **Resultado:** `passed=false` y exit code 1. Falló solo por RSS pico: `peakRssMb=447.73` MB y `vmHwmMb=447.73` MB contra `maxPeakRssMb=400` MB, 47.73 MB sobre el umbral. El tiempo pasó: `loadAndFirstEmbeddingMs=25599.64` ms contra `maxLoadAndFirstEmbeddingMs=30000` ms. `hashesVerified`, `dimensionVerified`, `normalizedL2`, `prefixesVerified` y `deterministic` dieron `true`. El JSON completo registra modelo `Xenova/multilingual-e5-small`, revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78`, dimensión 384, cuantización q8 y licencia MIT. Como el benchmark salió con exit code 1, `npm start` no llegó a ejecutarse en ese intento.
@@ -409,9 +409,17 @@ El benchmark se ejecuta en Render Free real o en un entorno con límites equival
 - **Persistencia build→runtime:** el build terminó con éxito y el benchmark en runtime verificó los hashes de los 5 archivos del manifiesto con `hashesVerified=true`. Los logs entregados no incluyen una captura separada de tráfico de red, así que la evidencia respalda que el artefacto estuvo presente y verificó en runtime, pero no afirma ausencia total de red más allá de eso.
 - **Consecuencia:** el ticket 01 sigue en `Status: ready-for-agent` y no se marca `done`. No se desbloquean los tickets 02 a 14, no se mergea a `main` y no se cambian umbrales, modelo, dimensión ni contratos sin decisión del dueño.
 
-#### Fallback: opción A aprobada e implementada; B/C/D pendientes
+#### Resultado real del rerun con opción A (2026-12-29)
 
-El dueño aprobó solo la opción A, que quedó implementada en código. Se mantienen sin cambios el modelo, la revisión, los hashes del manifiesto, la dimensión 384, los contratos y los umbrales. La opción A agrega `LOCAL_MODEL_SESSION_OPTIONS` con estos cinco valores exactos, pasados como `session_options` a `pipeline("feature-extraction", ...)`:
+- **Entorno y commit:** Render Free real temporal `nucleo-rag-bench-tmp`, 0.1 CPU y 512 MB, commit `c225f5d` en `slice/nucleo-rag`. El build terminó con éxito y el fetch dejó el artefacto (`downloaded=true` en los 5 archivos). El comando de arranque temporal fue `npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api`.
+- **Resultado:** `passed=false` y exit code 1. Falló ambos umbrales: `peakRssMb=422.06` MB y `vmHwmMb=422.06` MB contra `maxPeakRssMb=400` MB, 22.06 MB sobre el umbral; `loadAndFirstEmbeddingMs=33402.74` ms contra `maxLoadAndFirstEmbeddingMs=30000` ms, 3402.74 ms sobre el umbral. El benchmark ejecutó `sessionOptions` con los cinco valores exactos de la opción A (`executionMode: "sequential"`, `intraOpNumThreads: 1`, `interOpNumThreads: 1`, `enableCpuMemArena: false`, `enableMemPattern: false`), sin `graphOptimizationLevel`. `hashesVerified`, `dimensionVerified`, `normalizedL2`, `prefixesVerified` y `deterministic` dieron `true`. El JSON completo registra modelo `Xenova/multilingual-e5-small`, revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78`, dimensión 384, cuantización q8 y licencia MIT. Como el benchmark salió con exit code 1, `npm start` no llegó a ejecutarse en ese intento.
+- **Evidencia:** [verification/evidence/nucleo-rag/local-model-benchmark-option-a-failed.json](../../verification/evidence/nucleo-rag/local-model-benchmark-option-a-failed.json) y [verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a.log](../../verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a.log).
+- **Persistencia build→runtime:** el build terminó con éxito, el fetch descargó y verificó los 5 archivos, y el benchmark en runtime reportó `hashesVerified=true`. Los logs entregados no incluyen una captura separada de tráfico de red, así que la evidencia respalda que el artefacto estuvo presente y verificó en runtime, sin afirmar más allá de eso.
+- **Consecuencia:** el ticket 01 sigue en `Status: ready-for-agent` y no se marca `done`. No se desbloquean los tickets 02 a 14, no se mergea a `main` y no se cambian umbrales, modelo, dimensión ni contratos sin decisión del dueño.
+
+#### Fallback: opción A ejecutada y fallida; A2 implementada; B/C/D pendientes
+
+El dueño aprobó solo la opción A, que quedó implementada en `c225f5d` y se ejecutó en el rerun real del 2026-12-29 en Render Free; el rerun falló ambos umbrales. Se mantienen sin cambios el modelo, la revisión, los hashes del manifiesto, la dimensión 384, los contratos y los umbrales. La opción A agrega `LOCAL_MODEL_SESSION_OPTIONS` con estos cinco valores exactos, pasados como `session_options` a `pipeline("feature-extraction", ...)`:
 
 - `executionMode: "sequential"`
 - `intraOpNumThreads: 1`
@@ -419,19 +427,19 @@ El dueño aprobó solo la opción A, que quedó implementada en código. Se mant
 - `enableCpuMemArena: false`
 - `enableMemPattern: false`
 
-No se incluye `graphOptimizationLevel` en este primer intento. El benchmark ahora imprime `sessionOptions` en el JSON de resultado para que la evidencia del rerun muestre qué configuración se ejecutó. El rerun real en Render Free está pendiente; no se afirma que A pase el umbral. El ticket 01 sigue `Status: ready-for-agent` y no se desbloquean los tickets 02 a 14 ni G2. Las opciones B, C y D no están aprobadas ni implementadas y siguen pendientes. La checklist del rerun está en [verification/evidence/nucleo-rag/render-free-rerun-option-a.md](../../verification/evidence/nucleo-rag/render-free-rerun-option-a.md).
+No se incluye `graphOptimizationLevel` en este primer intento. El benchmark imprime `sessionOptions` en el JSON de resultado para que la evidencia muestre qué configuración se ejecutó. La opción A2 queda implementada en código: el benchmark se mueve a `apps/api/src/embeddings/benchmark-embeddings-model.ts` para que `npm run build` lo compile a `dist/embeddings/benchmark-embeddings-model.js` y `npm run embeddings:bench -w apps/api` lo ejecute con Node desde `dist` (`node dist/embeddings/benchmark-embeddings-model.js`, sin `tsx`), alineando su runtime con producción sin cambiar modelo, revisión, hashes, dimensión, contratos, umbrales ni `sessionOptions`. Una medición local sin modelo mostró ~15.5 MB de RSS base adicional con `tsx`. El rerun real de A2 en Render Free está pendiente; no se afirma que A2 pase los umbrales. El ticket 01 sigue `Status: ready-for-agent` y no se desbloquean los tickets 02 a 14 ni G2. Las opciones B, C y D no están aprobadas ni implementadas y siguen pendientes. La checklist del rerun de A2 está en [verification/evidence/nucleo-rag/render-free-rerun-option-a.md](../../verification/evidence/nucleo-rag/render-free-rerun-option-a.md).
 
 | Opción | Impacto | Riesgo | Recomendación |
 |---|---|---|---|
-| A. Optimización de memoria de ONNX Runtime con el mismo modelo, artefacto y dimensión 384 | **Implementada en código.** `LOCAL_MODEL_SESSION_OPTIONS` se pasa como `session_options` a `pipeline`: `executionMode: "sequential"`, `intraOpNumThreads: 1`, `interOpNumThreads: 1`, `enableCpuMemArena: false`, `enableMemPattern: false`; sin `graphOptimizationLevel` en este primer intento. Sin cambios de modelo, revisión, hashes, dimensión, contratos ni umbrales. | Puede no alcanzar para bajar 47.73 MB o puede aumentar la latencia, hoy 25599.64 ms contra el límite de 30000 ms. Requiere rerun real en Render Free. | Implementada; falta rerun real en Render Free. No garantizada. |
-| B. Cambio de modelo o cuantización | `Xenova/multilingual-e5-small` en revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78` ya usa q8/quantized de 118308185 bytes. Las variantes publicadas q4 (aproximadamente 399 MB), q4f16 (aproximadamente 205 MB), fp16 (aproximadamente 235 MB) y bnb4 (aproximadamente 379 MB) son más grandes, así que q4 no es ahorro de memoria. Si A no alcanza, evaluar un modelo multilingüe más chico de 384 dimensiones con artefacto ONNX int8. Candidato a verificar, no decidido: repositorio oficial de Hugging Face `ibm-granite/granite-embedding-97m-multilingual-r2` (Apache-2.0, 384 dimensiones), con archivo ONNX int8 `onnx/model_quint8_avx2.onnx` de 98,247,878 bytes (~98 MB) y `tokenizer.json` de 25,301,672 bytes (~25 MB), frente a `onnx/model_quantized.onnx` de 118,308,185 bytes y `tokenizer.json` de 17,082,730 bytes del E5 q8 actual. El artefacto total del candidato es solo ~12 MB más chico y no hay medición de RSS, así que no se afirma que vaya a pasar el umbral. Requiere verificar compatibilidad con `@huggingface/transformers` `3.8.1` (arquitectura ModernBERT, pooling/prefijos y tokenizer), fijar revisión, hashes y licencia, y correr benchmark real. Si mantiene 384 dimensiones, conserva esquema y contratos, pero cambia manifiesto, fetch, artefacto y calidad, y exige evals. | Ganancia de RSS no medida. Calidad y runtime distintos. | Pendiente de decisión; solo después del rerun de A y con benchmark real. |
+| A. Optimización de memoria de ONNX Runtime con el mismo modelo, artefacto y dimensión 384 | **Rerun ejecutado y fallido; A2 implementada.** `LOCAL_MODEL_SESSION_OPTIONS` se pasó como `session_options` a `pipeline`: `executionMode: "sequential"`, `intraOpNumThreads: 1`, `interOpNumThreads: 1`, `enableCpuMemArena: false`, `enableMemPattern: false`; sin `graphOptimizationLevel`. El rerun real del 2026-12-29 en `nucleo-rag-bench-tmp` con `c225f5d` falló ambos umbrales: `peakRssMb=422.06` MB > 400 MB (22.06 MB sobre) y `loadAndFirstEmbeddingMs=33402.74` ms > 30000 ms (3402.74 ms sobre). A2 alinea el runtime del benchmark con producción compilándolo con Node sobre `dist` (sin `tsx`), con el mismo modelo, revisión, hashes, dimensión, contratos, umbrales y `sessionOptions`; rerun A2 pendiente. | A no alcanzó; A2 busca descontar el overhead de `tsx` (~15.5 MB de RSS base en medición local sin modelo) sin cambiar el modelo. Requiere rerun real en Render Free. | Implementada A2; falta rerun real de A2 en Render Free. No garantizada. |
+| B. Cambio de modelo o cuantización | `Xenova/multilingual-e5-small` en revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78` ya usa q8/quantized de 118308185 bytes. Las variantes publicadas q4 (aproximadamente 399 MB), q4f16 (aproximadamente 205 MB), fp16 (aproximadamente 235 MB) y bnb4 (aproximadamente 379 MB) son más grandes, así que q4 no es ahorro de memoria. Si A2 no alcanza, evaluar un modelo multilingüe más chico de 384 dimensiones con artefacto ONNX int8. Candidato a verificar, no decidido: repositorio oficial de Hugging Face `ibm-granite/granite-embedding-97m-multilingual-r2` (Apache-2.0, 384 dimensiones), con archivo ONNX int8 `onnx/model_quint8_avx2.onnx` de 98,247,878 bytes (~98 MB) y `tokenizer.json` de 25,301,672 bytes (~25 MB), frente a `onnx/model_quantized.onnx` de 118,308,185 bytes y `tokenizer.json` de 17,082,730 bytes del E5 q8 actual. El artefacto total del candidato es solo ~12 MB más chico y no hay medición de RSS, así que no se afirma que vaya a pasar el umbral. Requiere verificar compatibilidad con `@huggingface/transformers` `3.8.1` (arquitectura ModernBERT, pooling/prefijos y tokenizer), fijar revisión, hashes y licencia, y correr benchmark real. Si mantiene 384 dimensiones, conserva esquema y contratos, pero cambia manifiesto, fetch, artefacto y calidad, y exige evals. | Ganancia de RSS no medida. Calidad y runtime distintos. | Pendiente de decisión; solo después del rerun de A2 y con benchmark real. |
 | C. Ajuste de dimensión o contratos | Si un modelo nuevo tiene otra dimensión o se trunca, hay que cambiar `EMBEDDING_DIMENSION`, migración `vector(n)`, repositorio, contratos, tests, reingesta y evals. La dimensión del vector es despreciable frente al RSS de carga del modelo, así que no resuelve por sí sola el fallo. | Alto impacto y riesgo; cambia alcance, esquema y datos. | Pendiente de decisión; no usarla como arreglo de memoria. Solo si el modelo elegido la exige y el dueño aprueba el cambio de alcance y ADR. |
-| D. Alternativas de runtime o deploy | WASM u otro runtime, sidecar o cambiar de plan o servicio. Mayor complejidad y posible contradicción con Render Free, presupuesto USD 0 y ADR-0004. | Alto; cambia arquitectura y operación. | Pendiente de decisión; no recomendada antes del rerun de A o B. Requiere decisión y ADR del dueño. |
+| D. Alternativas de runtime o deploy | WASM u otro runtime, sidecar o cambiar de plan o servicio. Mayor complejidad y posible contradicción con Render Free, presupuesto USD 0 y ADR-0004. | Alto; cambia arquitectura y operación. | Pendiente de decisión; no recomendada antes del rerun de A2 o B. Requiere decisión y ADR del dueño. |
 
 Decisiones necesarias del dueño:
 
-1. Ejecutar el rerun real de A en Render Free, reutilizando el servicio temporal si sigue existiendo o proveyendo acceso y logs.
-2. Elegir B si el rerun de A no alcanza los umbrales.
+1. Ejecutar el rerun real de A2 en Render Free, reutilizando el servicio temporal si sigue existiendo o proveyendo acceso y logs.
+2. Elegir B si el rerun de A2 no alcanza los umbrales.
 3. Aprobar cualquier cambio de modelo, dimensión, contrato o umbral antes de implementarlo.
 
 Sin esa aprobación no se implementan B, C ni D y no se toca el manifiesto, el fetch, los contratos, la migración ni los umbrales.
@@ -792,7 +800,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 
 ### Benchmark opt-in (no CI)
 
-`npm run embeddings:bench -w apps/api` debe ejecutarse en el primer ticket/spike con el artefacto ya descargado, en Render Free real o equivalente 0.1 CPU/512 MB, y guardar salida JSON saneada en evidencia; no corre en `npm test`, `npm run test:db` ni CI. Sus umbrales son parte de la definición de done del ticket 01.
+`npm run embeddings:bench -w apps/api` ejecuta `node dist/embeddings/benchmark-embeddings-model.js` (requiere `npm run build` previo; sin `tsx`) con el artefacto ya descargado, en Render Free real o equivalente 0.1 CPU/512 MB, y guarda salida JSON saneada en evidencia; no corre en `npm test`, `npm run test:db` ni CI. Sus umbrales son parte de la definición de done del ticket 01.
 
 ## Invariantes
 
@@ -821,7 +829,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 | Body >16 KB o JSON roto | 413 `PAYLOAD_TOO_LARGE` / 400 `BAD_REQUEST` estáticos | `json-body` + tests HTTP |
 | Brief fuera de rango/extra | 400 `BAD_REQUEST` sin procesar Brief | `contracts.spec.ts` + HTTP |
 | Artefacto ausente/corrupto o hash distinto | `ProviderError` → 502 `PROVIDER_ERROR`; sin descarga en runtime | loader test + evidencia de fetch |
-| Modelo excede RSS/cold start | Ticket 01 bloqueado; fallback documentado y decisión antes de merge | benchmark opt-in + `local-model-benchmark-failed.json` + logs de Render |
+| Modelo excede RSS/cold start | Ticket 01 bloqueado; fallback documentado y decisión antes de merge | benchmark opt-in + `local-model-benchmark-failed.json`, `local-model-benchmark-option-a-failed.json` + logs de Render |
 | OpenRouter 429/5xx/timeout | Un reintento acotado; si sigue fallando, 502 `PROVIDER_ERROR` | `openrouter-llm.spec.ts` |
 | OpenRouter 4xx/respuesta parcial | Sin reintento; error tipado sin detalle ni clave | `openrouter-llm.spec.ts` |
 | LLM devuelve JSON inválido o esquema roto | Reparación única; si falla, 502 `GENERATION_INVALID` sin parcial | pipeline DB + fake scripted |
@@ -852,7 +860,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 | `npm run db:migrate -w apps/api` | desarrollo local de migraciones |
 | `npm run ingest -w apps/api -- --source corpus/music-saas` | CLI de ingesta idempotente con proveedor configurado |
 | `npm run embeddings:fetch -w apps/api` | fetch explícito con revisión y SHA-256; solo build local/Render, no CI |
-| `npm run embeddings:bench -w apps/api` | benchmark opt-in de RSS/cold start; no CI |
+| `npm run embeddings:bench -w apps/api` | benchmark opt-in compilado con Node sobre `dist` (requiere `npm run build`; sin `tsx`); no CI |
 | `npm run dev` | web + API con `.env` raíz; modelo local solo si se pide |
 | `npm run evals:check` / `npm run evals:real` | no se crean en esta slice; pertenecen a `evals` |
 
@@ -865,7 +873,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 - Smoke de API en staging con proveedores fake: ingesta del Corpus dos veces con mismo conteo de Chunks, `POST /api/generations` con Brief de ejemplo devolviendo contrato válido y citas reales, fuentes resueltas por servidor y `POST /api/admin/ingest` → 404; evidencia en `verification/evidence/nucleo-rag/api-smoke.json`.
 - En producción: `GET /api/status` con `generationEnabled=false` y `POST /api/admin/ingest` → 404; flags apagadas; sin claves reales usadas en tests ni staging.
 - Documentación actualizada y revisada: ADR-0003 con actualización de modelo/runtime/dimensión/licencia/hashes/memoria/cold start, threat model actualizado, `README.md` mínimo con dependencia/licencia/hash, `WORKFLOW.md` §10.2 reconciliado y menciones de embeddings de costo cero ajustadas; `render.yaml` con fetch solo en `api-prod`; `.env.example` actualizado.
-- Primer ticket/spike cerrado y su evidencia enlazada antes de los tickets de migración y embeddings; si no cumple umbrales, fallback documentado y ajuste de modelo/dimensión antes de mergear. La evidencia del intento fallido está en `verification/evidence/nucleo-rag/local-model-benchmark-failed.json` y `verification/evidence/nucleo-rag/render-free-fetch-build-startup.log`; un rerun verde se guarda en `verification/evidence/nucleo-rag/local-model-benchmark.json`.
+- Primer ticket/spike cerrado y su evidencia enlazada antes de los tickets de migración y embeddings; si no cumple umbrales, fallback documentado y ajuste de modelo/dimensión antes de mergear. La evidencia de los intentos fallidos está en `verification/evidence/nucleo-rag/local-model-benchmark-failed.json`, `verification/evidence/nucleo-rag/render-free-fetch-build-startup.log`, `verification/evidence/nucleo-rag/local-model-benchmark-option-a-failed.json` y `verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a.log`; un rerun verde se guarda en `verification/evidence/nucleo-rag/local-model-benchmark.json`.
 
 ## Orden de implementación y handoff a tickets
 

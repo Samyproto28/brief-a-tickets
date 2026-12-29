@@ -53,12 +53,19 @@ describe("parseConfig", () => {
         provider: "fake",
         model: "google/gemma-4-26b-a4b-it:free",
         apiKeyDemo: undefined,
+        timeoutMs: 45000,
+        maxOutputTokens: 3500,
       },
-      embeddings: { provider: "fake" },
+      embeddings: { provider: "fake", timeoutMs: 10000 },
+      ingestion: { chunkSize: 500, chunkOverlap: 75 },
+      retrieval: { topK: 5 },
+      generation: { maxTickets: 8 },
+      admin: { token: undefined },
       webOrigins: ["http://localhost:3000"],
       database: { url: DATABASE_URL, directUrl: DIRECT_URL },
     });
     expect(config.llm.apiKeyDemo).toBeUndefined();
+    expect(config.admin.token).toBeUndefined();
   });
 
   it("maps explicit values and normalizes origins", () => {
@@ -73,7 +80,15 @@ describe("parseConfig", () => {
         LLM_PROVIDER: "openrouter",
         EMBEDDINGS_PROVIDER: "local",
         LLM_MODEL: "custom/model",
+        LLM_TIMEOUT_MS: "12000",
+        EMBEDDINGS_TIMEOUT_MS: "2500",
+        MAX_OUTPUT_TOKENS: "1200",
+        MAX_TICKETS: "4",
+        CHUNK_SIZE: "800",
+        CHUNK_OVERLAP: "100",
+        TOP_K: "7",
         OPENROUTER_API_KEY_DEMO: "demo-key-placeholder",
+        ADMIN_INGEST_TOKEN: " admin-token-placeholder ",
         WEB_ORIGIN: "http://localhost:3000/, https://example.com ",
         DATABASE_URL: "postgres://brief_a_tickets:placeholder@localhost:5432/brief_a_tickets",
         DIRECT_URL: "postgresql://brief_a_tickets:placeholder@localhost:5432/brief_a_tickets",
@@ -92,8 +107,14 @@ describe("parseConfig", () => {
       provider: "openrouter",
       model: "custom/model",
       apiKeyDemo: "demo-key-placeholder",
+      timeoutMs: 12000,
+      maxOutputTokens: 1200,
     });
-    expect(config.embeddings).toEqual({ provider: "local" });
+    expect(config.embeddings).toEqual({ provider: "local", timeoutMs: 2500 });
+    expect(config.ingestion).toEqual({ chunkSize: 800, chunkOverlap: 100 });
+    expect(config.retrieval).toEqual({ topK: 7 });
+    expect(config.generation).toEqual({ maxTickets: 4 });
+    expect(config.admin).toEqual({ token: "admin-token-placeholder" });
     expect(config.webOrigins).toEqual(["http://localhost:3000", "https://example.com"]);
     expect(config.database).toEqual({
       url: "postgres://brief_a_tickets:placeholder@localhost:5432/brief_a_tickets",
@@ -148,6 +169,7 @@ describe("parseConfig", () => {
 
   it("fails fast on invalid environment without leaking values", () => {
     const sentinel = "SENTINEL_ENV_VALUE_7d1c";
+    const tokenSentinel = "SENTINEL_ADMIN_TOKEN_8e2f";
     const error = expectConfigError(
       envWith({
         APP_ENV: `invalid-${sentinel}`,
@@ -156,6 +178,14 @@ describe("parseConfig", () => {
         LLM_PROVIDER: sentinel,
         EMBEDDINGS_PROVIDER: sentinel,
         LLM_MODEL: "   ",
+        LLM_TIMEOUT_MS: sentinel,
+        EMBEDDINGS_TIMEOUT_MS: sentinel,
+        MAX_OUTPUT_TOKENS: sentinel,
+        MAX_TICKETS: sentinel,
+        CHUNK_SIZE: sentinel,
+        CHUNK_OVERLAP: sentinel,
+        TOP_K: sentinel,
+        ADMIN_INGEST_TOKEN: ` ${tokenSentinel} `,
         OPENROUTER_API_KEY_DEMO: sentinel,
         WEB_ORIGIN: `https://example.com/${sentinel}`,
         DATABASE_URL: `mysql://brief_a_tickets:${sentinel}@localhost:5432/brief_a_tickets`,
@@ -171,6 +201,13 @@ describe("parseConfig", () => {
         "LLM_PROVIDER",
         "EMBEDDINGS_PROVIDER",
         "LLM_MODEL",
+        "LLM_TIMEOUT_MS",
+        "EMBEDDINGS_TIMEOUT_MS",
+        "MAX_OUTPUT_TOKENS",
+        "MAX_TICKETS",
+        "CHUNK_SIZE",
+        "CHUNK_OVERLAP",
+        "TOP_K",
         "WEB_ORIGIN",
         "DATABASE_URL",
         "DIRECT_URL",
@@ -180,6 +217,7 @@ describe("parseConfig", () => {
       expect(issue.message.length).toBeGreaterThan(0);
     }
     expectNoLeak(error, sentinel);
+    expectNoLeak(error, tokenSentinel);
   });
 
   it("requires DATABASE_URL, DIRECT_URL and WEB_ORIGIN", () => {
@@ -280,6 +318,188 @@ describe("parseConfig", () => {
     expect(error.issues.map((issue) => issue.path)).toEqual(["EMBEDDINGS_PROVIDER"]);
   });
 
+  it("validates CHUNK_SIZE and CHUNK_OVERLAP bounds and ordering", () => {
+    expect(parseConfig(envWith({ CHUNK_OVERLAP: "0" })).ingestion).toEqual({
+      chunkSize: 500,
+      chunkOverlap: 0,
+    });
+    expect(parseConfig(envWith({ CHUNK_OVERLAP: "499" })).ingestion).toEqual({
+      chunkSize: 500,
+      chunkOverlap: 499,
+    });
+    expect(parseConfig(envWith({ CHUNK_SIZE: "1", CHUNK_OVERLAP: "0" })).ingestion).toEqual({
+      chunkSize: 1,
+      chunkOverlap: 0,
+    });
+    expect(parseConfig(envWith({ CHUNK_SIZE: "100", CHUNK_OVERLAP: "99" })).ingestion).toEqual({
+      chunkSize: 100,
+      chunkOverlap: 99,
+    });
+    expect(parseConfig(envWith({ CHUNK_SIZE: "501" })).ingestion).toEqual({
+      chunkSize: 501,
+      chunkOverlap: 75,
+    });
+
+    for (const value of ["0", "-1", "1.5", "abc", "", " 500", "+500", "1e3"]) {
+      const error = expectConfigError(envWith({ CHUNK_SIZE: value }));
+      expect(error.issues.map((issue) => issue.path)).toEqual(["CHUNK_SIZE"]);
+    }
+
+    for (const value of ["-1", "1.5", "abc", "", " 75", "+75"]) {
+      const error = expectConfigError(envWith({ CHUNK_OVERLAP: value }));
+      expect(error.issues.map((issue) => issue.path)).toEqual(["CHUNK_OVERLAP"]);
+    }
+
+    for (const overlap of ["100", "101"]) {
+      const error = expectConfigError(envWith({ CHUNK_SIZE: "100", CHUNK_OVERLAP: overlap }));
+      expect(error.issues.map((issue) => issue.path)).toEqual(["CHUNK_OVERLAP"]);
+      expect(error.issues[0]?.message).toBe("CHUNK_OVERLAP must be less than CHUNK_SIZE");
+    }
+  });
+
+  it("validates TOP_K, timeout, MAX_TICKETS and MAX_OUTPUT_TOKENS bounds", () => {
+    expect(parseConfig(envWith({ TOP_K: "1" })).retrieval.topK).toBe(1);
+    expect(parseConfig(envWith({ TOP_K: "100" })).retrieval.topK).toBe(100);
+    expect(parseConfig(envWith({ LLM_TIMEOUT_MS: "1" })).llm.timeoutMs).toBe(1);
+    expect(parseConfig(envWith({ EMBEDDINGS_TIMEOUT_MS: "1" })).embeddings.timeoutMs).toBe(1);
+    expect(parseConfig(envWith({ MAX_TICKETS: "1" })).generation.maxTickets).toBe(1);
+    expect(parseConfig(envWith({ MAX_TICKETS: "8" })).generation.maxTickets).toBe(8);
+    expect(parseConfig(envWith({ MAX_OUTPUT_TOKENS: "1" })).llm.maxOutputTokens).toBe(1);
+    expect(parseConfig(envWith({ MAX_OUTPUT_TOKENS: "3500" })).llm.maxOutputTokens).toBe(3500);
+
+    const invalidCases: readonly (readonly [string, readonly string[]])[] = [
+      ["TOP_K", ["0", "-1", "1.5", "abc", "", " 5"]],
+      ["LLM_TIMEOUT_MS", ["0", "-1", "1.5", "abc", "", " 45000"]],
+      ["EMBEDDINGS_TIMEOUT_MS", ["0", "-1", "1.5", "abc", "", " 10000"]],
+      ["MAX_TICKETS", ["0", "9", "-1", "1.5", "abc", ""]],
+      ["MAX_OUTPUT_TOKENS", ["0", "3501", "-1", "1.5", "abc", ""]],
+    ];
+
+    for (const [key, values] of invalidCases) {
+      for (const value of values) {
+        const error = expectConfigError(envWith({ [key]: value }));
+        expect(error.issues.map((issue) => issue.path)).toEqual([key]);
+      }
+    }
+  });
+
+  it("treats ADMIN_INGEST_TOKEN as optional, trimmed and required when admin is enabled", () => {
+    expect(parseConfig(envWith({})).admin.token).toBeUndefined();
+    expect(parseConfig(envWith({ ADMIN_INGEST_TOKEN: "" })).admin.token).toBeUndefined();
+    expect(parseConfig(envWith({ ADMIN_INGEST_TOKEN: "   " })).admin.token).toBeUndefined();
+    expect(parseConfig(envWith({ ADMIN_INGEST_TOKEN: " admin-token " })).admin.token).toBe(
+      "admin-token",
+    );
+
+    const trimmed = parseConfig(
+      envWith({ ADMIN_INGEST_ENABLED: "true", ADMIN_INGEST_TOKEN: " admin-token " }),
+    );
+    expect(trimmed.flags.adminIngestEnabled).toBe(true);
+    expect(trimmed.admin.token).toBe("admin-token");
+
+    for (const source of [
+      envWith({ ADMIN_INGEST_ENABLED: "true" }),
+      envWith({ ADMIN_INGEST_ENABLED: "true", ADMIN_INGEST_TOKEN: "   " }),
+    ]) {
+      const error = expectConfigError(source);
+      expect(error.issues.map((issue) => issue.path)).toEqual(["ADMIN_INGEST_TOKEN"]);
+    }
+  });
+
+  it("requires OPENROUTER_API_KEY_DEMO only when generation is enabled with openrouter", () => {
+    const enabledWithKey = parseConfig(
+      envWith({
+        APP_ENV: "staging",
+        GENERATION_ENABLED: "true",
+        LLM_PROVIDER: "openrouter",
+        OPENROUTER_API_KEY_DEMO: "demo-key-placeholder",
+      }),
+    );
+    expect(enabledWithKey.flags.generationEnabled).toBe(true);
+    expect(enabledWithKey.llm.apiKeyDemo).toBe("demo-key-placeholder");
+
+    for (const keyValue of [undefined, "", "   "]) {
+      const error = expectConfigError(
+        envWith({
+          APP_ENV: "staging",
+          GENERATION_ENABLED: "true",
+          LLM_PROVIDER: "openrouter",
+          OPENROUTER_API_KEY_DEMO: keyValue,
+        }),
+      );
+      expect(error.issues.map((issue) => issue.path)).toEqual(["OPENROUTER_API_KEY_DEMO"]);
+    }
+
+    const disabled = parseConfig(envWith({ LLM_PROVIDER: "openrouter" }));
+    expect(disabled.flags.generationEnabled).toBe(false);
+    expect(disabled.llm.apiKeyDemo).toBeUndefined();
+
+    const fakeLlm = parseConfig(envWith({ GENERATION_ENABLED: "true", LLM_PROVIDER: "fake" }));
+    expect(fakeLlm.llm.apiKeyDemo).toBeUndefined();
+
+    const embeddingsKeySentinel = "embeddings-key-sentinel-not-used";
+    const embeddingsKeyError = expectConfigError(
+      envWith({
+        APP_ENV: "staging",
+        GENERATION_ENABLED: "true",
+        LLM_PROVIDER: "openrouter",
+        OPENROUTER_API_KEY_EMBEDDINGS: embeddingsKeySentinel,
+      }),
+    );
+    expect(embeddingsKeyError.issues.map((issue) => issue.path)).toEqual([
+      "OPENROUTER_API_KEY_DEMO",
+    ]);
+    expectNoLeak(embeddingsKeyError, embeddingsKeySentinel);
+
+    const productionWithKey = parseConfig(
+      envWith({
+        APP_ENV: "production",
+        GENERATION_ENABLED: "true",
+        LLM_PROVIDER: "openrouter",
+        EMBEDDINGS_PROVIDER: "local",
+        OPENROUTER_API_KEY_DEMO: "demo-key-placeholder",
+      }),
+    );
+    expect(productionWithKey.llm.apiKeyDemo).toBe("demo-key-placeholder");
+
+    const productionWithoutKey = expectConfigError(
+      envWith({
+        APP_ENV: "production",
+        GENERATION_ENABLED: "true",
+        LLM_PROVIDER: "openrouter",
+        EMBEDDINGS_PROVIDER: "local",
+      }),
+    );
+    expect(productionWithoutKey.issues.map((issue) => issue.path)).toEqual([
+      "OPENROUTER_API_KEY_DEMO",
+    ]);
+  });
+
+  it("forbids enabling admin ingest in production without leaking the token", () => {
+    const tokenSentinel = "SENTINEL_ADMIN_TOKEN_PRODUCTION_6b9d";
+    const error = expectConfigError(
+      envWith({
+        APP_ENV: "production",
+        LLM_PROVIDER: "openrouter",
+        EMBEDDINGS_PROVIDER: "local",
+        ADMIN_INGEST_ENABLED: "true",
+        ADMIN_INGEST_TOKEN: tokenSentinel,
+      }),
+    );
+    expect(error.issues.map((issue) => issue.path)).toEqual(["ADMIN_INGEST_ENABLED"]);
+    expectNoLeak(error, tokenSentinel);
+
+    const disabled = parseConfig(
+      envWith({
+        APP_ENV: "production",
+        LLM_PROVIDER: "openrouter",
+        EMBEDDINGS_PROVIDER: "local",
+      }),
+    );
+    expect(disabled.appEnv).toBe("production");
+    expect(disabled.flags.adminIngestEnabled).toBe(false);
+  });
+
   it("treats empty OPENROUTER_API_KEY_DEMO as absent", () => {
     expect(parseConfig(envWith({ OPENROUTER_API_KEY_DEMO: "" })).llm.apiKeyDemo).toBeUndefined();
     expect(parseConfig(envWith({ OPENROUTER_API_KEY_DEMO: "   " })).llm.apiKeyDemo).toBeUndefined();
@@ -345,6 +565,10 @@ describe("provideAppConfig", () => {
     expect(Object.isFrozen(provider.useValue.flags)).toBe(true);
     expect(Object.isFrozen(provider.useValue.llm)).toBe(true);
     expect(Object.isFrozen(provider.useValue.embeddings)).toBe(true);
+    expect(Object.isFrozen(provider.useValue.ingestion)).toBe(true);
+    expect(Object.isFrozen(provider.useValue.retrieval)).toBe(true);
+    expect(Object.isFrozen(provider.useValue.generation)).toBe(true);
+    expect(Object.isFrozen(provider.useValue.admin)).toBe(true);
     expect(Object.isFrozen(provider.useValue.database)).toBe(true);
     expect(Object.isFrozen(provider.useValue.webOrigins)).toBe(true);
   });

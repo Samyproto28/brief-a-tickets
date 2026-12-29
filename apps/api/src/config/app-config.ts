@@ -7,6 +7,10 @@ function freezeConfig(config: AppConfig): AppConfig {
   Object.freeze(config.flags);
   Object.freeze(config.llm);
   Object.freeze(config.embeddings);
+  Object.freeze(config.ingestion);
+  Object.freeze(config.retrieval);
+  Object.freeze(config.generation);
+  Object.freeze(config.admin);
   Object.freeze(config.database);
   Object.freeze(config.webOrigins);
   return Object.freeze(config);

@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 — Spike y benchmark bloqueante del modelo local y su artefacto.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Los contratos estrictos de generación, citas, fuentes, metadatos y resumen de ingesta se consumen solo por la entrada pública del paquete y rechazan campos extra, tipos coercidos y valores fuera de rango.
-- [ ] Los códigos de error nuevos tienen status y mensaje estático seguro, y el sobre `{error:{code,message}}` se mantiene.
-- [ ] La configuración valida defaults, límites, reglas de claves, token admin, prohibición de admin en producción y ausencia de `OPENROUTER_API_KEY_EMBEDDINGS` sin exponer valores en errores.
-- [ ] La plantilla de entorno queda coherente, sin secretos, con flags en false y proveedores falsos por defecto.
-- [ ] Guardrail/evidencia: `npm test` con tests de contrato (Brief 19/20/4000/4001, campos extra, 0/1/8/9 tickets, citas vacías, prioridad inválida, respuesta y resumen estrictos) y de configuración (defaults, límites, claves, flags, producción y `test`, importación sin `OPENROUTER_API_KEY_EMBEDDINGS`); `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Los contratos estrictos de generación, citas, fuentes, metadatos y resumen de ingesta se consumen solo por la entrada pública del paquete y rechazan campos extra, tipos coercidos y valores fuera de rango.
+- [x] Los códigos de error nuevos tienen status y mensaje estático seguro, y el sobre `{error:{code,message}}` se mantiene.
+- [x] La configuración valida defaults, límites, reglas de claves, token admin, prohibición de admin en producción y ausencia de `OPENROUTER_API_KEY_EMBEDDINGS` sin exponer valores en errores.
+- [x] La plantilla de entorno queda coherente, sin secretos, con flags en false y proveedores falsos por defecto.
+- [x] Guardrail/evidencia: `npm test` con tests de contrato (Brief 19/20/4000/4001, campos extra, 0/1/8/9 tickets, citas vacías, prioridad inválida, respuesta y resumen estrictos) y de configuración (defaults, límites, claves, flags, producción y `test`, importación sin `OPENROUTER_API_KEY_EMBEDDINGS`); `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
-**Evidencia de done:** Salidas reales de `npm test` y de los checks canónicos en verde, más la revisión de los contratos y la plantilla de entorno contra la spec y la arquitectura.
+**Evidencia de done:** [ticket-02-checks.txt](../../../verification/evidence/nucleo-rag/ticket-02-checks.txt) con la salida real de `npm test` (79 tests de API, 2 de web, contracts sin tests) y de `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde; [ticket-02-review.md](../../../verification/evidence/nucleo-rag/ticket-02-review.md) con la revisión de los contratos, la configuración y la plantilla de entorno contra la spec y la arquitectura.

@@ -1,15 +1,15 @@
 # Threat model
 
-- **Versión:** v1
-- **Slice:** `fundaciones`
-- **Fecha:** 28-dic-2026
+- **Versión:** v1 + actualización del ticket 01 de `nucleo-rag`
+- **Slice:** `fundaciones` y ticket 01 de `nucleo-rag`
+- **Fecha:** 29-dic-2026
 - **Dueño:** dueño del proyecto
 - **Revisión:** borrador de la slice, pendiente de revisión del dueño en el PR
 - **Próxima versión:** v2 en `endurecimiento-demo` (G5), revisión final en `lanzamiento` (G6)
 
 ## Alcance y método
 
-Este documento aplica el modelo STRIDE sobre el estado real de la slice `fundaciones`. La slice expone solo `GET /health` y `GET /api/status`; no tiene generación, RAG, ingesta admin, rate limit, topes diarios ni BYOK operativo (ver `SECURITY.md` y ADRs 0001 a 0005). Hoy el repo no contiene credenciales ni PII, la API arranca y sirve `/api/status` con las cuatro flags en `false` sin claves de proveedor, no se necesitan claves de producción para bootear con las flags apagadas, y `render.yaml` no embebe secretos. Las únicas claves OpenRouter previstas son `OPENROUTER_API_KEY_DEMO` y `OPENROUTER_API_KEY_EVALS`; no existe una clave de embeddings pagos (ADR-0003).
+Este documento aplica el modelo STRIDE sobre el estado real de la slice `fundaciones` y la actualización acotada del ticket 01 de `nucleo-rag` (modelo local de embeddings, artefacto y benchmark). La API expone solo `GET /health` y `GET /api/status`; no tiene generación, RAG, ingesta admin, rate limit, topes diarios ni BYOK operativo (ver `SECURITY.md` y ADRs 0001 a 0005). Hoy el repo no contiene credenciales ni PII, la API arranca y sirve `/api/status` con las cuatro flags en `false` sin claves de proveedor, no se necesitan claves de producción para bootear con las flags apagadas, y `render.yaml` no embebe secretos. Las únicas claves OpenRouter previstas son `OPENROUTER_API_KEY_DEMO` y `OPENROUTER_API_KEY_EVALS`; no existe una clave de embeddings pagos (ADR-0003).
 
 Cada control se marca como **actual** (implementado en `fundaciones` y verificable con un archivo o comando real) o **diferido** (planificado para una slice posterior, no implementado). Un control diferido no se declara activo. Los pasos humanos de W2 (branch protection, settings de seguridad, conexión de paneles y deploy de humo) están pendientes: el repo contiene la configuración, no la activación.
 
@@ -36,6 +36,23 @@ Cada control se marca como **actual** (implementado en `fundaciones` y verificab
 | API hacia PostgreSQL                                           | Consultas de salud actuales; en el futuro recuperación, ingesta y contadores.                                                  | Prisma es perezoso, `/api/status` no toca la DB y `/health` ejecuta `SELECT 1` y verifica `pg_extension` con una consulta constante y parametrizada. Error genérico 503. No hay datos de dominio ni Briefs persistidos.                                                                                                                                                                                                                                              |
 | Repo y PRs (incluidos forks) hacia GitHub Actions              | Código, workflows y dependencias propuestas en PRs y pushes a `main` y `staging`.                                              | CI dispara en `pull_request` y push a `main` y `staging`, con `permissions: contents: read` de base y `pull-requests: read` de solo lectura en `secret-scan` (gitleaks lista los commits del PR por API), sin `pull_request_target`, sin secretos de proveedor, `persist-credentials: false` y tests herméticos sin red externa ni DB salvo el servicio `pgvector` local del job `db-tests`. `secret-scan` usa `GITHUB_TOKEN`. `dependency-review` corre solo en PR. |
 | Paneles Vercel, Render, Neon y GitHub Secrets hacia el runtime | Variables de entorno, connection strings, secretos de proveedor y configuración de deploy.                                     | `render.yaml` no embebe secretos y usa `sync: false` para `DATABASE_URL`, `DIRECT_URL` y `WEB_ORIGIN`. La conexión de servicios y la carga de variables se hacen en W2 (pendiente). `OPENROUTER_API_KEY_EVALS` vivirá en GitHub Secrets en la slice `evals`; `OPENROUTER_API_KEY_DEMO` en Render en W3 si se habilita la demo.                                                                                                                                       |
+
+## Actualización ticket 01 de `nucleo-rag` — modelo local de embeddings
+
+Esta sección registra solo los activos, fronteras y controles del ticket 01. La ingesta admin, la Generación, el verificador de citas, la inyección de prompt, el SQL de recuperación, la migración `vector(384)`, el rate limit, los topes y BYOK siguen diferidos y no se declaran activos en esta actualización.
+
+- **Activos nuevos:** artefacto del modelo `Xenova/multilingual-e5-small` revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78` (`onnx/model_quantized.onnx` más tokenizer y configuración, ~135 MB) y su caché local `apps/api/.cache/embeddings/`, ignorada por git; dependencia de runtime `@huggingface/transformers` `3.8.1` con `onnxruntime-node` `1.21.0` y `sharp` `0.35.6`/`tar` `8.2.3` fijados por lockfile y overrides.
+- **Frontera de confianza nueva:** build de `api-prod` → Hugging Face por HTTPS durante el fetch explícito; runtime de la API → caché local del workspace (sin red). CI y `npm test` no cruzan esa frontera.
+- **Controles implementados en el ticket 01 (verificables hoy):**
+  - Manifiesto versionado con revisión exacta, dimensión 384, cuantización q8, licencia MIT, tamaño y SHA-256 por archivo (`apps/api/src/embeddings/local-model-manifest.ts`), verificado por `npm test` (`test/unit/local-embeddings.spec.ts`).
+  - Fetch explícito separado (`apps/api/scripts/fetch-embeddings-model.ts`) por HTTPS, allowlist de hosts de Hugging Face, redirecciones acotadas, verificación de tamaño y SHA-256 en streaming, escritura temporal y reemplazo atómico en `apps/api/.cache/embeddings/`, e idempotencia si los archivos ya verifican. Probado con HTTP simulado y fixtures en `test/unit/embeddings-fetch.spec.ts`; el fetch real queda pendiente de ejecución en el build de Render.
+  - `render.yaml` agrega el fetch solo al build de `api-prod`; `api-staging` conserva `EMBEDDINGS_PROVIDER=fake` y no descarga el artefacto (guardrail en `test/unit/embeddings-benchmark.spec.ts`).
+  - Caché dentro del workspace ignorada por git (`.cache/`) y verificación de presencia/tamaño/SHA-256 antes de cargar el modelo (`local-model-loader.ts`), con import dinámico de `@huggingface/transformers` y red remota deshabilitada (`allowRemoteModels=false`, `local_files_only=true`). Artefacto ausente/corrupto se mapea a `ProviderError`; probado sin red en `npm test`.
+  - Carga perezosa con promesa singleton y timeouts de carga (30 s fijos) e inferencia (separado); validación de dimensión 384 y valores finitos; probado con loader simulado en `npm test`. El cableado a la app y la prueba HTTP de `/health` y `/api/status` con `EMBEDDINGS_PROVIDER=local` quedan para el ticket 05 y no se declaran activos acá.
+  - Benchmark opt-in (`apps/api/scripts/benchmark-embeddings-model.ts`) con RSS del SO (`VmHWM` y `process.memoryUsage.rss`), tiempo de carga más primer embedding, verificación de dimensión/L2/prefijos E5/determinismo y fallo con exit code distinto de cero por encima de 400 MB o 30 s; umbrales probados hermeticamente en `test/unit/embeddings-benchmark.spec.ts`.
+  - Dependencia fijada en `apps/api/package.json` y `package-lock.json`; `npm audit --omit=dev` sin vulnerabilidades reportadas al 2026-12-29 en este árbol.
+- **Evidencia pendiente de ejecución real:** salida del fetch y `local-model-benchmark.json` en Render Free o equivalente de 0.1 CPU/512 MB, y prueba de persistencia de la caché del build `node` al runtime sin red. Hasta tener esa evidencia, memoria/cold start y persistencia se tratan como **no verificados** y el ticket 01 no se cierra ni desbloquea migración/embeddings.
+- **Riesgos residuales de esta actualización:** si Hugging Face no está disponible durante el build, el deploy falla antes de start (comportamiento buscado, sin descarga en runtime); la integridad depende de los SHA-256 fijados y de la revisión exacta; el tamaño del artefacto y su persistencia en el deploy de Render están pendientes de evidencia; el modelo base declara MIT en Hugging Face y la conversión de Xenova hereda esa licencia; el desborde de memoria o un cold start excesivo en Render Free queda sujeto al benchmark y al fallback documentado con decisión del dueño, nunca a embeddings pagos ni descarga en runtime.
 
 ## Controles actuales en `fundaciones`
 

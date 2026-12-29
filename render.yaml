@@ -6,7 +6,7 @@ services:
     branch: main
     autoDeploy: true
     healthCheckPath: /health
-    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
+    buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run embeddings:fetch -w @brief-a-tickets/api && npm run db:deploy
     startCommand: npm start -w @brief-a-tickets/api
     envVars:
       - key: APP_ENV
@@ -15,6 +15,8 @@ services:
         value: openrouter
       - key: EMBEDDINGS_PROVIDER
         value: local
+      - key: ONNXRUNTIME_NODE_INSTALL_CUDA
+        value: skip
       - key: GENERATION_ENABLED
         value: "false"
       - key: DEMO_KEY_ENABLED
@@ -46,6 +48,8 @@ services:
         value: fake
       - key: EMBEDDINGS_PROVIDER
         value: fake
+      - key: ONNXRUNTIME_NODE_INSTALL_CUDA
+        value: skip
       - key: GENERATION_ENABLED
         value: "false"
       - key: DEMO_KEY_ENABLED

@@ -12,10 +12,13 @@
     "test": "node ../../scripts/prisma.mjs generate && vitest run",
     "test:db": "node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts",
     "db:deploy": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy",
-    "db:migrate": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate dev"
+    "db:migrate": "node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate dev",
+    "embeddings:fetch": "tsx scripts/fetch-embeddings-model.ts",
+    "embeddings:bench": "tsx scripts/benchmark-embeddings-model.ts"
   },
   "dependencies": {
     "@brief-a-tickets/contracts": "0.1.0",
+    "@huggingface/transformers": "3.8.1",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
     "@nestjs/platform-express": "^12.7.6",

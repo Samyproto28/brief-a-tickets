@@ -100,6 +100,29 @@ Los tests de `apps/api/src/config/env.spec.ts` cubren este contrato. Verifican l
 - Los proveedores `fake` deterministas mantienen herméticos los tests y gratuitos staging y CI.
 - Si en el futuro hace falta otro proveedor de embeddings, se registra en una actualización de este ADR, se implementa detrás del mismo puerto `EmbeddingsProvider`, se migra la dimensión si cambia y se re-evalúa. No se cambia el modelo en silencio.
 
+## Actualización `nucleo-rag` — ticket 01 (modelo local, artefacto y benchmark)
+
+- **Fecha:** 2026-12-29
+- **Estado:** decisión de modelo, runtime y artefacto registrada con hashes reales; la medición de memoria/cold start y la prueba de persistencia build→runtime en Render Free quedan pendientes de evidencia real en `verification/evidence/nucleo-rag/`. No se declaran umbrales cumplidos hasta ejecutar el benchmark.
+- **Modelo:** `Xenova/multilingual-e5-small`, export ONNX q8 (`onnx/model_quantized.onnx`) de 384 dimensiones, máximo 512 tokens, multilingüe con español. Modelo base `intfloat/multilingual-e5-small` con licencia MIT verificada en Hugging Face (`cardData.license = mit`); la conversión ONNX de `Xenova` desciende de ese modelo base.
+- **Runtime:** `@huggingface/transformers` `3.8.1` (Apache-2.0) con `onnxruntime-node` `1.21.0` (MIT) y `onnxruntime-web` (MIT) sobre ONNX Runtime Node CPU; pooling medio, normalización L2 y prefijos E5 `query: ` / `passage: `. `sharp` `0.35.6` (Apache-2.0) y `tar` `8.2.3` (BlueOak-1.0.0) quedan fijados por overrides del lockfile para no introducir avisos de seguridad en dependencias de runtime. CI y `render.yaml` fijan `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` para que la instalación use el binario CPU incluido y no descargue binarios CUDA.
+- **Revisión fijada:** `761b726dd34fb83930e26aab4e9ac3899aa1fa78`.
+- **Manifiesto versionado:** `apps/api/src/embeddings/local-model-manifest.ts`. Archivos, tamaños y SHA-256:
+
+| Archivo                     | Bytes     | SHA-256                                                            |
+| --------------------------- | --------- | ------------------------------------------------------------------ |
+| `config.json`               | 658       | `cb99455288675345e1a4f411438d5d0adbba5fbd3a67ea4fb03c015433b996c1` |
+| `onnx/model_quantized.onnx` | 118308185 | `f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193` |
+| `special_tokens_map.json`   | 167       | `d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7` |
+| `tokenizer.json`            | 17082730  | `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39` |
+| `tokenizer_config.json`     | 443       | `a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b` |
+
+- **Fetch y caché:** `npm run embeddings:fetch -w apps/api` es el único descargador: usa HTTPS y solo dominios de Hugging Face, verifica tamaño y SHA-256 por archivo, escribe de forma atómica en `apps/api/.cache/embeddings/` (ignorada por git con `.cache/`) y no vuelve a descargar archivos que ya verifican. `render.yaml` lo ejecuta solo en el build de `api-prod`; `api-staging` sigue con proveedores falsos sin descarga. Ni `npm run build`, ni CI, ni `npm test`, ni el runtime descargan el modelo.
+- **Carga y runtime:** `LocalEmbeddingsProvider` aplica prefijos E5 y valida dimensión 384 y valores finitos; `LazyLocalModelLoader` memoiza una promesa singleton (un fallo no deja promesa resuelta y se reintenta), carga el pipeline de forma perezosa y verifica presencia y hashes de la caché antes de importar `@huggingface/transformers`. La importación dinámica configura `allowRemoteModels=false`, `local_files_only=true` y sin caché de red. El cableado a la app y la prueba HTTP de `/health` y `/api/status` con `EMBEDDINGS_PROVIDER=local` corresponden al ticket 05 y no se declaran hechos acá.
+- **Presupuesto y benchmark:** `npm run embeddings:bench -w apps/api` es opt-in, mide RSS del SO (`VmHWM` de `/proc/self/status` y `process.memoryUsage().rss`) y tiempo desde el inicio de la carga hasta el primer embedding, verifica dimensión 384, L2, prefijos E5 y determinismo, e imprime JSON saneado. Falla con exit code distinto de cero si el RSS pico supera 400 MB o si carga + primer embedding supera 30 s.
+- **Mediciones reales y persistencia build→runtime:** **pendientes**. Deben obtenerse en Render Free real o un entorno equivalente de 0.1 CPU y 512 MB, con el fetch ejecutado en el build, la caché presente en el runtime sin red y la salida guardada en `verification/evidence/nucleo-rag/local-model-benchmark.json`. Si el benchmark no cumple los umbrales o no se demuestra la persistencia, este ticket se detiene, se documenta el fallback acá y en `.scratch/nucleo-rag/architecture.md`, y no se desbloquea la migración `vector(384)` ni ningún ticket de embeddings sin decisión del dueño y ajuste de modelo/dimensión.
+- **Alcance de esta actualización:** solo el ticket 01 de `nucleo-rag` (modelo, artefacto, caché, loader y benchmark). No declara implementados ni activos controles de ingesta admin, Generación, verificador de citas, inyección de prompt, SQL de recuperación, rate limit, topes ni BYOK.
+
 ## Menciones diferidas de `WORKFLOW.md`
 
 Este ADR y los ajustes de `fundaciones` alinean §1.2, §3.1, §7.3 (W1, W2 y W3), §7.5 y §11.5. Las siguientes menciones técnicas quedan anotadas para `nucleo-rag` y `evals`:

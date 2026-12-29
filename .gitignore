@@ -10,6 +10,9 @@ build/
 .turbo/
 next-env.d.ts
 
+# Local model artifact cache (fetched explicitly, never versioned)
+.cache/
+
 # Tests and coverage
 coverage/
 

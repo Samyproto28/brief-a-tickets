@@ -90,3 +90,10 @@ Salidas reales en `verification/evidence/nucleo-rag/ticket-13-checks.txt`, captu
 - `SECURITY.md:51-53` (`Estado de los controles en fundaciones`): todavía afirma que la API expone solo `/health` y `/api/status` y que no existen Generación, RAG, ingesta admin ni rate limit; `SECURITY.md` está prohibido en este ticket y se completa en `endurecimiento-demo`. Se reporta para no dejarlo pasar como estado vigente.
 - `ADR-0003` (historial ticket 01, líneas 106, 123, 129, 134, 147) y `.scratch/nucleo-rag/architecture.md` (historia de opciones A/B, líneas 462, 470, 476, 489, 492) conservan frases históricas como “tickets 02 a 14 siguen sin implementar” y “el cableado... corresponde al ticket 05”; no se reescribieron porque la instrucción prohíbe alterar la historia. La actualización de cierre y el threat model/README son la fuente vigente.
 - No se declara G2, staging, producción real ni eval de calidad en verde; ticket 14 sigue `ready-for-agent`, PR #10 abierto sin merge a `main`, y la verificación real de proveedor/modelo queda pendiente.
+
+## Seguimiento post-verificación
+
+Corrección en el commit de seguimiento sobre `7239e7f`.
+
+- El bloque rotulado como “Benchmark JSON” en `verification/evidence/nucleo-rag/ticket-13-checks.txt` era un resumen derivado (incluía márgenes, totales y `evidenceCommit`), no el JSON crudo `local-model-benchmark.json`. Se corrigió el rótulo y se agregó la procedencia por campo: campos tomados del JSON crudo, campos derivados de él y `evidenceCommit` tomado de `render-free-rerun-option-b.md` y `render-free-fetch-build-startup-option-b.log` (commit desplegado/checkouteado en Render).
+- La fila 29 de `docs/security/threat-model.md` afirmaba “Deploy en Render Free con cold start” como si estuviera activo. Se precisó que existe la configuración en `render.yaml` (Render Free con cold start) y que la activación/verificación del deploy y el smoke están pendientes de W2, sin declarar staging/producción verdes ni G2 alcanzado.

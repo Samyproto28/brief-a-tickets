@@ -263,7 +263,7 @@ Hunks acotados a §10.2 (líneas 484–564: 491–492, 506, 516, 520), §11.6 (l
 ### Benchmark y manifiesto (valores reales)
 
 $ node --input-type=module (importa apps/api/dist/embeddings/local-model-manifest.js y lee verification/evidence/nucleo-rag/local-model-benchmark.json)
-Benchmark JSON (local-model-benchmark.json):
+Resumen derivado (no es el JSON crudo de local-model-benchmark.json; procedencia por campo abajo):
 {
   "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
   "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
@@ -287,6 +287,10 @@ Benchmark JSON (local-model-benchmark.json):
   "passed": true,
   "evidenceCommit": "ee31af4ecbb6ae7e9b619bc1b5fadd4833c8e303"
 }
+Procedencia del resumen (no es el JSON crudo de local-model-benchmark.json):
+- Tomados directamente del JSON crudo local-model-benchmark.json: model, revision, architecture, pooling, dimension, quantization, license, hashesVerified, normalizedL2, noPrefixesVerified, deterministic, peakRssMb=391.27, loadAndFirstEmbeddingMs=17898.88 y passed=true. El JSON crudo también contiene files[] (7 archivos), thresholds (maxPeakRssMb=400, maxLoadAndFirstEmbeddingMs=30000) y sessionOptions (6 opciones), que este resumen no muestra.
+- Derivados del JSON crudo: files=7 es la longitud de files[]; totalBytes=123565093 es la suma de bytes de files[] (coincide con apps/api/src/embeddings/local-model-manifest.ts); maxPeakRssMb=400 y maxLoadAndFirstEmbeddingMs=30000 son thresholds; rssMarginMb=8.73 es 400 - 391.27; loadMarginMs=12101.12 es 30000 - 17898.88.
+- evidenceCommit="ee31af4ecbb6ae7e9b619bc1b5fadd4833c8e303" no está en local-model-benchmark.json; sale de render-free-rerun-option-b.md y de render-free-fetch-build-startup-option-b.log (commit desplegado/checkouteado en Render).
 Manifest at apps/api/src/embeddings/local-model-manifest.ts (compiled dist import):
 {
   "model": "ibm-granite/granite-embedding-97m-multilingual-r2",

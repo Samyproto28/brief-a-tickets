@@ -13,7 +13,7 @@ $ npm test
 
 Prisma schema loaded from prisma/schema.prisma
 
-✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 67ms
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 60ms
 
 Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
 
@@ -22,20 +22,20 @@ Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
 
  RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
 
-{"timestamp":"2026-12-29T13:25:09.431Z","level":"info","event":"http_request","requestId":"81a50f49-df8c-48c4-95a3-1761daae6e26","method":"GET","path":"/api/status","statusCode":200,"durationMs":6}
-{"timestamp":"2026-12-29T13:25:09.468Z","level":"info","event":"http_request","requestId":"d528ffa0-0885-4b65-adda-87f21f2c14c4","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
-{"timestamp":"2026-12-29T13:25:09.510Z","level":"info","event":"http_request","requestId":"5c36000b-e9de-46ab-a212-f0a87151f6dc","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
-{"timestamp":"2026-12-29T13:25:09.522Z","level":"info","event":"http_request","requestId":"b9890b7c-832a-47a3-a339-378cf56a7819","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
-{"timestamp":"2026-12-29T13:25:09.538Z","level":"info","event":"http_request","requestId":"806411b1-d313-4692-b14c-bba99177ee02","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
-{"timestamp":"2026-12-29T13:25:09.543Z","level":"info","event":"http_request","requestId":"74898a5e-e84c-416b-824c-f4d225082c4b","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
-{"timestamp":"2026-12-29T13:25:09.547Z","level":"info","event":"http_request","requestId":"eb644e15-d9e4-4164-ac47-355ce0a8e990","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
-{"timestamp":"2026-12-29T13:25:09.561Z","level":"info","event":"http_request","requestId":"4e9fa6c3-d025-4d29-a06d-7fa7236e3d9f","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":2}
-{"timestamp":"2026-12-29T13:25:09.583Z","level":"info","event":"http_request","requestId":"0825019f-9738-420f-8482-12fe58969ccc","method":"POST","path":"/api/status","statusCode":400,"durationMs":10}
+{"timestamp":"2026-12-29T13:39:07.143Z","level":"info","event":"http_request","requestId":"e4be6f11-cbd4-4b97-80ea-c396f4e23fb9","method":"GET","path":"/api/status","statusCode":200,"durationMs":7}
+{"timestamp":"2026-12-29T13:39:07.180Z","level":"info","event":"http_request","requestId":"ce927d56-cefa-4807-9087-5de851d0de3a","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T13:39:07.231Z","level":"info","event":"http_request","requestId":"f3f46316-1252-4585-9106-6a49138cd42e","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T13:39:07.252Z","level":"info","event":"http_request","requestId":"5488e3be-0aab-4ee2-a735-f70347ac80eb","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T13:39:07.273Z","level":"info","event":"http_request","requestId":"807e4895-712f-4612-b6d7-380d1bda3f83","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T13:39:07.279Z","level":"info","event":"http_request","requestId":"d40a996c-fc0d-4c70-85bc-066b887cacff","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T13:39:07.284Z","level":"info","event":"http_request","requestId":"8a4cf8ae-adf1-4a31-bc4e-ab727e8d2ac4","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T13:39:07.305Z","level":"info","event":"http_request","requestId":"8b4f6987-4afe-43f5-9895-11ccf45f0490","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":2}
+{"timestamp":"2026-12-29T13:39:07.325Z","level":"info","event":"http_request","requestId":"c5b4feac-75e1-4912-a482-d05953d70a67","method":"POST","path":"/api/status","statusCode":400,"durationMs":10}
 
  Test Files  12 passed (12)
-      Tests  104 passed (104)
-   Start at  13:25:07
-   Duration  4.80s (tests 57%, import 24%, setup 12%, transform 6%, worker 2%)
+      Tests  108 passed (108)
+   Start at  13:39:04
+   Duration  6.78s (tests 56%, import 28%, setup 9%, transform 6%, worker 1%)
 
 
 > @brief-a-tickets/web@0.1.0 test
@@ -47,8 +47,8 @@ Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
 
  Test Files  1 passed (1)
       Tests  2 passed (2)
-   Start at  13:25:13
-   Duration  194ms (import 47%, transform 29%, tests 17%, worker 7%)
+   Start at  13:39:12
+   Duration  288ms (import 48%, transform 27%, tests 18%, worker 8%)
 
 
 > @brief-a-tickets/contracts@0.1.0 test
@@ -78,7 +78,7 @@ $ npm run typecheck
 
 Prisma schema loaded from prisma/schema.prisma
 
-✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 51ms
 
 Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
 
@@ -140,7 +140,7 @@ $ npm run build
 
 Prisma schema loaded from prisma/schema.prisma
 
-✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 47ms
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 50ms
 
 Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
 
@@ -151,17 +151,17 @@ Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
 > NEXT_TELEMETRY_DISABLED=1 next build
 
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 39ms
+✓ Running next.config.ts took 55ms
 - Experiments (use with caution):
   ⨯ agentUpgrade
 
   Creating an optimized production build ...
-✓ Compiled successfully in 136ms
+✓ Compiled successfully in 185ms
   Running TypeScript ...
-  Finished TypeScript in 1754ms ...
+  Finished TypeScript in 2.2s ...
   Collecting page data using 4 workers ...
   Generating static pages using 4 workers (0/3) ...
-✓ Generating static pages using 4 workers (3/3) in 143ms
+✓ Generating static pages using 4 workers (3/3) in 193ms
   Finalizing page optimization ...
 
 Route (app)

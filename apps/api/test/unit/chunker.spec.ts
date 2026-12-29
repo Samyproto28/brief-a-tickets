@@ -243,6 +243,36 @@ describe("chunkDocument — chunk splitting", () => {
     }
   });
 
+  it("can leave gaps between consecutive emitted chunks when whitespace-only slices are discarded", () => {
+    const body = "abc     defg";
+    const result = chunk(`# Sección\n${body}`, { chunkSize: 5, chunkOverlap: 2 });
+
+    expect(result.map((draft) => draft.content)).toEqual(["abc  ", "  def", "efg"]);
+
+    const spans: { start: number; end: number }[] = [];
+    let searchFrom = 0;
+    for (const draft of result) {
+      const start = body.indexOf(draft.content, searchFrom);
+      expect(start).toBeGreaterThanOrEqual(0);
+      spans.push({ start, end: start + draft.content.length });
+      searchFrom = start + 1;
+    }
+
+    expect(spans).toEqual([
+      { start: 0, end: 5 },
+      { start: 6, end: 11 },
+      { start: 9, end: 12 },
+    ]);
+    const firstSpan = spans[0];
+    const secondSpan = spans[1];
+    const thirdSpan = spans[2];
+    if (firstSpan === undefined || secondSpan === undefined || thirdSpan === undefined) {
+      throw new Error("Expected three emitted chunks");
+    }
+    expect(firstSpan.end).toBeLessThan(secondSpan.start);
+    expect(secondSpan.end).toBe(thirdSpan.start + 2);
+  });
+
   it("handles exact-size boundaries and single-character chunks", () => {
     const exact = chunk("# T\nabcde", { chunkSize: 5, chunkOverlap: 2 });
     expect(exact.map((draft) => draft.content)).toEqual(["abcde"]);
@@ -349,6 +379,64 @@ describe("chunkDocument — hashes, indices, and determinism", () => {
       expect(draft.chunkId).toMatch(/^[0-9a-f]{64}$/);
     });
     expect(new Set(first.map((draft) => draft.chunkId)).size).toBe(first.length);
+  });
+
+  it("rejects empty, root, and escaping sources with a static safe RangeError", () => {
+    const invalidSources = [
+      "",
+      "   ",
+      ".",
+      "/",
+      "corpus/..",
+      "corpus/../",
+      "..",
+      "../evil.md",
+      "corpus/../../evil.md",
+      "..\\evil.md",
+      "corpus\\..\\..\\evil.md",
+      "\\",
+    ];
+    const messages = new Set<string>();
+
+    for (const rawSource of invalidSources) {
+      let caught: unknown;
+      try {
+        chunkDocument({ source: rawSource, content: "# Título\nContenido" }, UNSPLIT_OPTIONS);
+        throw new Error("Expected chunkDocument to throw RangeError");
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(RangeError);
+      if (!(caught instanceof RangeError)) {
+        throw caught;
+      }
+      messages.add(caught.message);
+      if (rawSource.length > 0) {
+        expect(caught.message).not.toContain(rawSource);
+      }
+      expect(caught.message).not.toMatch(/evil|corpus|\.\./);
+    }
+
+    expect(messages.size).toBe(1);
+    const message = [...messages][0] ?? "";
+    expect(message.length).toBeGreaterThan(0);
+    expect(message).not.toMatch(/NaN|Infinity|-?\d/);
+  });
+
+  it("keeps a non-empty normalized source as the heading fallback", () => {
+    for (const rawSource of [
+      "corpus/music-saas/guia.md",
+      "corpus\\music-saas\\.\\guia.md",
+      "/corpus/music-saas/guia.md",
+      "corpus/music-saas/sub/../guia.md",
+    ]) {
+      const result = chunk("Solo texto sin encabezados", UNSPLIT_OPTIONS, rawSource);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]?.heading).toBe("corpus/music-saas/guia.md");
+      expect(result[0]?.heading.trim().length).toBeGreaterThan(0);
+    }
   });
 
   it("normalizes equivalent source paths to the same source and chunkIds", () => {
@@ -548,6 +636,25 @@ describe("corpus/music-saas invariants", () => {
     ]) {
       expect(allRaw, String(rule)).toMatch(rule);
     }
+  });
+
+  it("aligns schema and flows with liquidation, catalog, and release rules", () => {
+    const schemaRaw = corpus.find((document) => document.name === "schema.prisma")?.raw ?? "";
+    const flowsRaw = corpus.find((document) => document.name === "flujos.md")?.raw ?? "";
+
+    expect(schemaRaw).toContain("@@unique([period, territory, currency])");
+    expect(schemaRaw).toContain("model ArtistCarryForward");
+    expect(schemaRaw).toContain("@@unique([artistId, currency])");
+    expect(flowsRaw).toContain("no ambos `archived`");
+    expect(flowsRaw).toContain(
+      "No se permite fusionar un artista consigo mismo ni fusionar dos artistas archivados.",
+    );
+    expect(flowsRaw).toContain("`draft` a `validated`");
+    expect(flowsRaw).toContain("`validated` a `queued`");
+    expect(flowsRaw).toContain("`queued` a `processing`");
+    expect(flowsRaw).toContain("`processing` a `published`");
+    expect(flowsRaw).toContain("`validated` o `processing` a `rejected`");
+    expect(flowsRaw).toContain("`published` solo puede pasar a `withdrawn`");
   });
 
   it("produces bounded, normalized, well-formed chunks with stable hashes", () => {

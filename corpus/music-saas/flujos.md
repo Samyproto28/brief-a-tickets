@@ -20,11 +20,13 @@ Si un evento llega después del cierre, no se reabre el periodo: se registra com
 1. La solicitud de carga llega con `idempotencyKey`, `artistId`, título, fecha, territorio y lista de pistas.
 2. El borde valida el esquema estricto, calcula el `payloadHash` con SHA-256 y consulta si el `idempotencyKey` ya existe.
 3. Si existe con el mismo hash, responde con el resultado previo sin crear otro lanzamiento. Si existe con otro hash, responde HTTP 409 con `IDEMPOTENCY_CONFLICT`.
-4. Si es nueva, verifica que el artista esté `active` o redirige una referencia fusionada a su artista destino.
+4. Si es nueva, verifica que el artista esté `active` o redirige una referencia fusionada a su artista destino; un artista `archived` se rechaza.
 5. Crea `ReleaseUpload` y `Release` en `draft`, y encola un `IngestionJob`.
-6. El procesador valida fechas, títulos, duraciones, orden de pistas, duplicados y checksums de archivos.
-7. Si todo es válido, asigna las pistas en `ReleaseTrack`, marca el lanzamiento como `published` y emite el evento correspondiente.
-8. Si falla una validación, marca el lanzamiento como `rejected` con un código estático y no reintenta ese error.
+6. El procesador toma el lanzamiento y lo pasa de `draft` a `validated`.
+7. El lanzamiento pasa de `validated` a `queued` y luego de `queued` a `processing` cuando el procesador lo toma.
+8. El procesador valida fechas, títulos, duraciones, orden de pistas, duplicados y checksums de archivos. Si algo falla, el lanzamiento pasa de `validated` o `processing` a `rejected` con un código estático y la tarea `IngestionJob` queda en `failed`; ese error de validación no se reintenta.
+9. Si todo es válido, asigna las pistas en `ReleaseTrack`, pasa el lanzamiento de `processing` a `published` y emite `ReleasePublished`.
+10. Un lanzamiento `published` solo puede pasar a `withdrawn`; su metadata de pistas no se modifica y cualquier cambio requiere retirarlo y publicar una versión nueva con un `idempotencyKey` nuevo. Un lanzamiento `rejected` conserva el motivo y se corrige con una carga nueva que use un `idempotencyKey` nuevo.
 
 Ejemplo de solicitud sintética:
 
@@ -86,8 +88,8 @@ Los circuitos abiertos y las colas de fallidos se revisan durante el cierre mens
 
 ## Flujo de fusión de artistas
 
-1. Se eligen un artista origen y un artista destino distintos, ambos con estado `active` o `archived`, y se registra el motivo.
-2. Se verifica que el origen no esté ya fusionado y que la operación no cree un ciclo de redirecciones.
+1. Se eligen un artista origen y un artista destino distintos, ambos con estado `active` o `archived`, pero no ambos `archived`, y se registra el motivo.
+2. Se verifica que ninguno esté ya fusionado y que la operación no cree un ciclo de redirecciones. No se permite fusionar un artista consigo mismo ni fusionar dos artistas archivados.
 3. Se copian al destino los alias del origen que no existan; las colisiones se conservan y se registran para revisión.
 4. Se reasignan pistas, lanzamientos, contratos, líneas históricas y saldos al artista destino dentro de una transacción.
 5. El origen pasa a estado `merged` y su `mergedIntoId` apunta al destino.

@@ -96,9 +96,22 @@ function validateOptions(options: ChunkerOptions): void {
 }
 
 function normalizeSource(source: string): string {
+  if (source.trim().length === 0) {
+    throw new RangeError("Invalid source");
+  }
+
   const normalized = posix.normalize(source.replace(/\\/g, "/"));
   const relative = normalized.replace(/^(\.\/)+/, "").replace(/^\/+/, "");
-  return relative === "." ? "" : relative;
+  if (
+    relative.length === 0 ||
+    relative === "." ||
+    relative === ".." ||
+    relative.startsWith("../")
+  ) {
+    throw new RangeError("Invalid source");
+  }
+
+  return relative;
 }
 
 function normalizeLineEndings(content: string): string {

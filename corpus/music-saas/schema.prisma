@@ -76,6 +76,7 @@ model Artist {
   contracts    Contract[]
   royaltyLines RoyaltyLine[]
   payouts      Payout[]
+  carryForwards ArtistCarryForward[]
 
   @@index([displayName])
   @@index([status])
@@ -190,8 +191,20 @@ model RoyaltyStatement {
   lines         RoyaltyLine[]
   payouts       Payout[]
 
-  @@unique([period, territory])
+  @@unique([period, territory, currency])
   @@index([status])
+}
+
+model ArtistCarryForward {
+  // El arrastre negativo se mantiene por artista y moneda, nunca se compensa entre artistas ni monedas.
+  id           String   @id @default(cuid())
+  artistId     String
+  artist       Artist   @relation(fields: [artistId], references: [id])
+  currency     String   @default("USD")
+  carryForward Decimal  @default(0) @db.Decimal(14, 2)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([artistId, currency])
 }
 
 model RoyaltyLine {

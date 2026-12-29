@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 describe("createTransformersRuntimeFactory", () => {
-  it("passes option A3 session_options to pipeline and configures the local cache env", async () => {
+  it("passes option A4 session_options to pipeline and configures the local cache env", async () => {
     const cacheDir = makeTempDir();
     const manifest = fixtureManifest(cacheDir);
 
@@ -100,7 +100,7 @@ describe("createTransformersRuntimeFactory", () => {
       interOpNumThreads: 1,
       enableCpuMemArena: false,
       enableMemPattern: false,
-      graphOptimizationLevel: "basic",
+      graphOptimizationLevel: "disabled",
     });
     expect(transformersMock.pipeline).toHaveBeenCalledTimes(1);
     expect(transformersMock.pipeline).toHaveBeenCalledWith("feature-extraction", cacheDir, {
@@ -113,7 +113,7 @@ describe("createTransformersRuntimeFactory", () => {
         interOpNumThreads: 1,
         enableCpuMemArena: false,
         enableMemPattern: false,
-        graphOptimizationLevel: "basic",
+        graphOptimizationLevel: "disabled",
       },
     });
 

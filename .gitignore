@@ -34,6 +34,7 @@ npm-debug.log*
 !verification/evidence/nucleo-rag/render-free-fetch-build-startup.log
 !verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a.log
 !verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a2.log
+!verification/evidence/nucleo-rag/render-free-fetch-build-startup-option-a3.log
 
 # OS / editors
 .DS_Store

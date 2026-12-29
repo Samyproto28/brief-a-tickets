@@ -6,6 +6,8 @@
 
 Status: ready-for-agent
 
+**Nota de bloqueo (2026-12-29):** el benchmark real en Render Free falló solo por RSS pico: 447.73 MB > 400 MB, 47.73 MB sobre el umbral; `loadAndFirstEmbeddingMs=25599.64` ms <= 30000 ms; `passed=false`, exit code 1. La evidencia está en `verification/evidence/nucleo-rag/local-model-benchmark-failed.json` y `verification/evidence/nucleo-rag/render-free-fetch-build-startup.log`. El ticket permanece `Status: ready-for-agent` y no se avanza sin decisión del dueño sobre el fallback.
+
 - [ ] El manifiesto fija revisión exacta, SHA-256 y tamaño de cada archivo, dimensión 384, cuantización q8 y licencia MIT; el fetch explícito verifica hashes y falla si no coinciden.
 - [ ] `render.yaml` actualiza solo el build de `api-prod` con el paso de fetch del modelo; `api-staging` no descarga el artefacto y conserva proveedores falsos.
 - [ ] La caché se escribe dentro del workspace ignorada por git y el runtime solo la lee y verifica, sin red ni descarga en runtime, CI, tests herméticos ni `npm run build`.

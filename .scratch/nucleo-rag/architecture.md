@@ -401,6 +401,33 @@ export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
 
 El benchmark se ejecuta en Render Free real o en un entorno con límites equivalentes de 0.1 CPU y 512 MB. Debe registrar además que la caché escrita durante el build sobrevive al salto build→runtime sin red (por ejemplo, build logs de Render con fetch/hashes y arranque posterior con la caché presente y sin salida de red). Si no cumple, el ticket queda bloqueado, se documenta el fallback en esta arquitectura y ADR-0003, se decide con el dueño y se ajustan modelo/dimensión/contratos/migración antes de cualquier merge. El benchmark no forma parte de `npm test` ni de CI.
 
+#### Resultado real del 2026-12-29
+
+- **Entorno y commit:** Render Free real temporal, 0.1 CPU y 512 MB, commit `7583a3c` en `slice/nucleo-rag`. El build terminó con éxito y el fetch dejó el artefacto. El comando de arranque temporal fue `npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api`.
+- **Resultado:** `passed=false` y exit code 1. Falló solo por RSS pico: `peakRssMb=447.73` MB y `vmHwmMb=447.73` MB contra `maxPeakRssMb=400` MB, 47.73 MB sobre el umbral. El tiempo pasó: `loadAndFirstEmbeddingMs=25599.64` ms contra `maxLoadAndFirstEmbeddingMs=30000` ms. `hashesVerified`, `dimensionVerified`, `normalizedL2`, `prefixesVerified` y `deterministic` dieron `true`. El JSON completo registra modelo `Xenova/multilingual-e5-small`, revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78`, dimensión 384, cuantización q8 y licencia MIT. Como el benchmark salió con exit code 1, `npm start` no llegó a ejecutarse en ese intento.
+- **Evidencia:** [verification/evidence/nucleo-rag/local-model-benchmark-failed.json](../../verification/evidence/nucleo-rag/local-model-benchmark-failed.json) y [verification/evidence/nucleo-rag/render-free-fetch-build-startup.log](../../verification/evidence/nucleo-rag/render-free-fetch-build-startup.log).
+- **Persistencia build→runtime:** el build terminó con éxito y el benchmark en runtime verificó los hashes de los 5 archivos del manifiesto con `hashesVerified=true`. Los logs entregados no incluyen una captura separada de tráfico de red, así que la evidencia respalda que el artefacto estuvo presente y verificó en runtime, pero no afirma ausencia total de red más allá de eso.
+- **Consecuencia:** el ticket 01 sigue en `Status: ready-for-agent` y no se marca `done`. No se desbloquean los tickets 02 a 14, no se mergea a `main` y no se cambian umbrales, modelo, dimensión ni contratos sin decisión del dueño.
+
+#### Fallback pendiente de decisión (no implementado)
+
+El fallback no está implementado y no se cambió modelo, dimensión, umbral ni contrato. Las opciones concretas son:
+
+| Opción | Impacto | Riesgo | Recomendación |
+|---|---|---|---|
+| A. Optimización de memoria de ONNX Runtime con el mismo modelo, artefacto y dimensión 384 | La API de `@huggingface/transformers` `3.8.1` permite pasar `session_options` a `pipeline`; `onnxruntime-common` expone `executionMode: "sequential"`, `intraOpNumThreads`, `interOpNumThreads`, `enableCpuMemArena`, `enableMemPattern` y `graphOptimizationLevel`. Candidato inicial a medir: `executionMode: "sequential"`, `intraOpNumThreads: 1`, `interOpNumThreads: 1`, `enableCpuMemArena: false`, `enableMemPattern: false`; evaluar `graphOptimizationLevel` si hace falta. Sin cambios de modelo, revisión, hashes, dimensión, contratos ni umbrales. | Puede no alcanzar para bajar 47.73 MB o puede aumentar la latencia, hoy 25599.64 ms contra el límite de 30000 ms. Requiere rerun real en Render Free. | Primera prueba por menor alcance y riesgo. No garantizada. |
+| B. Cambio de modelo o cuantización | `Xenova/multilingual-e5-small` en revisión `761b726dd34fb83930e26aab4e9ac3899aa1fa78` ya usa q8/quantized de 118308185 bytes. Las variantes publicadas q4 (aproximadamente 399 MB), q4f16 (aproximadamente 205 MB), fp16 (aproximadamente 235 MB) y bnb4 (aproximadamente 379 MB) son más grandes, así que q4 no es ahorro de memoria. Si A no alcanza, evaluar un modelo multilingüe más chico de 384 dimensiones con artefacto ONNX int8. Candidato a verificar, no decidido: repositorio oficial de Hugging Face `ibm-granite/granite-embedding-97m-multilingual-r2` (Apache-2.0, 384 dimensiones), con archivo ONNX int8 `onnx/model_quint8_avx2.onnx` de 98,247,878 bytes (~98 MB) y `tokenizer.json` de 25,301,672 bytes (~25 MB), frente a `onnx/model_quantized.onnx` de 118,308,185 bytes y `tokenizer.json` de 17,082,730 bytes del E5 q8 actual. El artefacto total del candidato es solo ~12 MB más chico y no hay medición de RSS, así que no se afirma que vaya a pasar el umbral. Requiere verificar compatibilidad con `@huggingface/transformers` `3.8.1` (arquitectura ModernBERT, pooling/prefijos y tokenizer), fijar revisión, hashes y licencia, y correr benchmark real. Si mantiene 384 dimensiones, conserva esquema y contratos, pero cambia manifiesto, fetch, artefacto y calidad, y exige evals. | Ganancia de RSS no medida. Calidad y runtime distintos. | Solo después de A y con benchmark real. |
+| C. Ajuste de dimensión o contratos | Si un modelo nuevo tiene otra dimensión o se trunca, hay que cambiar `EMBEDDING_DIMENSION`, migración `vector(n)`, repositorio, contratos, tests, reingesta y evals. La dimensión del vector es despreciable frente al RSS de carga del modelo, así que no resuelve por sí sola el fallo. | Alto impacto y riesgo; cambia alcance, esquema y datos. | No usarla como arreglo de memoria. Solo si el modelo elegido la exige y el dueño aprueba el cambio de alcance y ADR. |
+| D. Alternativas de runtime o deploy | WASM u otro runtime, sidecar o cambiar de plan o servicio. Mayor complejidad y posible contradicción con Render Free, presupuesto USD 0 y ADR-0004. | Alto; cambia arquitectura y operación. | No recomendada antes de A o B. Requiere decisión y ADR del dueño. |
+
+Decisiones necesarias del dueño antes de implementar:
+
+1. Autorizar la prueba de A con rerun real en Render Free, incluida la provisión temporal o el acceso a los logs.
+2. Elegir B si A no alcanza los umbrales.
+3. Aprobar cualquier cambio de modelo, dimensión, contrato o umbral antes de implementarlo.
+
+Sin esa aprobación no se toca el manifiesto, el fetch, el loader, el benchmark, los contratos ni la migración.
+
 ## Proveedores LLM y embeddings: puertos, adapters y errores
 
 ```ts
@@ -786,7 +813,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 | Body >16 KB o JSON roto | 413 `PAYLOAD_TOO_LARGE` / 400 `BAD_REQUEST` estáticos | `json-body` + tests HTTP |
 | Brief fuera de rango/extra | 400 `BAD_REQUEST` sin procesar Brief | `contracts.spec.ts` + HTTP |
 | Artefacto ausente/corrupto o hash distinto | `ProviderError` → 502 `PROVIDER_ERROR`; sin descarga en runtime | loader test + evidencia de fetch |
-| Modelo excede RSS/cold start | Ticket 01 bloqueado; fallback documentado y decisión antes de merge | benchmark opt-in + evidencia |
+| Modelo excede RSS/cold start | Ticket 01 bloqueado; fallback documentado y decisión antes de merge | benchmark opt-in + `local-model-benchmark-failed.json` + logs de Render |
 | OpenRouter 429/5xx/timeout | Un reintento acotado; si sigue fallando, 502 `PROVIDER_ERROR` | `openrouter-llm.spec.ts` |
 | OpenRouter 4xx/respuesta parcial | Sin reintento; error tipado sin detalle ni clave | `openrouter-llm.spec.ts` |
 | LLM devuelve JSON inválido o esquema roto | Reparación única; si falla, 502 `GENERATION_INVALID` sin parcial | pipeline DB + fake scripted |
@@ -830,7 +857,7 @@ Tests existentes de configuración y logger en `src/**/*.spec.ts`, HTTP con supe
 - Smoke de API en staging con proveedores fake: ingesta del Corpus dos veces con mismo conteo de Chunks, `POST /api/generations` con Brief de ejemplo devolviendo contrato válido y citas reales, fuentes resueltas por servidor y `POST /api/admin/ingest` → 404; evidencia en `verification/evidence/nucleo-rag/api-smoke.json`.
 - En producción: `GET /api/status` con `generationEnabled=false` y `POST /api/admin/ingest` → 404; flags apagadas; sin claves reales usadas en tests ni staging.
 - Documentación actualizada y revisada: ADR-0003 con actualización de modelo/runtime/dimensión/licencia/hashes/memoria/cold start, threat model actualizado, `README.md` mínimo con dependencia/licencia/hash, `WORKFLOW.md` §10.2 reconciliado y menciones de embeddings de costo cero ajustadas; `render.yaml` con fetch solo en `api-prod`; `.env.example` actualizado.
-- Primer ticket/spike cerrado y su evidencia enlazada antes de los tickets de migración y embeddings; si no cumple umbrales, fallback documentado y ajuste de modelo/dimensión antes de mergear (evidencia en `verification/evidence/nucleo-rag/local-model-benchmark.json`).
+- Primer ticket/spike cerrado y su evidencia enlazada antes de los tickets de migración y embeddings; si no cumple umbrales, fallback documentado y ajuste de modelo/dimensión antes de mergear. La evidencia del intento fallido está en `verification/evidence/nucleo-rag/local-model-benchmark-failed.json` y `verification/evidence/nucleo-rag/render-free-fetch-build-startup.log`; un rerun verde se guarda en `verification/evidence/nucleo-rag/local-model-benchmark.json`.
 
 ## Orden de implementación y handoff a tickets
 

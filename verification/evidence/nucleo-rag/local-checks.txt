@@ -39,3 +39,8 @@ Pending real evidence in this directory:
 - fetch output with real SHA-256 verification
 - local-model-benchmark.json with thresholds <=400 MB peak RSS and <=30 s load+first embedding
 - build->runtime persistence logs without runtime download
+
+Addendum 2026-12-29:
+- Evidencia real de Render Free registrada en local-model-benchmark-failed.json y render-free-fetch-build-startup.log.
+- Resultado: passed=false, peakRssMb=447.73 > 400, loadAndFirstEmbeddingMs=25599.64 <= 30000.
+- El ticket 01 sigue en Status: ready-for-agent; fallback pendiente de decisión del dueño.

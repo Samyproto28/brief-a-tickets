@@ -18,6 +18,7 @@ export const LOCAL_MODEL_SESSION_OPTIONS = {
   interOpNumThreads: 1,
   enableCpuMemArena: false,
   enableMemPattern: false,
+  graphOptimizationLevel: "basic",
 } as const;
 
 export type ModelArtifactIssue =

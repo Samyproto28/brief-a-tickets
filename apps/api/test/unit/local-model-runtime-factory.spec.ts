@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 describe("createTransformersRuntimeFactory", () => {
-  it("passes option A session_options to pipeline and configures the local cache env", async () => {
+  it("passes option A3 session_options to pipeline and configures the local cache env", async () => {
     const cacheDir = makeTempDir();
     const manifest = fixtureManifest(cacheDir);
 
@@ -100,6 +100,7 @@ describe("createTransformersRuntimeFactory", () => {
       interOpNumThreads: 1,
       enableCpuMemArena: false,
       enableMemPattern: false,
+      graphOptimizationLevel: "basic",
     });
     expect(transformersMock.pipeline).toHaveBeenCalledTimes(1);
     expect(transformersMock.pipeline).toHaveBeenCalledWith("feature-extraction", cacheDir, {
@@ -112,13 +113,13 @@ describe("createTransformersRuntimeFactory", () => {
         interOpNumThreads: 1,
         enableCpuMemArena: false,
         enableMemPattern: false,
+        graphOptimizationLevel: "basic",
       },
     });
 
     const pipelineOptions = transformersMock.pipeline.mock.calls[0]?.[2] as
       Record<string, unknown> | undefined;
     expect(pipelineOptions).not.toHaveProperty("graphOptimizationLevel");
-    expect(pipelineOptions?.session_options).not.toHaveProperty("graphOptimizationLevel");
     expect(transformersMock.env).toEqual({
       allowRemoteModels: false,
       allowLocalModels: true,

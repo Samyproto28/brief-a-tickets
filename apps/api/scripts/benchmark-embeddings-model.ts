@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   LazyLocalModelLoader,
   LOCAL_EMBEDDING_MANIFEST,
+  LOCAL_MODEL_SESSION_OPTIONS,
   LocalEmbeddingsProvider,
   PASSAGE_PREFIX,
   ProviderError,
@@ -51,6 +52,7 @@ export interface BenchmarkResult {
   readonly revision: string;
   readonly dimension: number;
   readonly quantization: string;
+  readonly sessionOptions: typeof LOCAL_MODEL_SESSION_OPTIONS;
   readonly license: string;
   readonly hashesVerified: boolean;
   readonly files: readonly BenchmarkFileDigest[];
@@ -199,6 +201,7 @@ export async function runBenchmark(): Promise<BenchmarkResult> {
     revision: manifest.revision,
     dimension: manifest.dimension,
     quantization: manifest.quantization,
+    sessionOptions: LOCAL_MODEL_SESSION_OPTIONS,
     license: manifest.license,
     hashesVerified: true,
     files,

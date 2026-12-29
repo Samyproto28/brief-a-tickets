@@ -12,6 +12,14 @@ import { localEmbeddingModelCacheDir } from "./model-paths.js";
 
 export const LOCAL_MODEL_LOAD_TIMEOUT_MS = 30_000;
 
+export const LOCAL_MODEL_SESSION_OPTIONS = {
+  executionMode: "sequential",
+  intraOpNumThreads: 1,
+  interOpNumThreads: 1,
+  enableCpuMemArena: false,
+  enableMemPattern: false,
+} as const;
+
 export type ModelArtifactIssue =
   | "invalid_manifest"
   | "invalid_path"
@@ -199,6 +207,7 @@ export function createTransformersRuntimeFactory(
       dtype: manifest.quantization,
       local_files_only: true,
       device: "cpu",
+      session_options: LOCAL_MODEL_SESSION_OPTIONS,
     });
 
     return {

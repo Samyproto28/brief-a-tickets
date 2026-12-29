@@ -13,6 +13,7 @@ export {
 export {
   LazyLocalModelLoader,
   LOCAL_MODEL_LOAD_TIMEOUT_MS,
+  LOCAL_MODEL_SESSION_OPTIONS,
   ModelArtifactError,
   createTransformersRuntimeFactory,
   resolveModelFilePath,

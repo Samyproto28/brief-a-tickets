@@ -1,0 +1,22 @@
+Opción A — checks locales previos al rerun en Render Free
+Date: 2026-12-29
+Branch: slice/nucleo-rag
+Base: a56022c más cambios de la opción A
+
+Canonical checks:
+- npm run typecheck -> exit 0
+- npm run lint -> exit 0 (ESLint y Prettier en verde)
+- npm run boundaries -> exit 0 (sin violaciones; 79 módulos, 167 dependencias)
+- npm run deadcode -> exit 0 (sin hallazgos de código muerto; 2 configuration hints preexistentes: `.agents/**` sin coincidencias y `.prisma` excluido)
+- npm test -> exit 0
+  apps/api: 9 test files passed, 55 tests passed
+  apps/web: 1 test file passed, 2 tests passed
+  packages/contracts: sin tests (vitest --passWithNoTests)
+- npm run build -> exit 0 (contracts, api y web)
+
+No ejecutados en local:
+- npm run embeddings:fetch -w apps/api (no hay caché local del modelo)
+- npm run embeddings:bench -w apps/api (el rerun real en Render Free sigue pendiente)
+
+Nota:
+- No hay métricas reales nuevas de RSS ni tiempo; no se cambian umbrales.

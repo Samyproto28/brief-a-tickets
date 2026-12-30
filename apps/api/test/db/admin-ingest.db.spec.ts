@@ -648,6 +648,73 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     }
   }, 30_000);
 
+  it("rejects unsupported or masked obs-text JSON charsets with 400 without rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const rowsBefore = await listRows();
+    expect(rowsBefore).toEqual([]);
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0; charset=utf-foo",
+      "application/json\u00a0; charset=utf-16",
+      'application/json\u00a0; foo="a; charset=utf-8"; charset=latin1',
+    ];
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const response = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: "{}",
+      });
+      expect(response.status).toBe(400);
+      expect(JSON.parse(response.body)).toEqual({
+        error: { code: "BAD_REQUEST", message: "Bad request" },
+      });
+      expect(embedDocumentsCalls).toBe(0);
+      expect(await listRows()).toEqual(rowsBefore);
+      expectNoLeaks(response.body, [
+        "charset",
+        "utf-foo",
+        "utf-16",
+        "latin1",
+        "utf-8",
+        "foo",
+        "SyntaxError",
+        "stack",
+        "entity.parse.failed",
+        " at ",
+      ]);
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, contentTypes.length, 400, [
+      "charset",
+      "utf-foo",
+      "utf-16",
+      "latin1",
+      "utf-8",
+      "SyntaxError",
+      "stack",
+      " at ",
+    ]);
+  }, 30_000);
+
   it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {
     const expected = await pureChunking(config.ingestion);
     const lateChunk = expected.rows.find((row) => row.source === "corpus/music-saas/schema.prisma");

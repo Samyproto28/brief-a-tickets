@@ -55,24 +55,116 @@ function isObsTextJsonContentType(header: string): boolean {
   return stripEdgeNonToken(mediaType).toLowerCase() === JSON_MEDIA_TYPE;
 }
 
-function charsetParameter(header: string): string | undefined {
-  for (const segment of header.split(";").slice(1)) {
-    const separator = segment.indexOf("=");
-    if (separator === -1) {
+interface ParsedObsTextCharset {
+  readonly malformed: boolean;
+  readonly charset: string | undefined;
+}
+
+function isTokenCharacter(char: string): boolean {
+  return TOKEN_CHARACTER.test(char);
+}
+
+function skipOws(text: string, start: number): number {
+  let index = start;
+  while (index < text.length && (text[index] === " " || text[index] === "\t")) {
+    index += 1;
+  }
+  return index;
+}
+
+function readToken(text: string, start: number): { readonly value: string; readonly end: number } {
+  let index = start;
+  while (index < text.length && isTokenCharacter(text[index] ?? "")) {
+    index += 1;
+  }
+  return { value: text.slice(start, index), end: index };
+}
+
+function readQuotedString(
+  text: string,
+  start: number,
+): { readonly value: string; readonly end: number } | undefined {
+  let index = start + 1;
+  let value = "";
+  while (index < text.length) {
+    const char = text[index] ?? "";
+    if (char === '"') {
+      return { value, end: index + 1 };
+    }
+    if (char === "\\") {
+      index += 1;
+      if (index >= text.length) {
+        return undefined;
+      }
+      value += text[index] ?? "";
+      index += 1;
       continue;
     }
-    const name = trimOws(segment.slice(0, separator)).toLowerCase();
-    if (name !== "charset") {
-      continue;
-    }
-    const value = trimOws(segment.slice(separator + 1));
-    const unquoted =
-      value.length >= 2 && value.startsWith('"') && value.endsWith('"')
-        ? value.slice(1, -1)
-        : value;
-    return unquoted.toLowerCase();
+    value += char;
+    index += 1;
   }
   return undefined;
+}
+
+function parseObsTextCharset(header: string): ParsedObsTextCharset {
+  const separator = header.indexOf(";");
+  if (separator === -1) {
+    return { malformed: false, charset: undefined };
+  }
+
+  const parameters = header.slice(separator + 1);
+  let index = 0;
+  let charset: string | undefined;
+  let hasCharset = false;
+
+  while (index < parameters.length) {
+    index = skipOws(parameters, index);
+    if (index >= parameters.length) {
+      break;
+    }
+
+    const name = readToken(parameters, index);
+    if (name.value.length === 0) {
+      return { malformed: true, charset: undefined };
+    }
+    index = skipOws(parameters, name.end);
+    if (parameters[index] !== "=") {
+      return { malformed: true, charset: undefined };
+    }
+    index = skipOws(parameters, index + 1);
+
+    let value: string;
+    if (parameters[index] === '"') {
+      const quoted = readQuotedString(parameters, index);
+      if (quoted === undefined) {
+        return { malformed: true, charset: undefined };
+      }
+      value = quoted.value;
+      index = skipOws(parameters, quoted.end);
+    } else {
+      const token = readToken(parameters, index);
+      if (token.value.length === 0) {
+        return { malformed: true, charset: undefined };
+      }
+      value = token.value;
+      index = skipOws(parameters, token.end);
+    }
+
+    if (!hasCharset && name.value.toLowerCase() === "charset") {
+      hasCharset = true;
+      charset = value.toLowerCase();
+    }
+
+    if (index >= parameters.length) {
+      break;
+    }
+    if (parameters[index] !== ";") {
+      return { malformed: true, charset: undefined };
+    }
+    index += 1;
+  }
+
+  return { malformed: false, charset };
 }
 
 function firstNonJsonWhitespaceChar(text: string): string {
@@ -114,8 +206,12 @@ export function parseObsTextJsonBody(): (
       return;
     }
 
-    const charset = charsetParameter(contentType);
-    if (charset !== undefined && !charset.startsWith("utf-")) {
+    const parsedCharset = parseObsTextCharset(contentType);
+    if (parsedCharset.malformed) {
+      next(bodyParserError(400, "entity.parse.failed"));
+      return;
+    }
+    if (parsedCharset.charset !== undefined && parsedCharset.charset !== "utf-8") {
       next(bodyParserError(415, "charset.unsupported"));
       return;
     }

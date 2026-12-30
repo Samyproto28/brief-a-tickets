@@ -318,6 +318,31 @@ describe("DocumentChunkRepository.replaceSource", () => {
   });
 });
 
+describe("DocumentChunkRepository.replaceCorpus", () => {
+  it("removes rows for an empty final source group and prunes stale sources", async () => {
+    await repository.replaceSource("corpus/empty.md", [
+      chunk({ chunkId: "empty-old", source: "corpus/empty.md" }),
+    ]);
+    await repository.replaceSource("corpus/stale.md", [
+      chunk({ chunkId: "stale-old", source: "corpus/stale.md" }),
+    ]);
+    await repository.replaceSource("corpus/kept.md", [
+      chunk({ chunkId: "kept-old", source: "corpus/kept.md" }),
+    ]);
+
+    const inserted = await repository.replaceCorpus([
+      { source: "corpus/empty.md", chunks: [] },
+      {
+        source: "corpus/kept.md",
+        chunks: [chunk({ chunkId: "kept-new", source: "corpus/kept.md" })],
+      },
+    ]);
+
+    expect(inserted).toBe(1);
+    expect(await listChunkIds()).toEqual(["kept-new"]);
+  });
+});
+
 describe("DocumentChunkRepository.deleteSourcesNotIn", () => {
   it("deletes only chunks whose source is absent from the retained list", async () => {
     await repository.replaceSource("corpus/a.md", [
@@ -349,6 +374,23 @@ describe("DocumentChunkRepository.deleteSourcesNotIn", () => {
     expect(await repository.deleteSourcesNotIn([])).toBe(3);
     expect(await listChunkIds()).toEqual([]);
   });
+
+  it("deletes absent sources with 32768 retained sources without exceeding bind limits", async () => {
+    await repository.replaceSource("corpus/keep.md", [
+      chunk({ chunkId: "keep", source: "corpus/keep.md" }),
+    ]);
+    await repository.replaceSource("corpus/remove.md", [
+      chunk({ chunkId: "remove", source: "corpus/remove.md" }),
+    ]);
+    const retained = [
+      "corpus/keep.md",
+      ...Array.from({ length: 32_767 }, (_value, index) => `corpus/retained-${index}.md`),
+    ];
+
+    expect(retained).toHaveLength(32_768);
+    expect(await repository.deleteSourcesNotIn(retained)).toBe(1);
+    expect(await listChunkIds()).toEqual(["keep"]);
+  }, 60_000);
 });
 
 async function seedOrderedVectors(): Promise<void> {

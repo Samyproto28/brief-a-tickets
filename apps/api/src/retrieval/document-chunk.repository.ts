@@ -61,17 +61,25 @@ export class DocumentChunkRepository {
       source: group.source,
       chunks: group.chunks.map((chunk) => prepareChunk(chunk)),
     }));
+    const finalGroupsBySource = new Map<string, PreparedGroup>();
+    for (const group of preparedGroups) {
+      finalGroupsBySource.set(group.source, group);
+    }
+    const finalGroups = [...finalGroupsBySource.values()];
+    const retainedSources = finalGroups
+      .filter((group) => group.chunks.length > 0)
+      .map((group) => group.source);
 
     return this.database.getClient().$transaction(async (transaction) => {
       await acquireCorpusReplacementLock(transaction);
       let inserted = 0;
-      for (const group of preparedGroups) {
+      for (const group of finalGroups) {
+        if (group.chunks.length === 0) {
+          continue;
+        }
         inserted += await replaceSourceInTransaction(transaction, group.source, group.chunks);
       }
-      await deleteSourcesNotInTransaction(
-        transaction,
-        preparedGroups.map((group) => group.source),
-      );
+      await deleteSourcesNotInTransaction(transaction, retainedSources);
       return inserted;
     }, CORPUS_TRANSACTION_OPTIONS);
   }
@@ -168,7 +176,7 @@ async function deleteSourcesNotInTransaction(
 
   return transaction.$executeRaw`
     DELETE FROM "DocumentChunk"
-    WHERE "source" NOT IN (${Prisma.join(sources)})
+    WHERE "source" <> ALL(${sources}::text[])
   `;
 }
 

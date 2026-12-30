@@ -65,6 +65,30 @@ const BASE_LOG_SECRETS = [
 ] as const;
 const FIXED_LOG_NOW = new Date("2026-12-29T12:00:00.000Z");
 
+interface InvalidVectorVariant {
+  readonly name: string;
+  readonly vector: () => readonly number[];
+}
+
+function filledVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function sparseVector(): readonly number[] {
+  const vector = new Array<number>(EMBEDDING_DIMENSION);
+  vector[0] = 1;
+  return vector;
+}
+
+const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
+  { name: "float32 overflow 1e39", vector: () => filledVector(1e39) },
+  { name: "float32 overflow 1e308", vector: () => filledVector(1e308) },
+  { name: "float32 underflow 1e-50", vector: () => filledVector(1e-50) },
+  { name: "float32 underflow Number.MIN_VALUE", vector: () => filledVector(Number.MIN_VALUE) },
+  { name: "sparse vector with holes", vector: () => sparseVector() },
+  { name: "zero vector", vector: () => filledVector(0) },
+];
+
 const apps: INestApplication[] = [];
 let config: AppConfig;
 let prisma: LazyPrisma;
@@ -311,32 +335,38 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     await waitAndAssertSafeLogsWithStatus(lines, 4, 200);
   }, 30_000);
 
-  it("maps a zero-normalization local embeddings vector to 502 PROVIDER_ERROR without writing rows", async () => {
-    const zeroVector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
-    const embeddingsProvider = new LocalEmbeddingsProvider({
-      getRuntime: async () => ({ embed: async (texts) => texts.map(() => zeroVector) }),
-    });
-    const { app, lines } = await bootApp({ embeddingsProvider });
+  it.each(INVALID_VECTOR_VARIANTS)(
+    "maps a $name local embeddings vector to 502 PROVIDER_ERROR without writing rows",
+    async ({ vector }) => {
+      const rowsBefore = await listRows();
+      const embeddingsProvider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector()) }),
+      });
+      const { app, lines } = await bootApp({ embeddingsProvider });
 
-    const response = await postIngest(app);
-    expect(response.status).toBe(502);
-    expect(response.body).toEqual({
-      error: { code: "PROVIDER_ERROR", message: "Provider error" },
-    });
-    expectNoLeaks(response.text, [
-      ADMIN_TOKEN,
-      FORWARDED_IP_SENTINEL,
-      "ProviderError",
-      "RangeError",
-      "Invalid embedding vector",
-      "invalid_vector",
-      "stack",
-      CORPUS_CONTENT_SENTINEL,
-    ]);
-    expect(await listRows()).toEqual([]);
+      const response = await postIngest(app);
+      expect(response.status).toBe(502);
+      expect(response.body).toEqual({
+        error: { code: "PROVIDER_ERROR", message: "Provider error" },
+      });
+      expectNoLeaks(response.text, [
+        ADMIN_TOKEN,
+        FORWARDED_IP_SENTINEL,
+        "ProviderError",
+        "Prisma",
+        "P2010",
+        "RangeError",
+        "Invalid embedding vector",
+        "invalid_vector",
+        "stack",
+        CORPUS_CONTENT_SENTINEL,
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
 
-    await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
-  }, 30_000);
+      await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
+    },
+    30_000,
+  );
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {
     const { app, lines } = await bootApp();

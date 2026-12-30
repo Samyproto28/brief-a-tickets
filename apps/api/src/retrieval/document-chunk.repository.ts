@@ -174,18 +174,26 @@ function serializeVector(embedding: readonly number[]): string {
   }
 
   const components: string[] = [];
-  let hasNonZeroComponent = false;
-  for (const value of embedding) {
+  let hasNonZeroFloat32Component = false;
+  for (let index = 0; index < EMBEDDING_DIMENSION; index += 1) {
+    if (!Object.hasOwn(embedding, index)) {
+      throw new RangeError(INVALID_EMBEDDING_ERROR);
+    }
+    const value: unknown = embedding[index];
     if (typeof value !== "number" || !Number.isFinite(value)) {
       throw new RangeError(INVALID_EMBEDDING_ERROR);
     }
-    if (value !== 0) {
-      hasNonZeroComponent = true;
+    const float32Value = Math.fround(value);
+    if (!Number.isFinite(float32Value)) {
+      throw new RangeError(INVALID_EMBEDDING_ERROR);
+    }
+    if (float32Value !== 0) {
+      hasNonZeroFloat32Component = true;
     }
     components.push(String(value));
   }
 
-  if (!hasNonZeroComponent) {
+  if (!hasNonZeroFloat32Component) {
     throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 

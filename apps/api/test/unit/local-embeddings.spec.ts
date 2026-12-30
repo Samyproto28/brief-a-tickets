@@ -40,6 +40,16 @@ function unitVector(): number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) => (index === 0 ? 1 : 0));
 }
 
+function filledVector(value: number): number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function sparseVector(): number[] {
+  const vector = new Array<number>(EMBEDDING_DIMENSION);
+  vector[0] = 1;
+  return vector;
+}
+
 function fixtureManifest(dir: string): LocalModelManifest {
   const config = Buffer.from('{"hidden_size":384}');
   const onnx = Buffer.from("fixture-onnx-q8");
@@ -496,6 +506,47 @@ describe("LocalEmbeddingsProvider", () => {
         message: "Provider error",
       });
     }
+  });
+
+  it("rejects non-float32-representable, underflowing and sparse vectors for queries and documents", async () => {
+    const invalidVectors: readonly (readonly number[])[] = [
+      filledVector(1e39),
+      filledVector(1e308),
+      filledVector(1e-50),
+      filledVector(Number.MIN_VALUE),
+      sparseVector(),
+      filledVector(0),
+    ];
+    for (const vector of invalidVectors) {
+      const provider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector) }),
+      });
+      await expect(provider.embedQuery("consulta")).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+      await expect(provider.embedDocuments(["documento"])).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+    }
+  });
+
+  it("rejects sparse document batches returned by the runtime", async () => {
+    const vectors = new Array<readonly number[]>(2);
+    vectors[0] = unitVector();
+    const provider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async () => vectors }),
+    });
+    await expect(provider.embedDocuments(["documento uno", "documento dos"])).rejects.toMatchObject(
+      {
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      },
+    );
   });
 
   it("maps inference failures and timeouts to typed provider errors without leaking details", async () => {

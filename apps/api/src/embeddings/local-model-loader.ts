@@ -165,7 +165,8 @@ export async function verifyLocalModelCache(
 }
 
 export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
-  private runtimePromise: Promise<LocalModelRuntime> | undefined;
+  private runtime: LocalModelRuntime | undefined;
+  private pendingLoad: Promise<LocalModelRuntime> | undefined;
 
   constructor(
     private readonly createRuntime: () => Promise<LocalModelRuntime>,
@@ -173,36 +174,55 @@ export class LazyLocalModelLoader implements LocalEmbeddingModelLoader {
   ) {}
 
   getRuntime(): Promise<LocalModelRuntime> {
-    if (this.runtimePromise === undefined) {
-      const pending = this.loadRuntime().catch((error: unknown) => {
-        if (this.runtimePromise === pending) {
-          this.runtimePromise = undefined;
-        }
-        throw error;
-      });
-      this.runtimePromise = pending;
+    if (this.runtime !== undefined) {
+      return Promise.resolve(this.runtime);
     }
-    return this.runtimePromise;
+    if (this.pendingLoad === undefined) {
+      this.pendingLoad = this.startLoad();
+    }
+    return this.withTimeout(this.pendingLoad);
   }
 
-  private async loadRuntime(): Promise<LocalModelRuntime> {
+  private startLoad(): Promise<LocalModelRuntime> {
+    let creation: Promise<LocalModelRuntime>;
+    try {
+      creation = Promise.resolve(this.createRuntime());
+    } catch (error) {
+      creation = Promise.reject(error);
+    }
+
+    const pending = creation.then(
+      (runtime) => {
+        this.runtime = runtime;
+        if (this.pendingLoad === pending) {
+          this.pendingLoad = undefined;
+        }
+        return runtime;
+      },
+      (error: unknown) => {
+        if (this.pendingLoad === pending) {
+          this.pendingLoad = undefined;
+        }
+        if (error instanceof ProviderError) {
+          throw error;
+        }
+        throw new ProviderError("model_unavailable");
+      },
+    );
+    return pending;
+  }
+
+  private withTimeout(pending: Promise<LocalModelRuntime>): Promise<LocalModelRuntime> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new ProviderError("timeout")), this.loadTimeoutMs);
     });
 
-    try {
-      return await Promise.race([this.createRuntime(), timeout]);
-    } catch (error) {
-      if (error instanceof ProviderError) {
-        throw error;
-      }
-      throw new ProviderError("model_unavailable");
-    } finally {
+    return Promise.race([pending, timeout]).finally(() => {
       if (timer !== undefined) {
         clearTimeout(timer);
       }
-    }
+    });
   }
 }
 

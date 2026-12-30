@@ -72,14 +72,16 @@ const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10000;
 const DEFAULT_MAX_TICKETS = 8;
 const DEFAULT_MAX_OUTPUT_TOKENS = 3500;
 const MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
+const MAX_TIMER_MS = 2_147_483_647;
 const PORT_ERROR = "PORT must be an integer between 1 and 65535";
 const BOOLEAN_ERROR = "Boolean flags must be 'true' or 'false'";
 const CHUNK_SIZE_ERROR = "CHUNK_SIZE must be a positive integer";
 const CHUNK_OVERLAP_ERROR = "CHUNK_OVERLAP must be an integer greater than or equal to 0";
 const CHUNK_OVERLAP_RANGE_ERROR = "CHUNK_OVERLAP must be less than CHUNK_SIZE";
 const TOP_K_ERROR = "TOP_K must be a positive integer";
-const LLM_TIMEOUT_MS_ERROR = "LLM_TIMEOUT_MS must be a positive integer";
-const EMBEDDINGS_TIMEOUT_MS_ERROR = "EMBEDDINGS_TIMEOUT_MS must be a positive integer";
+const LLM_TIMEOUT_MS_ERROR = "LLM_TIMEOUT_MS must be an integer between 1 and 2147483647";
+const EMBEDDINGS_TIMEOUT_MS_ERROR =
+  "EMBEDDINGS_TIMEOUT_MS must be an integer between 1 and 2147483647";
 const MAX_TICKETS_ERROR = "MAX_TICKETS must be an integer between 1 and 8";
 const MAX_OUTPUT_TOKENS_ERROR = "MAX_OUTPUT_TOKENS must be an integer between 1 and 3500";
 const ADMIN_INGEST_TOKEN_ERROR = "ADMIN_INGEST_TOKEN must be a string";
@@ -185,14 +187,14 @@ const topKSchema = integerEnvSchema({
 const llmTimeoutMsSchema = integerEnvSchema({
   defaultValue: DEFAULT_LLM_TIMEOUT_MS,
   min: 1,
-  max: MAX_SAFE_INTEGER,
+  max: MAX_TIMER_MS,
   message: LLM_TIMEOUT_MS_ERROR,
 });
 
 const embeddingsTimeoutMsSchema = integerEnvSchema({
   defaultValue: DEFAULT_EMBEDDINGS_TIMEOUT_MS,
   min: 1,
-  max: MAX_SAFE_INTEGER,
+  max: MAX_TIMER_MS,
   message: EMBEDDINGS_TIMEOUT_MS_ERROR,
 });
 

@@ -87,5 +87,8 @@ function validateVector(vector: unknown): readonly number[] {
   if (!vector.every((value) => typeof value === "number" && Number.isFinite(value))) {
     throw new ProviderError("invalid_vector");
   }
+  if (!vector.some((value) => value !== 0)) {
+    throw new ProviderError("invalid_vector");
+  }
   return vector as readonly number[];
 }

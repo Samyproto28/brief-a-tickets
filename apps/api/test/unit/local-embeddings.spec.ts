@@ -23,6 +23,7 @@ import {
   type LocalModelManifest,
   type LocalModelRuntime,
 } from "../../src/embeddings/index.js";
+import { BOUNDARY_INVALID_VECTOR_FIXTURES } from "../helpers/embedding-vector-fixtures.js";
 
 const tempDirs: string[] = [];
 
@@ -577,6 +578,25 @@ describe("LocalEmbeddingsProvider", () => {
       });
     }
   });
+
+  it.each(BOUNDARY_INVALID_VECTOR_FIXTURES)(
+    "rejects R4-1 boundary vector $name for queries and documents",
+    async ({ vector }) => {
+      const provider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector()) }),
+      });
+      await expect(provider.embedQuery("consulta")).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+      await expect(provider.embedDocuments(["documento"])).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+    },
+  );
 
   it("accepts unit and normalized Granite-like vectors for queries and documents", async () => {
     for (const vector of [unitVector(), graniteLikeVector()]) {

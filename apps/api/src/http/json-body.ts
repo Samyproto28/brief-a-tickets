@@ -25,7 +25,7 @@ function trimOws(value: string): string {
   return value.replace(/^[ \t]+|[ \t]+$/g, "");
 }
 
-export function isJsonContentType(header: string | readonly string[] | undefined): boolean {
+function isJsonContentType(header: string | readonly string[] | undefined): boolean {
   const contentType = firstHeaderValue(header);
   if (contentType === undefined) {
     return false;

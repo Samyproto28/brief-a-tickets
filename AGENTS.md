@@ -7,6 +7,8 @@
 - No implementes código de producto hasta que el Paso 0 y la slice `fundaciones` estén planificados y aprobados según `WORKFLOW.md`.
 - **Secretos y checkout principal:** nunca borres, muevas ni sobrescribas `.env*` (`.env`, `.env.staging`, `.env.production`); son locales, ignorados por git y se restauran solo con wizard. No corras `git clean -fdx` ni `git clean -fdX` en el checkout principal; si necesitás limpiar, usá un worktree descartable y preservá `.env*`.
 - **pstack poteto-mode:** en cada ticket seguí el playbook `Feature` completo. El chat principal es el lead (traza, arquitectura, throughput checkpoint, revisión y verificación) y no escribe código de producto; delega toda la escritura en un subagente `pstack:poteto-agent` (o `general` si no está disponible) con alcance acotado, y revisa su salida antes de marcar `Status: done`.
+- **Fixes de `@pstack-interrogate`:** si un hallazgo probado toca parsing/headers/charset/framing/encoding o vectores/validación numérica, cerrá toda la clase de equivalencia con una matriz de cierre y repros antes de re-interrogar, y centralizá la validación en un único módulo/borde. Guardá las salidas reales en la evidencia.
+- **Evidencia de gate:** actualizá la checklist del gate y `.scratch/SPRINT.md` en la misma sesión en que capturás la evidencia final; no dejes estados "pendiente", PRs en draft ni conteos viejos cuando la evidencia ya existe.
 
 ## Agent skills
 

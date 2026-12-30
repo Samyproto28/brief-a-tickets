@@ -18,5 +18,6 @@ opencode.json
 # Raw one-line Render log line must stay verbatim as evidence.
 verification/evidence/fundaciones/health-staging-log.json
 
-# Read-only local interrogate report excluded from formatting.
+# Read-only local interrogate reports excluded from formatting.
 verification/evidence/nucleo-rag/interrogate.md
+verification/evidence/nucleo-rag/interrogate-round1.md

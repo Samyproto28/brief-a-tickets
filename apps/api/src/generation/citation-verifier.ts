@@ -7,6 +7,10 @@ export function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+function countCodePoints(value: string): number {
+  return Array.from(value).length;
+}
+
 type CitationIssueCode = "chunk_not_retrieved" | "quote_too_short" | "quote_not_substring";
 
 export interface CitationIssue {
@@ -37,7 +41,7 @@ export function verifyCitations(
       }
 
       const normalizedQuote = normalizeWhitespace(citation.quote);
-      if (normalizedQuote.length < MIN_QUOTE_LENGTH) {
+      if (countCodePoints(normalizedQuote) < MIN_QUOTE_LENGTH) {
         issues.push({ ticketIndex, citationIndex, code: "quote_too_short" });
         continue;
       }

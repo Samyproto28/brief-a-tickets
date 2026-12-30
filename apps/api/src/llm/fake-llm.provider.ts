@@ -50,14 +50,21 @@ function isUsableChunk(chunk: RetrievedChunk): boolean {
   return chunk.chunkId.trim().length > 0 && normalizeWhitespace(chunk.content).length > 0;
 }
 
+function countCodePoints(value: string): number {
+  return Array.from(value).length;
+}
+
 function hasPreferredQuoteLength(chunk: RetrievedChunk): boolean {
-  return normalizeWhitespace(chunk.content).length >= PREFERRED_QUOTE_LENGTH;
+  return countCodePoints(normalizeWhitespace(chunk.content)) >= PREFERRED_QUOTE_LENGTH;
 }
 
 function buildTicket(chunk: RetrievedChunk, index: number): Record<string, unknown> {
   const label =
     normalizeWhitespace(chunk.heading) || normalizeWhitespace(chunk.source) || `chunk ${index + 1}`;
-  const quote = normalizeWhitespace(chunk.content).slice(0, MAX_QUOTE_LENGTH).trimEnd();
+  const quote = Array.from(normalizeWhitespace(chunk.content))
+    .slice(0, MAX_QUOTE_LENGTH)
+    .join("")
+    .trimEnd();
 
   return {
     title: `Implementar ${label}`,

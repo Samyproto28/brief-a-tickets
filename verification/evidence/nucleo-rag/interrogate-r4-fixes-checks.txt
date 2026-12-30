@@ -1,0 +1,256 @@
+Fixes de la ronda 4 de @pstack-interrogate de nucleo-rag — salidas reales de checks
+Fecha: 2026-12-30
+Rama: fix/nucleo-rag-interrogate-r4
+Base: origin/main en 98c9dffafecc540f66f1b1f0edffa9073bfe0ba5
+Head de código verificado (pre-commit de esta evidencia): 56598fb5e86bceb62eb73420f0a944abdcb008cd (commits 88ab4e4, 63d7fe6, 56598fb)
+Alcance: resolución de R4-1 y R4-2 y regresión de R3-1–R3-3, N1–N5 y F1–F11 de verification/evidence/nucleo-rag/interrogate.md (ronda 4).
+
+Nota sobre captura y secretos:
+- Los checks se capturaron por el lead en /tmp/opencode/r4-checks/ sobre el head de código 56598fb5e86bceb62eb73420f0a944abdcb008cd antes de crear los archivos de evidencia. El lead re-confirma los checks finales de git y gitleaks después de commitear la evidencia y el tablero.
+- No se leyeron ni imprimieron archivos .env*. Para los checks de DB se exportaron explícitamente DATABASE_URL y DIRECT_URL apuntando a una base descartable local.
+- Los checks herméticos se ejecutaron sin variables de proveedor ni de DB.
+- No se ejecutaron deploy, sync con Render, smoke HTTP, embeddings:fetch, embeddings:bench, benchmark real, evals ni llamadas reales a OpenRouter/red.
+- Se omiten las líneas JSON de requests de los tests herméticos; se conservan conteos, duraciones y resultados reales.
+
+## 0. Metadatos de git y entorno
+
+$ git branch --show-current
+fix/nucleo-rag-interrogate-r4
+
+$ git rev-parse HEAD
+56598fb5e86bceb62eb73420f0a944abdcb008cd
+
+$ git rev-parse origin/main
+98c9dffafecc540f66f1b1f0edffa9073bfe0ba5
+
+$ git log --oneline origin/main..HEAD
+56598fb chore(prettier): ignore local round-3 interrogate report
+63d7fe6 fix(api): validate JSON charsets on unframed requests
+88ab4e4 fix(api): reject pgvector-unsafe embedding vectors
+
+## 1. Instalación limpia de dependencias y lockfile
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+exit code: 0
+Salida relevante (npm-ci.log):
+  npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+  npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+  added 622 packages, and audited 632 packages in 21s
+  223 packages are looking for funding
+  found 0 vulnerabilities
+  npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+    @prisma/client@6.19.3 (postinstall: node scripts/postinstall.js)
+    @prisma/engines@6.19.3 (postinstall: node scripts/postinstall.js)
+    esbuild@0.28.2 (postinstall: node install.js)
+    onnxruntime-node@1.21.0 (postinstall: node ./script/install)
+    prisma@6.19.3 (preinstall: node scripts/preinstall-entry.js)
+    protobufjs@7.6.6 (postinstall: node scripts/postinstall.js)
+
+$ git diff --exit-code -- package-lock.json
+exit code: 0 (sin salida; package-lock.json sin cambios)
+
+## 2. Checks herméticos
+
+$ npm run typecheck
+exit code: 0
+Salida relevante (typecheck.log):
+  > brief-a-tickets@0.1.0 typecheck
+  > npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+  contracts: build OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit OK
+  web: NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit OK (Types generated successfully)
+  contracts: tsc -p tsconfig.json --noEmit OK
+
+$ npm run lint
+exit code: 0
+Salida relevante (lint.log):
+  > brief-a-tickets@0.1.0 lint
+  > eslint . && npm run format:check
+  > brief-a-tickets@0.1.0 format:check
+  > prettier --check .
+  Checking formatting...
+  All matched files use Prettier code style!
+
+$ npm run boundaries
+exit code: 0
+Salida relevante (boundaries.log):
+  > brief-a-tickets@0.1.0 boundaries
+  > depcruise apps packages --config .dependency-cruiser.cjs
+  ✔ no dependency violations found (136 modules, 469 dependencies cruised)
+
+$ npm run deadcode
+exit code: 0
+Salida relevante (deadcode.log):
+  > brief-a-tickets@0.1.0 deadcode
+  > KNIP_DISABLE_RAW_TRANSFER=1 knip
+  Configuration hints (2)
+  .agents/**  Remove from knip.json → ignore (no matches)
+  .prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+  (solo los 2 configuration hints preexistentes; sin hallazgos de código muerto)
+
+$ npm test
+exit code: 0
+Salida relevante (test.log; se omiten las líneas JSON de requests):
+  > @brief-a-tickets/contracts@0.1.0 build
+  > tsc -p tsconfig.json
+  > @brief-a-tickets/api@0.1.0 test
+  > node ../../scripts/prisma.mjs generate && vitest run
+  Test Files  26 passed (26)
+       Tests  263 passed (263)
+    Start at  16:55:34
+    Duration  8.23s (import 40%, tests 38%, transform 14%, setup 7%, worker 1%)
+  > @brief-a-tickets/web@0.1.0 test
+  > vitest run
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Start at  16:55:42
+    Duration  257ms (transform 64%, import 25%, tests 8%, worker 3%)
+  > @brief-a-tickets/contracts@0.1.0 test
+  > vitest run --passWithNoTests
+  No test files found, exiting with code 0
+
+$ npm run build
+exit code: 0
+Salida relevante (build.log):
+  contracts: tsc -p tsconfig.json OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json OK
+  web: NEXT_TELEMETRY_DISABLED=1 next build OK
+    ▲ Next.js 16.5.3 (Turbopack)
+    ✓ Running next.config.ts took 35ms
+    ✓ Compiled successfully in 218ms
+    Finished TypeScript in 1778ms ...
+    ✓ Generating static pages using 4 workers (3/3) in 142ms
+    Route (app): / y /_not-found
+
+## 3. Caché local de embeddings
+
+$ test -e apps/api/.cache/embeddings (antes de los checks)
+exit code: 1 (ausente)
+$ test -e apps/api/.cache/embeddings (después de tests y build)
+exit code: 1 (ausente)
+apps/api/.cache/embeddings ausente antes y después de los checks y del build.
+
+## 4. Checks de base de datos (PostgreSQL + pgvector)
+
+Entorno DB:
+  PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432
+  Binarios: /tmp/pgroot/usr/lib/postgresql/18/bin
+  LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu
+  DATABASE_URL y DIRECT_URL exportados en el entorno para la base descartable fresca brief_a_tickets_interrogate_r4_fixes.
+  Sin lectura ni impresión de .env*.
+
+Conteo de bases descartables:
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r4_fixes'"
+0   (db-before-count.txt)
+$ createdb brief_a_tickets_interrogate_r4_fixes
+createdb_exit=0
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r4_fixes'"
+1   (db-after-create-count.txt)
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (primera corrida)
+exit code: 0
+Salida relevante (db-deploy-1.log):
+  > node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+  Datasource "db": PostgreSQL database "brief_a_tickets_interrogate_r4_fixes", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  Applying migration `20261228000000_enable_pgvector`
+  Applying migration `20261229000000_add_document_chunks`
+  All migrations have been successfully applied.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (segunda corrida)
+exit code: 0
+Salida relevante (db-deploy-2.log):
+  2 migrations found in prisma/migrations
+  No pending migrations to apply.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run test:db
+exit code: 0
+Salida relevante (test-db.log):
+  > @brief-a-tickets/api@0.1.0 test:db
+  > node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+  Test Files  7 passed (7)
+       Tests  127 passed (127)
+    Start at  16:56:03
+    Duration  34.03s (tests 93%, import 5%, transform 1%)
+
+$ psql ... consulta de contrato de esquema sobre brief_a_tickets_interrogate_r4_fixes
+vector=0.8.1
+embedding_type=vector(384) notnull=true
+DocumentChunk_embedding_hnsw_cosine_idx CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+DocumentChunk_pkey CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+DocumentChunk_source_idx CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+
+$ dropdb brief_a_tickets_interrogate_r4_fixes
+dropdb_exit=0
+$ psql ... conteo final
+0   (db-final-count.txt)
+
+## 5. TDD rojo/verde del subagente (resumen real)
+
+Rojo (/tmp/opencode/r4-subagent-red.log):
+  unit local-embeddings + document-chunk-repository: Test Files 2 failed (2); Tests 12 failed | 31 passed (43); EXIT:1
+  http admin-ingest: Test Files 1 failed (1); Tests 1 failed | 23 passed (24); EXIT:1
+  db document-chunk-repository + admin-ingest + generation: Test Files 3 failed (3); Tests 20 failed | 80 passed (100); EXIT:1
+
+Verde focalizado (/tmp/opencode/r4-subagent-green.log):
+  unit local-embeddings + document-chunk-repository: Test Files 2 passed (2); Tests 43 passed (43); EXIT:0
+  http admin-ingest: Test Files 1 passed (1); Tests 24 passed (24); EXIT:0
+  db document-chunk-repository + admin-ingest + generation: Test Files 3 passed (3); Tests 100 passed (100); EXIT:0
+
+Verde completo del lead sobre 56598fb: npm test API 26 archivos/263 tests + web 1 archivo/2 tests; npm run test:db 7 archivos/127 tests.
+
+## 6. Escaneo de secretos
+
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks git --no-banner --redact --log-opts="origin/main..HEAD" .
+exit code: 0
+Salida (gitleaks.log):
+  4:57PM INF 3 commits scanned.
+  4:57PM INF scanned ~20722 bytes (20.72 KB) in 106ms
+  4:57PM INF no leaks found
+
+Nota: capturado sobre el code head 56598fb antes de crear esta evidencia; 3 commits de código sobre origin/main. El lead re-confirma gitleaks sobre el rango completo incluyendo el commit de evidencia.
+
+## 7. Checks de git y estado
+
+$ git log --oneline origin/main..HEAD
+56598fb chore(prettier): ignore local round-3 interrogate report
+63d7fe6 fix(api): validate JSON charsets on unframed requests
+88ab4e4 fix(api): reject pgvector-unsafe embedding vectors
+
+$ git show --check HEAD
+git_show_check_exit=0
+
+$ git diff --check origin/main..HEAD
+git_diff_range_check_exit=0
+
+$ git diff --check
+git_diff_check_exit=0
+
+$ git status --short (capturado en el code head antes de crear esta evidencia y actualizar el tablero)
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate-round2.md
+?? verification/evidence/nucleo-rag/interrogate-round3.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+$ test -e apps/api/.cache/embeddings
+absent
+cache_exit=1
+
+$ git diff --exit-code -- package-lock.json
+lockfile_diff_exit=0
+
+## 8. Estado final esperado tras commitear la evidencia
+
+Los checks se capturaron sobre el head de código 56598fb5e86bceb62eb73420f0a944abdcb008cd antes de crear esta evidencia. Al crear los dos archivos de evidencia y actualizar .scratch/SPRINT.md, el commit de evidencia lo crea el lead; después del commit, git status --short debe quedar solo con los seis untracked permitidos:
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate-round2.md
+?? verification/evidence/nucleo-rag/interrogate-round3.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+El lead re-confirma los checks finales de git (git show --check / git diff --check / git status) y el gitleaks del rango completo incluyendo el commit de evidencia después de commitear.

@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { LazyPrisma } from "../database/index.js";
-import { EMBEDDING_DIMENSION } from "../embeddings/local-model-manifest.js";
+import { isValidEmbeddingVector } from "../embeddings/embedding-vector.js";
 import type { ChunkDraft } from "../ingestion/chunker.js";
 
 export interface PersistableChunk extends ChunkDraft {
@@ -224,35 +224,11 @@ function prepareChunk(chunk: PersistableChunk): PreparedChunk {
 }
 
 function serializeVector(embedding: readonly number[]): string {
-  if (!Array.isArray(embedding) || embedding.length !== EMBEDDING_DIMENSION) {
+  if (!isValidEmbeddingVector(embedding)) {
     throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 
-  const components: string[] = [];
-  let hasNonZeroFloat32Component = false;
-  for (let index = 0; index < EMBEDDING_DIMENSION; index += 1) {
-    if (!Object.hasOwn(embedding, index)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    const value: unknown = embedding[index];
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    const float32Value = Math.fround(value);
-    if (!Number.isFinite(float32Value)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    if (float32Value !== 0) {
-      hasNonZeroFloat32Component = true;
-    }
-    components.push(String(value));
-  }
-
-  if (!hasNonZeroFloat32Component) {
-    throw new RangeError(INVALID_EMBEDDING_ERROR);
-  }
-
-  return `[${components.join(",")}]`;
+  return `[${embedding.join(",")}]`;
 }
 
 function validateTopK(topK: number): void {

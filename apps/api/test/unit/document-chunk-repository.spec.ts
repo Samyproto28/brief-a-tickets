@@ -30,10 +30,20 @@ function createRepository(): {
   return { repository: new DocumentChunkRepository(database), database };
 }
 
+const FLOAT32_MAX = 3.4028234663852886e38;
+
 function unitVector(axis = 0, value = 1): readonly number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, (_item, index) =>
     index === axis ? value : 0,
   );
+}
+
+function graniteLikeVector(): readonly number[] {
+  const raw = Array.from({ length: EMBEDDING_DIMENSION }, (_item, index) =>
+    Math.sin((index + 1) * 0.37),
+  );
+  const norm = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0));
+  return raw.map((value) => value / norm);
 }
 
 function chunk(overrides: Partial<PersistableChunk> = {}): PersistableChunk {
@@ -152,6 +162,35 @@ describe("DocumentChunkRepository vector validation", () => {
     }
   });
 
+  it("rejects float32 cosine-degenerate norm vectors before touching the database", async () => {
+    const invalidVectors: readonly (readonly number[])[] = [
+      fillNumbers(1e-45),
+      fillNumbers(1e-25),
+      fillNumbers(1e20),
+      fillNumbers(FLOAT32_MAX),
+      unitVector(0, 1e-45),
+      unitVector(0, 1e-25),
+      unitVector(0, 1e20),
+      unitVector(0, FLOAT32_MAX),
+    ];
+
+    for (const embedding of invalidVectors) {
+      const search = createRepository();
+      const searchError = await rejectedError(() =>
+        search.repository.searchByEmbedding(embedding, 5),
+      );
+      expectInvalidEmbeddingError(searchError);
+      expect(search.database.calls).toBe(0);
+
+      const replace = createRepository();
+      const replaceError = await rejectedError(() =>
+        replace.repository.replaceSource("corpus/music-saas/test.md", [chunk({ embedding })]),
+      );
+      expectInvalidEmbeddingError(replaceError);
+      expect(replace.database.calls).toBe(0);
+    }
+  });
+
   it("validates every corpus group chunk before opening a transaction", async () => {
     const { repository, database } = createRepository();
 
@@ -210,18 +249,22 @@ describe("DocumentChunkRepository vector validation", () => {
   });
 
   it("accepts valid vectors and TOP_K and delegates to the database", async () => {
-    const { repository, database } = createRepository();
+    for (const embedding of [unitVector(), graniteLikeVector()]) {
+      const { repository, database } = createRepository();
 
-    await expect(repository.searchByEmbedding(unitVector(), 5)).rejects.toThrow(
-      "database should not be called",
-    );
-    expect(database.calls).toBe(1);
+      await expect(repository.searchByEmbedding(embedding, 5)).rejects.toThrow(
+        "database should not be called",
+      );
+      expect(database.calls).toBe(1);
 
-    const replaceRepository = createRepository();
-    await expect(
-      replaceRepository.repository.replaceSource("corpus/music-saas/test.md", [chunk()]),
-    ).rejects.toThrow("database should not be called");
-    expect(replaceRepository.database.calls).toBe(1);
+      const replaceRepository = createRepository();
+      await expect(
+        replaceRepository.repository.replaceSource("corpus/music-saas/test.md", [
+          chunk({ embedding }),
+        ]),
+      ).rejects.toThrow("database should not be called");
+      expect(replaceRepository.database.calls).toBe(1);
+    }
   });
 });
 

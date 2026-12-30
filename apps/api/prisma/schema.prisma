@@ -7,3 +7,15 @@ datasource db {
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
+
+model DocumentChunk {
+  chunkId     String                @id
+  source      String
+  heading     String
+  content     String
+  contentHash String
+  embedding   Unsupported("vector(384)")
+
+  @@index([source], map: "DocumentChunk_source_idx")
+  @@index([embedding], map: "DocumentChunk_embedding_hnsw_cosine_idx")
+}

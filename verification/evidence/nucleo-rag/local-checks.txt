@@ -1,0 +1,46 @@
+Slice: nucleo-rag — ticket 01 (local hermetic verification only; real ONNX model not downloaded or executed on this laptop)
+Date: 2026-12-29
+Branch: slice/nucleo-rag
+
+Canonical checks:
+- npm run typecheck -> exit 0
+- npm run lint -> exit 0
+- npm run boundaries -> exit 0 (no dependency violations)
+- npm run deadcode -> exit 0 (no dead-code findings)
+- npm test -> exit 0
+  apps/api: 8 test files passed, 53 tests passed
+  apps/web: 1 test file passed, 2 tests passed
+  packages/contracts: 0 test files (vitest --passWithNoTests)
+- npm run build -> exit 0
+- npm audit --omit=dev -> 0 vulnerabilities (info 0, low 0, moderate 0, high 0, critical 0)
+
+Offline network-blocked runs (NODE_OPTIONS=--import apps/api/test/helpers/block-outbound-network.mjs):
+- npm test -> exit 0, blocked outbound attempts logged: 0
+- npm run build -> exit 0, blocked outbound attempts logged: 0
+
+Pinned model manifest checked by hermetic tests:
+- model: Xenova/multilingual-e5-small
+- revision: 761b726dd34fb83930e26aab4e9ac3899aa1fa78
+- quantization: q8 (onnx/model_quantized.onnx)
+- dimension: 384
+- license: MIT (base model intfloat/multilingual-e5-small)
+- files:
+  config.json                658 bytes       sha256 cb99455288675345e1a4f411438d5d0adbba5fbd3a67ea4fb03c015433b996c1
+  onnx/model_quantized.onnx  118308185 bytes sha256 f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193
+  special_tokens_map.json    167 bytes       sha256 d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7
+  tokenizer.json             17082730 bytes  sha256 0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39
+  tokenizer_config.json      443 bytes       sha256 a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b
+
+Not run locally (prohibited by ticket 01 constraints):
+- npm run embeddings:fetch -w apps/api (real fetch must run in Render build/remote)
+- npm run embeddings:bench -w apps/api (real benchmark must run on Render Free or equivalent 0.1 CPU/512 MB)
+
+Pending real evidence in this directory:
+- fetch output with real SHA-256 verification
+- local-model-benchmark.json with thresholds <=400 MB peak RSS and <=30 s load+first embedding
+- build->runtime persistence logs without runtime download
+
+Addendum 2026-12-29:
+- Evidencia real de Render Free registrada en local-model-benchmark-failed.json y render-free-fetch-build-startup.log.
+- Resultado: passed=false, peakRssMb=447.73 > 400, loadAndFirstEmbeddingMs=25599.64 <= 30000.
+- El ticket 01 sigue en Status: ready-for-agent; fallback pendiente de decisión del dueño.

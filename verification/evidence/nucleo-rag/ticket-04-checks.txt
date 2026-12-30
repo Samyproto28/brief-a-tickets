@@ -1,0 +1,336 @@
+# Ticket 04 — evidencia de checks canónicos
+Fecha: 2026-12-29
+Entorno de base: PostgreSQL 18.7 local/descartable + pgvector 0.8.1 en 127.0.0.1:55432 (binarios extraídos en /tmp/pgroot).
+Base fresca: brief_a_tickets_followup; base shadow descartable y vacía: brief_a_tickets_shadow.
+DATABASE_URL, DIRECT_URL y SHADOW_URL se pasaron por variables de entorno exportadas (prevalecen sobre el --env-file-if-exists del harness); no se inspeccionaron ni imprimieron secretos ni archivos .env.
+El datasource (127.0.0.1:55432 / brief_a_tickets_followup) se verificó con psql antes de correr npm run test:db.
+
+$ node scripts/prisma.mjs validate --schema apps/api/prisma/schema.prisma
+
+Environment variables loaded from .env
+Prisma schema loaded from apps/api/prisma/schema.prisma
+The schema at apps/api/prisma/schema.prisma is valid 🚀
+exit code: 0
+
+$ node scripts/prisma.mjs migrate diff --from-migrations apps/api/prisma/migrations --to-schema-datamodel apps/api/prisma/schema.prisma --shadow-database-url "$SHADOW_URL" --script
+
+-- This is an empty migration.
+
+exit code: 0
+
+$ npm run db:deploy
+
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_followup", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+Applying migration `20261228000000_enable_pgvector`
+Applying migration `20261229000000_add_document_chunks`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261228000000_enable_pgvector/
+    └─ migration.sql
+  └─ 20261229000000_add_document_chunks/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+exit code: 0
+
+$ psql "$DATABASE_URL" -c "SELECT version();"
+
+                                                             version                                                             
+---------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, 64-bit
+(1 row)
+
+exit code: 0
+
+$ psql "$DATABASE_URL" -c "SELECT current_database() AS database, inet_server_addr() AS host, inet_server_port() AS port;"
+
+         database         |   host    | port  
+--------------------------+-----------+-------
+ brief_a_tickets_followup | 127.0.0.1 | 55432
+(1 row)
+
+exit code: 0
+
+$ psql "$DATABASE_URL" -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
+
+ extname | extversion 
+---------+------------
+ vector  | 0.8.1
+(1 row)
+
+exit code: 0
+
+$ psql "$DATABASE_URL" -c "SELECT format_type(a.atttypid, a.atttypmod) AS embedding_type FROM pg_attribute a WHERE a.attrelid = ('public.' || quote_ident('DocumentChunk'))::regclass AND a.attname = 'embedding';"
+
+ embedding_type 
+----------------
+ vector(384)
+(1 row)
+
+exit code: 0
+
+$ psql "$DATABASE_URL" -c "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'DocumentChunk' ORDER BY indexname;"
+
+                indexname                |                                                         indexdef                                                          
+-----------------------------------------+---------------------------------------------------------------------------------------------------------------------------
+ DocumentChunk_embedding_hnsw_cosine_idx | CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+ DocumentChunk_pkey                      | CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+ DocumentChunk_source_idx                | CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+(3 rows)
+
+exit code: 0
+
+$ npm run test:db
+
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 88ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  2 passed (2)
+      Tests  16 passed (16)
+   Start at  14:22:06
+   Duration  1.18s (import 63%, tests 28%, transform 8%, worker 1%)
+
+exit code: 0
+
+$ grep -RInE '(FROM|INTO|UPDATE|DELETE FROM) "DocumentChunk"' apps/api/src
+
+apps/api/src/retrieval/document-chunk.repository.ts:37:        DELETE FROM "DocumentChunk"
+apps/api/src/retrieval/document-chunk.repository.ts:53:          INSERT INTO "DocumentChunk" ("chunkId", "source", "heading", "content", "contentHash", "embedding")
+apps/api/src/retrieval/document-chunk.repository.ts:66:        DELETE FROM "DocumentChunk"
+apps/api/src/retrieval/document-chunk.repository.ts:71:      DELETE FROM "DocumentChunk"
+apps/api/src/retrieval/document-chunk.repository.ts:90:      FROM "DocumentChunk"
+exit code: 0
+
+$ grep -RInE '\$(queryRaw|executeRaw)' apps/api/src
+
+apps/api/src/retrieval/document-chunk.repository.ts:36:      await transaction.$executeRaw`
+apps/api/src/retrieval/document-chunk.repository.ts:52:        await transaction.$executeRaw`
+apps/api/src/retrieval/document-chunk.repository.ts:65:      return prisma.$executeRaw`
+apps/api/src/retrieval/document-chunk.repository.ts:70:    return prisma.$executeRaw`
+apps/api/src/retrieval/document-chunk.repository.ts:83:    const rows = await this.database.getClient().$queryRaw<RetrievedChunk[]>`
+apps/api/src/health/health.service.ts:20:      await prisma.$queryRaw`SELECT 1`;
+apps/api/src/health/health.service.ts:21:      const extensions = await prisma.$queryRaw<Array<{ extname: string }>>`
+exit code: 0
+
+$ npm test
+
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 86ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-29T14:22:10.302Z","level":"info","event":"http_request","requestId":"2289ff20-e1a4-49e1-af70-33e97e4c637e","method":"GET","path":"/api/status","statusCode":200,"durationMs":7}
+{"timestamp":"2026-12-29T14:22:10.339Z","level":"info","event":"http_request","requestId":"32c8f809-0f46-4b8d-97ee-e100ccd50353","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T14:22:10.378Z","level":"info","event":"http_request","requestId":"9f4b4a15-dbaa-4c8d-ba07-66b7fecaa124","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.391Z","level":"info","event":"http_request","requestId":"ff36b8e0-01fa-4259-bf8b-c5d10fef2fc5","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.406Z","level":"info","event":"http_request","requestId":"71c88a47-36d3-46f8-b45a-6d7372e4ff0b","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.411Z","level":"info","event":"http_request","requestId":"37732818-a6e9-44e1-8258-4e025a7d1637","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.415Z","level":"info","event":"http_request","requestId":"fe281f2f-2aa8-408e-a5e1-a3b945841a5b","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.425Z","level":"info","event":"http_request","requestId":"ac45cf4c-f241-4cf8-a221-79308381430d","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":1}
+{"timestamp":"2026-12-29T14:22:10.439Z","level":"info","event":"http_request","requestId":"9a4bcf01-e0cf-4d2d-82c8-b1d144beff7d","method":"POST","path":"/api/status","statusCode":400,"durationMs":7}
+
+ Test Files  13 passed (13)
+      Tests  114 passed (114)
+   Start at  14:22:09
+   Duration  3.91s (tests 57%, import 26%, setup 9%, transform 6%, worker 1%)
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  14:22:13
+   Duration  189ms (import 51%, transform 28%, tests 15%, worker 6%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+exit code: 0
+
+$ npm run typecheck
+
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 45ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (89 modules, 197 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 40ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 33ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 241ms
+  Running TypeScript ...
+  Finished TypeScript in 1140ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 102ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+All canonical checks passed.

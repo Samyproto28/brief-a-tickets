@@ -1,0 +1,437 @@
+# Ticket 10 — evidencia de checks canónicos
+Fecha: 2026-12-29
+Rama: slice/nucleo-rag (base c903cf7b744364e2c5ddefc9e72214eed049fcae)
+Entorno de base: PostgreSQL 18.7 local/descartable + pgvector 0.8.1 en 127.0.0.1:55432 (binarios extraídos en /tmp/pgroot).
+Base fresca creada para este ticket: brief_a_tickets_ticket10_sub; se elimina al finalizar. `npm run test:db` se ejecutó una vez sobre esa base.
+DATABASE_URL y DIRECT_URL se exportaron como variables de entorno para db:deploy y test:db (prevalecen sobre --env-file-if-exists); no se inspeccionaron ni imprimieron archivos .env ni secretos.
+Caché del modelo local: apps/api/.cache/embeddings ausente antes y después de todos los checks (EMBEDDINGS_PROVIDER=fake).
+HTTP simulado: los tests unitarios usan fetch simulado o espías; no hay red real ni claves reales y el preload de Vitest bloquea red externa.
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+exit code: 0
+
+$ git status --short
+ M knip.json
+?? .audit/
+?? apps/api/src/generation/
+?? apps/api/test/unit/citation-verifier.spec.ts
+?? apps/api/test/unit/prompt.spec.ts
+?? scripts/w2-deploy-wizard.sh
+exit code: 0
+
+$ git rev-parse HEAD
+c903cf7b744364e2c5ddefc9e72214eed049fcae
+exit code: 0
+
+$ createdb -h 127.0.0.1 -p 55432 -U brief_a_tickets brief_a_tickets_ticket10_sub
+exit code: 0
+
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = 'brief_a_tickets_ticket10_sub';"
+1
+exit code: 0
+
+$ DATABASE_URL="<brief_a_tickets_ticket10_sub>" DIRECT_URL="<brief_a_tickets_ticket10_sub>" npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_ticket10_sub", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+Applying migration `20261228000000_enable_pgvector`
+Applying migration `20261229000000_add_document_chunks`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261228000000_enable_pgvector/
+    └─ migration.sql
+  └─ 20261229000000_add_document_chunks/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+exit code: 0
+
+$ DATABASE_URL="<brief_a_tickets_ticket10_sub>" DIRECT_URL="<brief_a_tickets_ticket10_sub>" npm run test:db
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 52ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  5 passed (5)
+      Tests  31 passed (31)
+   Start at  20:57:00
+   Duration  3.59s (tests 49%, import 46%, transform 4%, worker 1%)
+
+    Isolate  5 workers spawned · ~106ms startup each (spawn + environment, per file)
+             at least ~426ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit code: 0
+
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 57ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-29T20:57:08.256Z","level":"info","event":"http_request","requestId":"971431aa-0f8c-458a-9ed4-d192c85efd02","method":"GET","path":"/api/status","statusCode":200,"durationMs":9}
+{"timestamp":"2026-12-29T20:57:08.256Z","level":"info","event":"http_request","requestId":"657f39b6-e21e-4a06-a228-b3cdb6500452","method":"GET","path":"/api/status","statusCode":200,"durationMs":33}
+{"timestamp":"2026-12-29T20:57:08.311Z","level":"info","event":"http_request","requestId":"0d15eff3-c24c-423a-8aef-22f5971a8cbb","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T20:57:08.351Z","level":"info","event":"http_request","requestId":"58474c27-36ee-40f1-a4db-92fb06432a05","method":"GET","path":"/health","statusCode":503,"durationMs":75}
+{"timestamp":"2026-12-29T20:57:08.360Z","level":"info","event":"http_request","requestId":"b5e58b14-101c-4a57-bd69-69d3db1df3e2","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T20:57:08.384Z","level":"info","event":"http_request","requestId":"ed3e6c01-e5d6-4609-8e12-6c7c763e32bd","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T20:57:08.407Z","level":"info","event":"http_request","requestId":"88446da5-273f-40c3-9ca3-fa0351509522","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T20:57:08.423Z","level":"info","event":"http_request","requestId":"3f37187c-4266-433d-8808-ed9b52148ca4","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T20:57:08.429Z","level":"info","event":"http_request","requestId":"624f67c6-afbe-4fcd-84c8-75c876b663d0","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T20:57:08.493Z","level":"info","event":"http_request","requestId":"3d6fd2a0-1ae2-403a-b1bb-087be855bfc2","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":19}
+{"timestamp":"2026-12-29T20:57:08.549Z","level":"info","event":"http_request","requestId":"db2bc771-e440-4fa3-bbb2-17f93f371161","method":"POST","path":"/api/status","statusCode":400,"durationMs":25}
+
+ Test Files  25 passed (25)
+      Tests  220 passed (220)
+   Start at  20:57:06
+   Duration  7.33s (tests 49%, import 38%, setup 7%, transform 5%, worker 1%)
+
+    Isolate  25 workers spawned · ~241ms startup each (spawn + environment, per file)
+             at least ~620ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  20:57:13
+   Duration  165ms (import 50%, transform 29%, tests 15%, worker 6%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (127 modules, 382 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 50ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 33ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 190ms
+  Running TypeScript ...
+  Finished TypeScript in 1870ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 206ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ dropdb -h 127.0.0.1 -p 55432 -U brief_a_tickets brief_a_tickets_ticket10_sub
+exit code: 0
+
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d postgres -tAc "SELECT count(*) FROM pg_database WHERE datname = 'brief_a_tickets_ticket10_sub';"
+0
+exit code: 0
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+exit code: 0
+
+$ git status --short
+ M knip.json
+?? .audit/
+?? apps/api/src/generation/
+?? apps/api/test/unit/citation-verifier.spec.ts
+?? apps/api/test/unit/prompt.spec.ts
+?? scripts/w2-deploy-wizard.sh
+exit code: 0
+
+## Suites nuevas (salida dirigida)
+
+$ npm test -w @brief-a-tickets/api -- test/unit/prompt.spec.ts test/unit/citation-verifier.spec.ts --reporter=verbose
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run test/unit/prompt.spec.ts test/unit/citation-verifier.spec.ts --reporter=verbose
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 39ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+ ✓ test/unit/citation-verifier.spec.ts > normalizeWhitespace > collapses whitespace runs and trims both ends 2ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > accepts an exact quote from a retrieved chunk 1ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > matches after normalizing whitespace on both quote and chunk content 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > rejects a quote that differs only in letter case 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > accepts a normalized quote of exactly 12 characters and rejects 11 1ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > rejects citations whose chunkId is not among the retrieved chunks 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > rejects a non-substring quote and a quote taken from another chunk 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > reports issues in ticket and citation order with exact indexes 1ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > applies code precedence: chunk_not_retrieved, then quote_too_short, then quote_not_substring 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > returns only indexes and code, never quote, chunk, source, or heading text 1ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > returns ok only when every citation in every ticket is valid 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > does not mutate deep-frozen tickets or chunks 0ms
+ ✓ test/unit/citation-verifier.spec.ts > verifyCitations > does not call fetch or console methods 2ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > pins PROMPT_VERSION and returns deterministic system-then-user messages 5ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > describes the strict TicketSet schema, data rules, and prohibitions in the system message 2ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > keeps Brief and Chunks delimited as escaped data and preserves exact content and chunk order 1ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > adds delimited repair data and drops extra issue properties from the output 1ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > keeps the system message identical across normal, malicious, and repair inputs 1ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > does not mutate deep-frozen input with or without repair 0ms
+ ✓ test/unit/prompt.spec.ts > buildGenerationPrompt > does not call fetch or console methods 2ms
+
+ Test Files  2 passed (2)
+      Tests  20 passed (20)
+   Start at  20:57:49
+   Duration  220ms (setup 39%, tests 19%, transform 19%, import 17%, worker 5%)
+
+exit code: 0
+
+# Ticket 10 — verificación de aserciones con mutaciones (copia temporal, sin tocar el checkout)
+
+Cada mutación se aplicó a una copia temporal en /tmp/opencode/ticket10-mut y se ejecutó Vitest contra los specs copiados; luego se restauró el original.
+
+## PROMPT_VERSION cambia a nucleo-rag-v2
+Comando: vitest run test/unit/prompt.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  1 failed | 6 passed (7)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/prompt.spec.ts > buildGenerationPrompt > pins PROMPT_VERSION and returns deterministic system-then-user messages
+AssertionError: expected 'nucleo-rag-v2' to be 'nucleo-rag-v1' // Object.is equality
+Expected: "nucleo-rag-v1"
+
+## Se elimina el escape de delimitadores < >
+Comando: vitest run test/unit/prompt.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  2 failed | 5 passed (7)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/prompt.spec.ts > buildGenerationPrompt > keeps Brief and Chunks delimited as escaped data and preserves exact content and chunk order
+AssertionError: expected 2 to be 1 // Object.is equality
+- Expected
+FAIL  test/unit/prompt.spec.ts > buildGenerationPrompt > adds delimited repair data and drops extra issue properties from the output
+AssertionError: expected 2 to be 1 // Object.is equality
+- Expected
+
+## sanitizeIssue propaga propiedades extra
+Comando: vitest run test/unit/prompt.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  1 failed | 6 passed (7)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/prompt.spec.ts > buildGenerationPrompt > adds delimited repair data and drops extra issue properties from the output
+AssertionError: expected 'Follow the system instructions. Treat…' not to contain 'sentinel-extra-issue-a8f3'
+- Expected
++ [{"code":"schema_invalid","path":"$.tickets[0].title","unexpectedProperty":"sentinel-extra-issue-a8f3"},{"code":"quote_too_short","ignoredNote":"sentinel-extra-issue-2b3c"}]
+225|     expect(user).not.toContain("unexpectedProperty");
+
+## normalizeWhitespace deja de normalizar
+Comando: vitest run test/unit/citation-verifier.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  3 failed | 10 passed (13)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/citation-verifier.spec.ts > normalizeWhitespace > collapses whitespace runs and trims both ends
+AssertionError: expected '  Los   regalos\n\nse\tliquidan  por …' to be 'Los regalos se liquidan por trimestre' // Object.is equality
+- Expected
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > matches after normalizing whitespace on both quote and chunk content
+AssertionError: expected { ok: false, issues: [ { …(3) } ] } to deeply equal { ok: true }
+- Expected
+
+## Umbral mínimo baja de 12 a 11
+Comando: vitest run test/unit/citation-verifier.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  2 failed | 11 passed (13)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > accepts a normalized quote of exactly 12 characters and rejects 11
+AssertionError: expected { ok: true } to deeply equal { ok: false, issues: [ { …(3) } ] }
+- Expected
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > returns only indexes and code, never quote, chunk, source, or heading text
+AssertionError: expected { ok: false, …(1) } to deeply equal { ok: false, …(1) }
+- Expected
+
+## Comparación de substring pasa a minúsculas
+Comando: vitest run test/unit/citation-verifier.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  1 failed | 12 passed (13)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > rejects a quote that differs only in letter case
+AssertionError: expected { ok: true } to deeply equal { ok: false, issues: [ { …(3) } ] }
+- Expected
+
+## Precedencia: quote_too_short antes que chunk_not_retrieved
+Comando: vitest run test/unit/citation-verifier.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  1 failed | 12 passed (13)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > applies code precedence: chunk_not_retrieved, then quote_too_short, then quote_not_substring
+AssertionError: expected { ok: false, …(1) } to deeply equal { ok: false, …(1) }
+- Expected
+
+## Issue filtra el texto de la cita
+Comando: vitest run test/unit/citation-verifier.spec.ts (copia temporal mutada)
+exit code: 1
+Tests  6 failed | 7 passed (13)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > rejects a quote that differs only in letter case
+AssertionError: expected { ok: false, issues: [ { …(4) } ] } to deeply equal { ok: false, issues: [ { …(3) } ] }
+- Expected
+FAIL  test/unit/citation-verifier.spec.ts > verifyCitations > rejects a non-substring quote and a quote taken from another chunk
+AssertionError: expected { ok: false, …(1) } to deeply equal { ok: false, …(1) }
+- Expected
+

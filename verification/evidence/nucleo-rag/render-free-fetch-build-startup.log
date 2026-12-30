@@ -1,0 +1,59 @@
+# Evidencia: benchmark local y arranque en Render Free temporal
+# Fecha: 2026-12-29
+# Commit: 7583a3c (rama slice/nucleo-rag)
+# Servicio: Render Free, 0.1 CPU y 512 MB
+# Fuente: logs de Render provistos por el dueño
+# Saneado: ID de instancia reemplazado por <render-instance-id>; sin datos sensibles
+# Nota: la salida JSON completa del benchmark está en local-model-benchmark-failed.json.
+# Este es un extracto real de los logs. El bloque del fetch empieza en su cola.
+# La salida JSON del benchmark se omitió en este extracto después de la línea que abre el objeto
+# porque ya está guardada en el archivo JSON separado. No se reconstruyeron líneas faltantes.
+
+2026-12-29T03:23:32.037592446Z       "downloaded": true
+2026-12-29T03:23:32.037593707Z     },
+2026-12-29T03:23:32.037595Z     {
+2026-12-29T03:23:32.037596287Z       "path": "special_tokens_map.json",
+2026-12-29T03:23:32.037597662Z       "bytes": 167,
+2026-12-29T03:23:32.037599013Z       "sha256": "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7",
+2026-12-29T03:23:32.037600175Z       "downloaded": true
+2026-12-29T03:23:32.037601428Z     },
+2026-12-29T03:23:32.037602716Z     {
+2026-12-29T03:23:32.037604096Z       "path": "tokenizer.json",
+2026-12-29T03:23:32.037605355Z       "bytes": 17082730,
+2026-12-29T03:23:32.037607182Z       "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+2026-12-29T03:23:32.037608638Z       "downloaded": true
+2026-12-29T03:23:32.037609901Z     },
+2026-12-29T03:23:32.037611234Z     {
+2026-12-29T03:23:32.037612612Z       "path": "tokenizer_config.json",
+2026-12-29T03:23:32.037614074Z       "bytes": 443,
+2026-12-29T03:23:32.037616122Z       "sha256": "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+2026-12-29T03:23:32.037617427Z       "downloaded": true
+2026-12-29T03:23:32.037618632Z     }
+2026-12-29T03:23:32.037619912Z   ]
+2026-12-29T03:23:32.037621051Z }
+2026-12-29T03:23:32.808138238Z ==> Uploading build...
+2026-12-29T03:23:44.799364801Z ==> Compressed and uploaded 525 MiB build in 11s.
+2026-12-29T03:23:44.80198301Z ==> Build successful 🎉
+2026-12-29T03:23:45.987252982Z ==> Deploying...
+2026-12-29T03:23:46.104809758Z ==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
+2026-12-29T03:24:10.89354057Z ==> Running 'npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api'
+2026-12-29T03:24:12.680243168Z 
+2026-12-29T03:24:12.680276759Z > @brief-a-tickets/api@0.1.0 embeddings:bench
+2026-12-29T03:24:12.680281989Z > tsx scripts/benchmark-embeddings-model.ts
+2026-12-29T03:24:12.680284639Z 
+2026-12-29T03:24:42.377299922Z {
+2026-12-29T03:24:45.480165294Z npm error Lifecycle script `embeddings:bench` failed with error:
+2026-12-29T03:24:45.480336538Z npm error code 1
+2026-12-29T03:24:45.48046096Z npm error path /opt/render/project/src/apps/api
+2026-12-29T03:24:45.480619313Z npm error workspace @brief-a-tickets/api@0.1.0
+2026-12-29T03:24:45.480752406Z npm error location /opt/render/project/src/apps/api
+2026-12-29T03:24:45.480909009Z npm error command failed
+2026-12-29T03:24:45.481104262Z npm error command sh -c tsx scripts/benchmark-embeddings-model.ts
+2026-12-29T03:24:46.681435745Z ==> Exited with status 1
+2026-12-29T03:24:46.685483677Z ==> Common ways to troubleshoot your deploy: https://render.com/docs/troubleshooting-deploys
+2026-12-29T03:24:46.686131196Z ==> Running 'npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api'
+2026-12-29T03:24:47.276789864Z ==> Instance <render-instance-id> restarted
+2026-12-29T03:24:48.181519433Z > @brief-a-tickets/api@0.1.0 embeddings:bench
+2026-12-29T03:24:48.181526223Z > tsx scripts/benchmark-embeddings-model.ts
+2026-12-29T03:24:49.420977206Z ==> No open ports detected, continuing to scan...
+2026-12-29T03:24:49.533733014Z ==> Docs on specifying a port: https://render.com/docs/web-services#port-binding

@@ -1,0 +1,535 @@
+# Ticket 13 — evidencia de checks canónicos y reconciliación documental
+Fecha: 2026-12-29
+Rama: slice/nucleo-rag
+Base HEAD pre-commit: 20aca830ad3206392931d10cf626383b98e04934
+Estado del árbol: cambios documentales sin commitear (pre-commit) sobre el base 20aca83; el lead revisa, verifica y commitea.
+Alcance: solo documentación (7 archivos modificados y 2 evidencias nuevas); no se tocó código de producto, tests, configuración, contratos, migraciones, dependencias, CI, .gitleaks*, .env*, .audit/, scripts/w2-deploy-wizard.sh, AGENTS.md, docs/prd.md, GLOSSARY.md, CONSTRAINTS.md, SECURITY.md, LICENSE, .scratch/SPRINT.md ni tickets 01–12/14.
+Entorno: se ejecutaron solo los checks canónicos herméticos (npm test, typecheck, lint, boundaries, deadcode, build) y búsquedas/verificaciones locales. No se usó red, deploy, Render, embeddings:fetch, benchmark real, evals, proveedores reales, claves reales ni test:db (sin DB; la evidencia de tickets 04–12 ya registra esas corridas). No se inspeccionaron ni imprimieron .env, .env.staging ni .env.production; solo se verificó .env.example (permitido, sin secretos).
+Caché del modelo local: apps/api/.cache/embeddings ausente antes y después de todos los checks y del build; no se descargó ni ejecutó el modelo real (EMBEDDINGS_PROVIDER=fake en tests).
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+exit code: 0
+
+## Checks canónicos (salidas reales; extractos de las líneas de salida)
+
+$ npm test
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+... (se omiten las líneas JSON de requests de los tests herméticos) ...
+ Test Files  26 passed (26)
+      Tests  222 passed (222)
+   Start at  22:56:28
+   Duration  8.39s (tests 48%, import 37%, setup 7%, transform 7%, worker 1%)
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  188ms (import 53%, transform 26%, tests 16%, worker 5%, environment 1%)
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+No test files found, exiting with code 0
+exit code: 0
+
+$ npm run typecheck
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 243ms
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+exit code: 0
+
+$ npm run lint
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+
+✔ no dependency violations found (132 modules, 442 dependencies cruised)
+exit code: 0
+
+$ npm run deadcode
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 61ms
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Compiled successfully in 373ms
+  Running TypeScript ...
+  Finished TypeScript in 1711ms ...
+✓ Generating static pages using 4 workers (3/3) in 144ms
+  Finalizing page optimization ...
+exit code: 0
+
+## Búsquedas de términos obsoletos en secciones reconciliadas
+
+Nota: grep con exit code 1 significa cero coincidencias (resultado esperado en secciones limpias). Las secciones se extrajeron con awk por encabezados o se buscó en el archivo completo, según se indica.
+
+### Términos obsoletos duros (sin salida = sin coincidencias)
+
+$ awk '/^### 10\.2 Slice 2/{f=1} /^### 10\.3 Slice 3/{f=0} f' WORKFLOW.md | grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)'
+exit code: 1
+
+$ awk '/^### 11\.6 Flags, topes y kill switches/{f=1} /^### 11\.7 Reglas de agente/{f=0} f' WORKFLOW.md | grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)'
+exit code: 1
+
+$ awk '/^## 14\. Troubleshooting/{f=1} /^## 15\. Prohibiciones/{f=0} f' WORKFLOW.md | grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)'
+exit code: 1
+
+$ awk '/^## Actualización de cierre `nucleo-rag`/{f=1} f' docs/adr/0003-openrouter-ia-y-secretos.md | grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)'
+17:EMBEDDINGS_MODEL
+17:FakeEmbeddingProvider
+17:1536
+17:vector(1536)
+18:EMBEDDINGS_MODEL
+19:EMBEDDINGS_PRICE_PER_MTOK
+19:crédito de USD 5
+21:EMBEDDINGS_PRICE_PER_MTOK
+21:EMBEDDINGS_MODEL
+22:crédito de USD 5
+exit code: 0
+
+$ grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)' README.md
+exit code: 1
+
+$ grep -n -o -E '1536|EMBEDDINGS_MODEL|EMBEDDINGS_PRICE_PER_MTOK|FakeEmbeddingProvider|USD 5|crédito de USD 5|vector\(1536\)' docs/security/threat-model.md
+exit code: 1
+
+Cuenta de coincidencias duras:
+- WORKFLOW §10.2+prompts, §11.6 y §14: 0 coincidencias (no hay requisitos vigentes de 1536, EMBEDDINGS_MODEL, EMBEDDINGS_PRICE_PER_MTOK, FakeEmbeddingProvider singular, USD 5 ni vector(1536)).
+- README y threat model: 0 coincidencias.
+- ADR-0003 cierre+deferred: las líneas 17–22 son la explicación de “ya no describe/n” (línea 17: “ya no describen ... EMBEDDINGS_MODEL, FakeEmbeddingProvider de 1536 ... ni vector(1536)”), §10.3 diferido a evals (línea 18: EMBEDDINGS_MODEL), §11.6 “ya no menciona EMBEDDINGS_PRICE_PER_MTOK ... crédito de USD 5” (línea 19), §14 describe el texto viejo §10.3/§10.4/§10.6 diferido (línea 21: EMBEDDINGS_PRICE_PER_MTOK, EMBEDDINGS_MODEL) y la nota final de menciones restantes de USD 5 diferidas a §10.3/§10.4/§11.2 (línea 22). No son requisitos vigentes sino historia de lo cambiado y lista explícita de diferidos.
+
+### Términos de negación/historia (solo términos matcheados)
+
+$ awk '/^### 10\.2 Slice 2/{f=1} /^### 10\.3 Slice 3/{f=0} f' WORKFLOW.md | grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS'
+8:sin prefijos E5
+8:sin `OPENROUTER_API_KEY_EMBEDDINGS
+8:embeddings de OpenRouter
+33:sin prefijos E5
+33:sin OPENROUTER_API_KEY_EMBEDDINGS
+33:embeddings de OpenRouter
+exit code: 0
+Cuenta: línea 8 (bullet `apps/api`) y línea 33 (prompt `@to-spec`) contienen negaciones (“sin prefijos E5”, “sin `OPENROUTER_API_KEY_EMBEDDINGS` ni embeddings de OpenRouter”); no son préstamos/requisitos.
+
+$ awk '/^### 11\.6 Flags, topes y kill switches/{f=1} /^### 11\.7 Reglas de agente/{f=0} f' WORKFLOW.md | grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS'
+10:MIT
+10:MIT
+exit code: 0
+Cuenta: falsos positivos de la subcadena `MIT` dentro de los nombres `RATE_LIMIT_DEMO_PER_10MIN` y `RATE_LIMIT_BYOK_PER_10MIN`; no es licencia MIT ni requisito de embeddings.
+
+$ awk '/^## 14\. Troubleshooting/{f=1} /^## 15\. Prohibiciones/{f=0} f' WORKFLOW.md | grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS'
+15:embeddings pagos
+exit code: 0
+Cuenta: línea 15 es la negación “No caer a embeddings pagos ni descargar en runtime”.
+
+$ awk '/^## Actualización de cierre `nucleo-rag`/{f=1} f' docs/adr/0003-openrouter-ia-y-secretos.md | grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS'
+5:sin prefijos E5
+5:Xenova/multilingual-e5-small
+5:prefijos E5
+5:licencia MIT
+6:MIT
+6:MIT
+7:no existe `OPENROUTER_API_KEY_EMBEDDINGS
+7:embeddings pagos
+17:embeddings de OpenRouter
+17:sin prefijos E5
+17:sin `OPENROUTER_API_KEY_EMBEDDINGS
+19:embeddings pagos
+20:embeddings de OpenRouter
+21:OPENROUTER_API_KEY_EMBEDDINGS
+exit code: 0
+Cuenta: línea 5 es historia explícita (“Xenova..., sus prefijos E5 y su licencia MIT pertenecen solo a los intentos históricos fallidos A, A2, A3 y A4”) y negación “sin prefijos E5”; línea 6 es licencia MIT de runtime (`onnxruntime-node` y `onnxruntime-web`); línea 7 es negación “no existe `OPENROUTER_API_KEY_EMBEDDINGS` ni embeddings pagos”; línea 17 es “ya no describen ... sin prefijos E5 ... sin `OPENROUTER_API_KEY_EMBEDDINGS`”; línea 19 es “ya no menciona ... embeddings pagos”; línea 20 describe la fila vieja reemplazada; línea 21 es la mención diferida de §10.4/§10.6 (OPENROUTER_API_KEY_EMBEDDINGS en lanzamiento). Ninguna es requisito vigente.
+
+$ grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS' README.md
+9:no existe `OPENROUTER_API_KEY_EMBEDDINGS
+26:MIT
+26:MIT
+27:Xenova/multilingual-e5-small
+27:MIT
+27:prefijos E5
+43:sin prefijos E5
+exit code: 0
+Cuenta: línea 9 negación “no existe”; línea 26 licencias MIT de `onnxruntime-node`/`onnxruntime-web`; línea 27 historia (“El modelo histórico ... corresponde solo a los intentos fallidos ... y no es el modelo vigente”) y “sin prefijos” (negación); línea 43 negación “sin prefijos E5”.
+
+$ grep -n -o -E 'OPENROUTER_API_KEY_EMBEDDINGS|Xenova/multilingual-e5-small|prefijos E5|sin prefijos E5|licencia MIT|MIT|embeddings pagos|embeddings de OpenRouter|sin.{0,20}OPENROUTER_API_KEY_EMBEDDINGS|no existe.{0,20}OPENROUTER_API_KEY_EMBEDDINGS' docs/security/threat-model.md
+12:no existe `OPENROUTER_API_KEY_EMBEDDINGS
+61:MIT
+69:Xenova/multilingual-e5-small
+69:MIT
+69:prefijos E5
+71:sin prefijos E5
+77:OPENROUTER_API_KEY_EMBEDDINGS
+91:no existe `OPENROUTER_API_KEY_EMBEDDINGS
+121:OPENROUTER_API_KEY_EMBEDDINGS
+129:embeddings pagos
+162:embeddings pagos
+exit code: 0
+Cuenta: línea 12 negación; línea 61 LICENSE MIT del proyecto (no modelo); línea 69 historia E5/MIT (“queda solo como evidencia histórica...”) y sin prefijos; línea 71 negación “sin prefijos E5”; líneas 77/121 “No lee OPENROUTER_API_KEY_EMBEDDINGS” (negación); línea 91 “no existe ... ni adapter de embeddings OpenRouter”; líneas 129/162 “no hay ... embeddings pagos” / “ni fallback a embeddings pagos” (negación).
+
+$ grep -n -o -E 'Xenova/multilingual-e5-small|FakeEmbeddingProvider|licencia MIT|prefijos E5|sin prefijos E5|histórico|historial' .scratch/nucleo-rag/spec.md
+38:sin prefijos E5
+136:sin prefijos E5
+136:histórico
+136:Xenova/multilingual-e5-small
+136:licencia MIT
+136:prefijos E5
+136:historial
+151:sin prefijos E5
+187:sin prefijos E5
+187:historial
+191:FakeEmbeddingProvider
+232:histórico
+232:Xenova/multilingual-e5-small
+232:prefijos E5
+234:prefijos E5
+260:sin prefijos E5
+exit code: 0
+Cuenta: las líneas 136 y 232 son historia explícita de los intentos E5/MIT descartados por RSS (línea 136 “El modelo histórico ... fue Xenova... descartado... conservado solo como historial”); 38/136/151/187/260 contienen “sin prefijos E5” (negación); 191 es la descripción del texto viejo de WORKFLOW que se reemplaza (`FakeEmbeddingProvider`/`vector` de 1536 → nuevo); 234 es “ausencia de prefijos E5 (`noPrefixesVerified`)”. No queda E5/MIT como requisito vigente.
+
+## Integridad de WORKFLOW.md y secciones no tocadas
+
+Secciones extraídas por encabezados desde `git show HEAD:WORKFLOW.md` y el working tree, con SHA-256 real:
+
+10.2: HEAD sha256=9761f3b93465bdf440f3c8d238db5b98ec97514a4fee4673275a7380eb2cd8fa len=14102; worktree sha256=d8bdcba535820d5a4f04d40751030617dc65ebcb04ed78bf4a99502547993c77 len=15432; CHANGED
+10.3: HEAD sha256=06fcf06c9cd6f976abf7907ed15d07a00ab84599bbf3c4df15d7b0baaae79b91 len=12021; worktree sha256=06fcf06c9cd6f976abf7907ed15d07a00ab84599bbf3c4df15d7b0baaae79b91 len=12021; UNCHANGED
+10.4: HEAD sha256=76d7bbfbbf80c94a43bd14fd1493c9b3775e512b51e3c46ca3032a5dabbebda8 len=11098; worktree sha256=76d7bbfbbf80c94a43bd14fd1493c9b3775e512b51e3c46ca3032a5dabbebda8 len=11098; UNCHANGED
+10.6: HEAD sha256=75aa20a3e68fbeb3b2a5e8d74a59b5a82fb2401798fb309879efb0b9e54a869b len=13430; worktree sha256=75aa20a3e68fbeb3b2a5e8d74a59b5a82fb2401798fb309879efb0b9e54a869b len=13430; UNCHANGED
+11.6: HEAD sha256=17d01fd49c717f54f3ce8cb07e62b9ec500f5ea74eecefce34b2a394e461c22c len=2265; worktree sha256=e97f03140a4b83d436cbaf689170ea31eb1acfb544dfcfc27e274e088a1b0f7c len=2862; CHANGED
+14: HEAD sha256=7324ae5d86290240ec3e914f1229cd58f1ada3cc913fbf6794dfed6d6ef61f2d len=4586; worktree sha256=013da0659c60513ce071d6d3c9b158ec2dcb5ea0d7077af5cf21a0970b49c684 len=5333; CHANGED
+
+$ git diff --unified=0 -- WORKFLOW.md | grep -E '^(@@|diff|index|---|\+\+\+)'
+diff --git a/WORKFLOW.md b/WORKFLOW.md
+--- a/WORKFLOW.md
++++ b/WORKFLOW.md
+@@ -491,2 +491,2 @@ Smoke de deploy de fundaciones: con W2 ya ejecutado, leé STAGING_API_URL, STAGI
+@@ -506 +506 @@ Smoke de deploy de fundaciones: con W2 ya ejecutado, leé STAGING_API_URL, STAGI
+@@ -516 +516 @@ Smoke de deploy de fundaciones: con W2 ya ejecutado, leé STAGING_API_URL, STAGI
+@@ -520 +520 @@ Smoke de deploy de fundaciones: con W2 ya ejecutado, leé STAGING_API_URL, STAGI
+@@ -939 +939 @@ No aplica y no se agrega. No hay invariantes costosos que los tests no alcancen:
+@@ -1046 +1046,3 @@ Columnas: `Slice | Estado | Día objetivo | Gate | Evidencia | Bloqueo | Próxim
+exit code: 0
+
+Hunks acotados a §10.2 (líneas 484–564: 491–492, 506, 516, 520), §11.6 (líneas 930–942: 939) y §14 (líneas 1032–1061: 1046 reemplazada por tres filas 1046–1048); ninguna otra sección fue tocada. `git diff --unified=0 -- WORKFLOW.md` completo tiene 26 líneas. §10.3, §10.4 y §10.6 quedan con hashes idénticos a HEAD.
+
+## Revisión del diff documental contra benchmark, manifiesto, Render, env y tests
+
+### Benchmark y manifiesto (valores reales)
+
+$ node --input-type=module (importa apps/api/dist/embeddings/local-model-manifest.js y lee verification/evidence/nucleo-rag/local-model-benchmark.json)
+Resumen derivado (no es el JSON crudo de local-model-benchmark.json; procedencia por campo abajo):
+{
+  "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+  "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+  "architecture": "ModernBertModel",
+  "pooling": "cls",
+  "dimension": 384,
+  "quantization": "q8",
+  "license": "Apache-2.0",
+  "hashesVerified": true,
+  "normalizedL2": true,
+  "noPrefixesVerified": true,
+  "deterministic": true,
+  "files": 7,
+  "totalBytes": 123565093,
+  "peakRssMb": 391.27,
+  "maxPeakRssMb": 400,
+  "rssMarginMb": 8.73,
+  "loadAndFirstEmbeddingMs": 17898.88,
+  "maxLoadAndFirstEmbeddingMs": 30000,
+  "loadMarginMs": 12101.12,
+  "passed": true,
+  "evidenceCommit": "ee31af4ecbb6ae7e9b619bc1b5fadd4833c8e303"
+}
+Procedencia del resumen (no es el JSON crudo de local-model-benchmark.json):
+- Tomados directamente del JSON crudo local-model-benchmark.json: model, revision, architecture, pooling, dimension, quantization, license, hashesVerified, normalizedL2, noPrefixesVerified, deterministic, peakRssMb=391.27, loadAndFirstEmbeddingMs=17898.88 y passed=true. El JSON crudo también contiene files[] (7 archivos), thresholds (maxPeakRssMb=400, maxLoadAndFirstEmbeddingMs=30000) y sessionOptions (6 opciones), que este resumen no muestra.
+- Derivados del JSON crudo: files=7 es la longitud de files[]; totalBytes=123565093 es la suma de bytes de files[] (coincide con apps/api/src/embeddings/local-model-manifest.ts); maxPeakRssMb=400 y maxLoadAndFirstEmbeddingMs=30000 son thresholds; rssMarginMb=8.73 es 400 - 391.27; loadMarginMs=12101.12 es 30000 - 17898.88.
+- evidenceCommit="ee31af4ecbb6ae7e9b619bc1b5fadd4833c8e303" no está en local-model-benchmark.json; sale de render-free-rerun-option-b.md y de render-free-fetch-build-startup-option-b.log (commit desplegado/checkouteado en Render).
+Manifest at apps/api/src/embeddings/local-model-manifest.ts (compiled dist import):
+{
+  "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+  "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+  "license": "Apache-2.0",
+  "dimension": 384,
+  "quantization": "q8",
+  "files": 7,
+  "totalBytes": 123565093,
+  "onnxPath": "onnx/model_quint8_avx2.onnx",
+  "onnxCachePath": "onnx/model_quantized.onnx",
+  "architecture": "ModernBertModel",
+  "pooling": "cls"
+}
+benchmarkMatchesManifest: true
+totalBytesMatch: true
+docs/adr/0003-openrouter-ia-y-secretos.md: todos los valores presentes
+README.md: todos los valores presentes
+docs/security/threat-model.md: todos los valores presentes
+WORKFLOW.md contiene ibm-granite/granite-embedding-97m-multilingual-r2: true
+WORKFLOW.md contiene 384: true
+WORKFLOW.md contiene q8: true
+WORKFLOW.md contiene vector(384): true
+WORKFLOW.md contiene FakeEmbeddingsProvider: true
+WORKFLOW.md contiene sin prefijos E5: true
+WORKFLOW.md contiene EMBEDDINGS_TIMEOUT_MS=10000: true
+WORKFLOW.md contiene LLM_TIMEOUT_MS=45000: true
+
+### Render.yaml (solo api-prod hace fetch; staging fake/fake; flags false; sin claves)
+
+$ grep -n -A1 -E 'key: (APP_ENV|LLM_PROVIDER|EMBEDDINGS_PROVIDER|ONNXRUNTIME_NODE_INSTALL_CUDA)' render.yaml
+12:      - key: APP_ENV
+13-        value: production
+14:      - key: LLM_PROVIDER
+15-        value: openrouter
+16:      - key: EMBEDDINGS_PROVIDER
+17-        value: local
+18:      - key: ONNXRUNTIME_NODE_INSTALL_CUDA
+19-        value: skip
+45:      - key: APP_ENV
+46-        value: staging
+47:      - key: LLM_PROVIDER
+48-        value: fake
+49:      - key: EMBEDDINGS_PROVIDER
+50-        value: fake
+51:      - key: ONNXRUNTIME_NODE_INSTALL_CUDA
+52-        value: skip
+exit code: 0
+
+Salida del chequeo de buildCommand/flags/sync:
+=== render.yaml api-prod ===
+buildCommand: buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run embeddings:fetch -w @brief-a-tickets/api && npm run db:deploy
+has embeddings:fetch: true
+flags: GENERATION_ENABLED -> value: "false" | DEMO_KEY_ENABLED -> value: "false" | BYOK_ENABLED -> value: "false" | ADMIN_INGEST_ENABLED -> value: "false"
+sync false: 3 (DATABASE_URL, DIRECT_URL, WEB_ORIGIN)
+=== render.yaml api-staging ===
+buildCommand: buildCommand: npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run db:deploy
+has embeddings:fetch: false
+flags: GENERATION_ENABLED -> value: "false" | DEMO_KEY_ENABLED -> value: "false" | BYOK_ENABLED -> value: "false" | ADMIN_INGEST_ENABLED -> value: "false"
+sync false: 3 (DATABASE_URL, DIRECT_URL, WEB_ORIGIN)
+render.yaml contains OPENROUTER_API_KEY: false
+
+### env.ts y .env.example (flags/timeouts/límites; sin clave de embeddings ni EMBEDDINGS_MODEL)
+
+$ grep -n -E 'DEFAULT_|cannot be fake|ADMIN_INGEST_ENABLED cannot be true|must be fake in test|is required|\.enum\(\["fake"|OPENROUTER_API_KEY_DEMO:|ADMIN_INGEST_TOKEN:' apps/api/src/config/env.ts
+66: const DEFAULT_LLM_MODEL = "google/gemma-4-26b-a4b-it:free";
+67: const DEFAULT_CHUNK_SIZE = 500;
+68: const DEFAULT_CHUNK_OVERLAP = 75;
+69: const DEFAULT_TOP_K = 5;
+70: const DEFAULT_LLM_TIMEOUT_MS = 45000;
+71: const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10000;
+72: const DEFAULT_MAX_TICKETS = 8;
+73: const DEFAULT_MAX_OUTPUT_TOKENS = 3500;
+130: .enum(["fake", "openrouter"], { error: "LLM_PROVIDER must be fake or openrouter" })
+134: .enum(["fake", "local"], { error: "EMBEDDINGS_PROVIDER must be fake or local" })
+294: message: "LLM_PROVIDER cannot be fake in production",
+301: message: "EMBEDDINGS_PROVIDER cannot be fake in production",
+308: message: "ADMIN_INGEST_ENABLED cannot be true in production",
+318: message: "LLM_PROVIDER must be fake in test",
+325: message: "EMBEDDINGS_PROVIDER must be fake in test",
+351: "OPENROUTER_API_KEY_DEMO is required when GENERATION_ENABLED is true and LLM_PROVIDER is openrouter",
+359: message: "ADMIN_INGEST_TOKEN is required when ADMIN_INGEST_ENABLED is true",
+env.ts contains OPENROUTER_API_KEY_EMBEDDINGS: false
+env.ts contains EMBEDDINGS_MODEL: false
+env.ts contains OPENROUTER_API_KEY_EVALS: false
+.env.example contains OPENROUTER_API_KEY_EMBEDDINGS: false
+(.env.example conserva flags en false, APP_ENV=local, LLM_PROVIDER=fake, EMBEDDINGS_PROVIDER=fake, LLM_MODEL=google/gemma-4-26b-a4b-it:free, OPENROUTER_API_KEY_DEMO= vacío y ADMIN_INGEST_TOKEN= vacío; no se imprimieron secretos.)
+
+### Presencia de tests y controles citados
+
+Salida real (lista de presencia; todas OK):
+OK   apps/api/test/unit/local-embeddings.spec.ts
+OK   apps/api/test/unit/local-model-runtime-factory.spec.ts
+OK   apps/api/test/unit/embeddings-fetch.spec.ts
+OK   apps/api/test/unit/embeddings-benchmark.spec.ts
+OK   apps/api/test/unit/fake-embeddings.spec.ts
+OK   apps/api/test/unit/create-embeddings-provider.spec.ts
+OK   apps/api/test/http/local-embeddings-lazy.http.spec.ts
+OK   apps/api/test/db/health.db.spec.ts
+OK   apps/api/test/http/admin-ingest.http.spec.ts
+OK   apps/api/test/db/admin-ingest.db.spec.ts
+OK   apps/api/test/db/ingestion.db.spec.ts
+OK   apps/api/test/db/document-chunk-repository.db.spec.ts
+OK   apps/api/test/db/retrieval.db.spec.ts
+OK   apps/api/test/http/generations.http.spec.ts
+OK   apps/api/test/db/generation.db.spec.ts
+OK   apps/api/test/db/prompt-injection.db.spec.ts
+OK   apps/api/test/unit/prompt.spec.ts
+OK   apps/api/test/unit/citation-verifier.spec.ts
+OK   apps/api/test/unit/openrouter-llm.spec.ts
+OK   apps/api/src/logging/logger.spec.ts
+OK   apps/api/test/http/request-logging.http.spec.ts
+OK   apps/api/src/config/env.spec.ts
+OK   apps/api/prisma/migrations/20261229000000_add_document_chunks/migration.sql
+OK   apps/api/src/ingestion/admin-auth.ts
+OK   apps/api/src/ingestion/admin-rate-limit.ts
+OK   apps/api/src/ingestion/admin-ingest.controller.ts
+OK   apps/api/src/ingestion/corpus-paths.ts
+OK   apps/api/src/http/feature-gate.middleware.ts
+OK   apps/api/src/http/json-body.ts
+OK   apps/api/src/generation/citation-verifier.ts
+OK   apps/api/src/generation/generation.service.ts
+OK   apps/api/src/generation/prompt.ts
+OK   apps/api/src/retrieval/document-chunk.repository.ts
+OK   apps/api/src/embeddings/local-embeddings.provider.ts
+OK   apps/api/src/embeddings/local-model-loader.ts
+OK   apps/api/src/llm/openrouter-llm.provider.ts
+
+Grep de controles concretos (salidas reales):
+- `apps/api/src/ingestion/admin-auth.ts`: `createHash`, `SHA-256` digest y `timingSafeEqual(sha256Digest(presentedToken), sha256Digest(expectedToken))` (líneas 1, 6, 31).
+- `apps/api/src/ingestion/admin-rate-limit.ts`: `ADMIN_RATE_LIMIT_MAX_REQUESTS = 5`, `ADMIN_RATE_LIMIT_WINDOW_MS = 60_000` (líneas 1–2).
+- `apps/api/src/ingestion/admin-ingest.controller.ts`: `this.rateLimiter.consume(request.ip ?? "unknown")` (26), `Retry-After` (28), `ingestCorpus(defaultCorpusSourceDir())` (37).
+- `apps/api/src/http/json-body.ts`: `JSON_BODY_LIMIT_BYTES = 16 * 1024` (5); `app.ts`: `helmet()` (33), CORS exacto (34–37), `featureGateMiddleware` (39), `useBodyParser("json", { limit: JSON_BODY_LIMIT_BYTES, strict: true })` (40).
+- `apps/api/src/http/feature-gate.middleware.ts`: `POST /api/generations` → `GENERATION_DISABLED` (13–16); `POST /api/admin/ingest` → `NOT_FOUND` (20–23).
+- `apps/api/src/generation/citation-verifier.ts`: `MIN_QUOTE_LENGTH = 12` (4).
+- `apps/api/src/embeddings/local-embeddings.provider.ts`: `DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10_000` (6), `validateVector` con dimensión 384 y finitos (83–91), timeout de inferencia sin reintento HTTP (55–80).
+- `apps/api/src/embeddings/local-model-loader.ts`: `LOCAL_MODEL_LOAD_TIMEOUT_MS = 30_000` (14), `allowRemoteModels = false` (217), `local_files_only: true` (225), `pooling: LOCAL_EMBEDDING_POOLING` (236), `normalize: true` (237).
+- `apps/api/src/llm/openrouter-llm.provider.ts`: `RETRY_BACKOFF_MS = 250` (11), retry solo `status === 429 || status >= 500 && <=599` (134–135) y timeout (98, 128, 161, 170, 177), sin retry para 4xx/parse.
+- `apps/api/prisma/migrations/20261229000000_add_document_chunks/migration.sql`: `"embedding" vector(384) NOT NULL` (7), índice `hnsw ... vector_cosine_ops` (13–14).
+- `apps/api/prisma/schema.prisma`: único `model DocumentChunk` (11) con `embedding Unsupported("vector(384)")` (17) e índice HNSW (20).
+- `apps/api/src/ingestion/admin-auth.ts` y `.env.example` sin `OPENROUTER_API_KEY_EMBEDDINGS` (grep anterior `false`); tests de ticket 05–12 citados existen.
+
+No se ejecutó `npm run test:db` ni benchmark real en este ticket; los tests de DB y el benchmark real tienen su evidencia previa en `verification/evidence/nucleo-rag/` (tickets 01–12).
+
+## Cierre de árbol y checks finales
+
+$ npm run lint (rerun final posterior a escribir las dos evidencias)
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+exit code: 0
+
+$ git diff --check
+exit code: 0
+
+$ git show --check HEAD
+commit 20aca830ad3206392931d10cf626383b98e04934
+Author: Samchim <206009067+Samyproto28@users.noreply.github.com>
+Date:   Tue Dec 29 22:25:11 2026 +0000
+
+    test(nucleo-rag): add adversarial prompt injection seam
+
+exit code: 0
+(Nota: git show --check HEAD verifica el commit base 20aca83; el check del commit nuevo lo corre el lead post-commit.)
+
+$ git status --short
+ M .scratch/nucleo-rag/architecture.md
+ M .scratch/nucleo-rag/issues/13-documentacion-reconciliacion.md
+ M .scratch/nucleo-rag/spec.md
+ M README.md
+ M WORKFLOW.md
+ M docs/adr/0003-openrouter-ia-y-secretos.md
+ M docs/security/threat-model.md
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/ticket-13-checks.txt
+?? verification/evidence/nucleo-rag/ticket-13-review.md
+exit code: 0
+(Nota: .audit/ y scripts/w2-deploy-wizard.sh son untracked preexistentes y no se tocaron; las 2 evidencias del ticket 13 son nuevas y se commitean con el ticket; los 7 archivos M son los documentales esperados.)
+
+$ git diff --name-only
+.scratch/nucleo-rag/architecture.md
+.scratch/nucleo-rag/issues/13-documentacion-reconciliacion.md
+.scratch/nucleo-rag/spec.md
+README.md
+WORKFLOW.md
+docs/adr/0003-openrouter-ia-y-secretos.md
+docs/security/threat-model.md
+exit code: 0
+
+$ git diff --stat
+ .scratch/nucleo-rag/architecture.md                |   5 +-
+ .../issues/13-documentacion-reconciliacion.md      |  17 +-
+ .scratch/nucleo-rag/spec.md                        |  28 +--
+ README.md                                          |  26 ++-
+ WORKFLOW.md                                        |  16 +-
+ docs/adr/0003-openrouter-ia-y-secretos.md          |  26 ++-
+ docs/security/threat-model.md                      | 227 ++++++++++++---------
+ 7 files changed, 205 insertions(+), 140 deletions(-)
+exit code: 0
+
+$ grep -n "^### 10\\.2\\|^### 10\\.3\\|^### 10\\.4\\|^### 10\\.6\\|^### 11\\.6\\|^### 11\\.7\\|^## 14\\.\\|^## 15\\." WORKFLOW.md
+484:### 10.2 Slice 2 — `nucleo-rag` (D3–D5, 24 h) — Estado: pendiente — ALTO RIESGO
+565:### 10.3 Slice 3 — `evals` (D6–D7, 16 h) — Estado: pendiente
+639:### 10.4 Slice 4 — `flujo-demo` (D8–D9, 16 h) — Estado: pendiente
+797:### 10.6 Slice 6 — `lanzamiento` (D12–D15, 32 h con cierre) — Estado: pendiente
+930:### 11.6 Flags, topes y kill switches
+943:### 11.7 Reglas de agente (solo lo que ningún check decide)
+1032:## 14. Troubleshooting
+1062:## 15. Prohibiciones
+exit code: 0
+
+## Rerun final de checks tras correcciones de redacción del ticket 13
+
+Correcciones finales de redacción en README, ADR-0003, threat model, WORKFLOW §11.6 y ticket-13-review.md; se repitieron lint y git diff --check sobre el árbol final antes de commit.
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ git diff --check
+exit code: 0

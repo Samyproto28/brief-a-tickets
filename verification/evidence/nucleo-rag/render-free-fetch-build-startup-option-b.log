@@ -1,0 +1,222 @@
+# Evidencia: rerun del benchmark con opción B (modelo Granite) en Render Free temporal
+# Fecha: 2026-12-29
+# Rama: slice/nucleo-rag
+# Commit: ee31af4
+# Servicio: nucleo-rag-bench-tmp, Render Free temporal, 0.1 CPU y 512 MB
+# Fuente: logs reales provistos por el dueño
+# Saneado: sin secretos
+
+==> Downloading cache...
+==> Cloning from https://github.com/Samyproto28/brief-a-tickets
+==> Checking out commit ee31af4ecbb6ae7e9b619bc1b5fadd4833c8e303 in branch slice/nucleo-rag
+==> Downloaded and extracted 679 MiB cache in 9s.
+==> Requesting Node.js version 24
+==> Using Node.js version 24.24.0 via environment variable NODE_VERSION
+==> Docs on specifying a Node.js version: https://render.com/docs/node-version
+==> Installing Node.js version 24.24.0...
+==> Running build command 'npm ci --include=dev && npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run embeddings:fetch -w @brief-a-tickets/api'...
+
+added 622 packages, and audited 632 packages in 15s
+
+223 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 26ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+> @brief-a-tickets/api@0.1.0 embeddings:fetch
+> tsx scripts/fetch-embeddings-model.ts
+
+{
+  "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+  "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+  "license": "Apache-2.0",
+  "dimension": 384,
+  "quantization": "q8",
+  "cacheDir": "/opt/render/project/src/apps/api/.cache/embeddings",
+  "files": [
+    {
+      "path": "1_Pooling/config.json",
+      "cachePath": "1_Pooling/config.json",
+      "bytes": 313,
+      "sha256": "8bc5c9a40814fcf48d2fbe7cfeff4bee6736c3c2a823ba0ce098985c59d12ab7",
+      "downloaded": true
+    },
+    {
+      "path": "config.json",
+      "cachePath": "config.json",
+      "bytes": 1216,
+      "sha256": "de948b0bdc6f356afad7a84b276d8dd7e7fe10fb9add1bb5e610621c28e41ebc",
+      "downloaded": true
+    },
+    {
+      "path": "config_sentence_transformers.json",
+      "cachePath": "config_sentence_transformers.json",
+      "bytes": 283,
+      "sha256": "93a59cbc7d82a47a7148719d9b21c0f2f111121e495b3918143184f4cd0ea25e",
+      "downloaded": true
+    },
+    {
+      "path": "onnx/model_quint8_avx2.onnx",
+      "cachePath": "onnx/model_quantized.onnx",
+      "bytes": 98247878,
+      "sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+      "downloaded": true
+    },
+    {
+      "path": "special_tokens_map.json",
+      "cachePath": "special_tokens_map.json",
+      "bytes": 871,
+      "sha256": "013787ee251ff611722479197c00853b62113ad303cb0a36524231783c676c69",
+      "downloaded": true
+    },
+    {
+      "path": "tokenizer.json",
+      "cachePath": "tokenizer.json",
+      "bytes": 25301672,
+      "sha256": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
+      "downloaded": true
+    },
+    {
+      "path": "tokenizer_config.json",
+      "cachePath": "tokenizer_config.json",
+      "bytes": 12860,
+      "sha256": "6ed69389e30a8ecabfce2f9ebcdf0c908b34056f24d994340f2f216521c057d5",
+      "downloaded": true
+    }
+  ]
+}
+==> Uploading build...
+==> Compressed and uploaded 506 MiB build in 14s.
+==> Build successful 🎉
+==> Deploying...
+==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
+==> Running 'npm run embeddings:bench -w @brief-a-tickets/api && npm start -w @brief-a-tickets/api'
+
+> @brief-a-tickets/api@0.1.0 embeddings:bench
+> node dist/embeddings/benchmark-embeddings-model.js
+
+==> No open ports detected, continuing to scan...
+==> Docs on specifying a port: https://render.com/docs/web-services#port-binding
+{
+  "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+  "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+  "architecture": "ModernBertModel",
+  "pooling": "cls",
+  "dimension": 384,
+  "quantization": "q8",
+  "sessionOptions": {
+    "executionMode": "sequential",
+    "intraOpNumThreads": 1,
+    "interOpNumThreads": 1,
+    "enableCpuMemArena": false,
+    "enableMemPattern": false,
+    "graphOptimizationLevel": "disabled"
+  },
+  "license": "Apache-2.0",
+  "hashesVerified": true,
+  "files": [
+    {
+      "path": "1_Pooling/config.json",
+      "cachePath": "1_Pooling/config.json",
+      "sha256": "8bc5c9a40814fcf48d2fbe7cfeff4bee6736c3c2a823ba0ce098985c59d12ab7",
+      "bytes": 313
+    },
+    {
+      "path": "config.json",
+      "cachePath": "config.json",
+      "sha256": "de948b0bdc6f356afad7a84b276d8dd7e7fe10fb9add1bb5e610621c28e41ebc",
+      "bytes": 1216
+    },
+    {
+      "path": "config_sentence_transformers.json",
+      "cachePath": "config_sentence_transformers.json",
+      "sha256": "93a59cbc7d82a47a7148719d9b21c0f2f111121e495b3918143184f4cd0ea25e",
+      "bytes": 283
+    },
+    {
+      "path": "onnx/model_quint8_avx2.onnx",
+      "cachePath": "onnx/model_quantized.onnx",
+      "sha256": "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+      "bytes": 98247878
+    },
+    {
+      "path": "special_tokens_map.json",
+      "cachePath": "special_tokens_map.json",
+      "sha256": "013787ee251ff611722479197c00853b62113ad303cb0a36524231783c676c69",
+      "bytes": 871
+    },
+    {
+      "path": "tokenizer.json",
+      "cachePath": "tokenizer.json",
+      "sha256": "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
+      "bytes": 25301672
+    },
+    {
+      "path": "tokenizer_config.json",
+      "cachePath": "tokenizer_config.json",
+      "sha256": "6ed69389e30a8ecabfce2f9ebcdf0c908b34056f24d994340f2f216521c057d5",
+      "bytes": 12860
+    }
+  ],
+  "baselineProcessRssMb": 50.94,
+  "peakRssMb": 391.27,
+  "peakRssBytes": 410271744,
+  "vmHwmMb": 391.27,
+  "processRssMb": 384.89,
+  "memorySource": "VmHWM+process.memoryUsage.rss",
+  "loadAndFirstEmbeddingMs": 17898.88,
+  "dimensionVerified": true,
+  "normalizedL2": true,
+  "noPrefixesVerified": true,
+  "deterministic": true,
+  "thresholds": {
+    "maxPeakRssMb": 400,
+    "maxLoadAndFirstEmbeddingMs": 30000
+  },
+  "passed": true
+}
+
+> @brief-a-tickets/api@0.1.0 start
+> node dist/main.js
+
+{"timestamp":"2026-12-29T06:05:17.542Z","level":"info","event":"http_request","requestId":"4e89cc3e-0cc0-4a62-9f33-eff8aa526afd","method":"HEAD","path":"/","statusCode":404,"durationMs":5}
+{"timestamp":"2026-12-29T06:05:21.582Z","level":"info","event":"http_request","requestId":"dea8722d-ae38-4f74-be94-28dca6b1e771","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T06:05:21.583Z","level":"info","event":"http_request","requestId":"e95348c6-3724-40ac-863b-2d0c1d0336e9","method":"GET","path":"/api/status","statusCode":200,"durationMs":0}
+{"timestamp":"2026-12-29T06:05:22.396Z","level":"info","event":"http_request","requestId":"1faaac18-94db-478b-a490-efcc9815e4bb","method":"GET","path":"/","statusCode":404,"durationMs":1}
+==> Your service is live 🎉
+==> 
+==> ///////////////////////////////////////////////////////////
+==> 
+==> Available at your primary URL https://nucleo-rag-bench-tmp.onrender.com
+==> 
+==> ///////////////////////////////////////////////////////////
+{"timestamp":"2026-12-29T06:05:26.608Z","level":"info","event":"http_request","requestId":"6cde5ba5-da36-46e9-bdf7-e8dcc4c806d1","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:31.584Z","level":"info","event":"http_request","requestId":"b682e647-e521-4397-96b4-95e187bff927","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:36.585Z","level":"info","event":"http_request","requestId":"1b20ff5a-2f91-43e7-b9e3-f601c554950d","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:41.584Z","level":"info","event":"http_request","requestId":"77d28217-e788-4357-8268-2f76e3964c5a","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:46.585Z","level":"info","event":"http_request","requestId":"05b9bd5b-0877-4ea4-aa26-51777fb4f001","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:51.580Z","level":"info","event":"http_request","requestId":"6f37984e-ddcf-4b5e-804c-3877a5e190ad","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:51.583Z","level":"info","event":"http_request","requestId":"7db056ce-fb67-4d9b-ad14-12456ff9d7a8","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:05:56.583Z","level":"info","event":"http_request","requestId":"3f1fda03-3285-46b3-95d9-1aa73e3652e0","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:06:01.586Z","level":"info","event":"http_request","requestId":"3f7558c1-2bf1-43c3-8597-f3f772b194bc","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T06:06:06.584Z","level":"info","event":"http_request","requestId":"aad1dc42-653a-4937-aa01-56c19fa46203","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:06:11.585Z","level":"info","event":"http_request","requestId":"c751fc1f-b577-48b7-b1d3-d6320218565b","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-29T06:06:16.584Z","level":"info","event":"http_request","requestId":"073f07b3-ecb6-4468-83e1-55894c97eefd","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:06:21.580Z","level":"info","event":"http_request","requestId":"03621f63-cb48-4e99-94d2-5a2fd063317e","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-29T06:06:21.584Z","level":"info","event":"http_request","requestId":"2f2bbe13-50b1-4ba2-b5e5-f17f18a9422e","method":"GET","path":"/api/status","statusCode":200,"durationMs":0}

@@ -20,9 +20,25 @@ export interface AppConfig {
     readonly provider: LlmProvider;
     readonly model: string;
     readonly apiKeyDemo: string | undefined;
+    readonly timeoutMs: number;
+    readonly maxOutputTokens: number;
   };
   readonly embeddings: {
     readonly provider: EmbeddingsProvider;
+    readonly timeoutMs: number;
+  };
+  readonly ingestion: {
+    readonly chunkSize: number;
+    readonly chunkOverlap: number;
+  };
+  readonly retrieval: {
+    readonly topK: number;
+  };
+  readonly generation: {
+    readonly maxTickets: number;
+  };
+  readonly admin: {
+    readonly token: string | undefined;
   };
   readonly webOrigins: readonly string[];
   readonly database: {
@@ -48,8 +64,25 @@ export class ConfigValidationError extends Error {
 
 const DEFAULT_PORT = 3001;
 const DEFAULT_LLM_MODEL = "google/gemma-4-26b-a4b-it:free";
+const DEFAULT_CHUNK_SIZE = 500;
+const DEFAULT_CHUNK_OVERLAP = 75;
+const DEFAULT_TOP_K = 5;
+const DEFAULT_LLM_TIMEOUT_MS = 45000;
+const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10000;
+const DEFAULT_MAX_TICKETS = 8;
+const DEFAULT_MAX_OUTPUT_TOKENS = 3500;
+const MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
 const PORT_ERROR = "PORT must be an integer between 1 and 65535";
 const BOOLEAN_ERROR = "Boolean flags must be 'true' or 'false'";
+const CHUNK_SIZE_ERROR = "CHUNK_SIZE must be a positive integer";
+const CHUNK_OVERLAP_ERROR = "CHUNK_OVERLAP must be an integer greater than or equal to 0";
+const CHUNK_OVERLAP_RANGE_ERROR = "CHUNK_OVERLAP must be less than CHUNK_SIZE";
+const TOP_K_ERROR = "TOP_K must be a positive integer";
+const LLM_TIMEOUT_MS_ERROR = "LLM_TIMEOUT_MS must be a positive integer";
+const EMBEDDINGS_TIMEOUT_MS_ERROR = "EMBEDDINGS_TIMEOUT_MS must be a positive integer";
+const MAX_TICKETS_ERROR = "MAX_TICKETS must be an integer between 1 and 8";
+const MAX_OUTPUT_TOKENS_ERROR = "MAX_OUTPUT_TOKENS must be an integer between 1 and 3500";
+const ADMIN_INGEST_TOKEN_ERROR = "ADMIN_INGEST_TOKEN must be a string";
 const WEB_ORIGIN_ERROR =
   "WEB_ORIGIN must contain one or more exact http(s) origins without wildcards, paths, queries, or fragments";
 
@@ -59,13 +92,34 @@ const appEnvSchema = z
   })
   .default("local");
 
-const portSchema = z
-  .string({ error: PORT_ERROR })
-  .default(String(DEFAULT_PORT))
-  .refine((value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535, {
-    message: PORT_ERROR,
-  })
-  .transform((value) => Number(value));
+function integerEnvSchema(options: {
+  readonly defaultValue: number;
+  readonly min: number;
+  readonly max: number;
+  readonly message: string;
+}) {
+  return z
+    .string({ error: options.message })
+    .default(String(options.defaultValue))
+    .refine(
+      (value) => {
+        if (!/^\d+$/.test(value)) {
+          return false;
+        }
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) && parsed >= options.min && parsed <= options.max;
+      },
+      { message: options.message },
+    )
+    .transform((value) => Number(value));
+}
+
+const portSchema = integerEnvSchema({
+  defaultValue: DEFAULT_PORT,
+  min: 1,
+  max: 65535,
+  message: PORT_ERROR,
+});
 
 const booleanFlagSchema = z
   .enum(["true", "false"], { error: BOOLEAN_ERROR })
@@ -93,6 +147,63 @@ const apiKeyDemoSchema = z
     const trimmed = value?.trim();
     return trimmed ? trimmed : undefined;
   });
+
+const adminIngestTokenSchema = z
+  .string({ error: ADMIN_INGEST_TOKEN_ERROR })
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  });
+
+const chunkSizeSchema = integerEnvSchema({
+  defaultValue: DEFAULT_CHUNK_SIZE,
+  min: 1,
+  max: MAX_SAFE_INTEGER,
+  message: CHUNK_SIZE_ERROR,
+});
+
+const chunkOverlapSchema = integerEnvSchema({
+  defaultValue: DEFAULT_CHUNK_OVERLAP,
+  min: 0,
+  max: MAX_SAFE_INTEGER,
+  message: CHUNK_OVERLAP_ERROR,
+});
+
+const topKSchema = integerEnvSchema({
+  defaultValue: DEFAULT_TOP_K,
+  min: 1,
+  max: MAX_SAFE_INTEGER,
+  message: TOP_K_ERROR,
+});
+
+const llmTimeoutMsSchema = integerEnvSchema({
+  defaultValue: DEFAULT_LLM_TIMEOUT_MS,
+  min: 1,
+  max: MAX_SAFE_INTEGER,
+  message: LLM_TIMEOUT_MS_ERROR,
+});
+
+const embeddingsTimeoutMsSchema = integerEnvSchema({
+  defaultValue: DEFAULT_EMBEDDINGS_TIMEOUT_MS,
+  min: 1,
+  max: MAX_SAFE_INTEGER,
+  message: EMBEDDINGS_TIMEOUT_MS_ERROR,
+});
+
+const maxTicketsSchema = integerEnvSchema({
+  defaultValue: DEFAULT_MAX_TICKETS,
+  min: 1,
+  max: 8,
+  message: MAX_TICKETS_ERROR,
+});
+
+const maxOutputTokensSchema = integerEnvSchema({
+  defaultValue: DEFAULT_MAX_OUTPUT_TOKENS,
+  min: 1,
+  max: 3500,
+  message: MAX_OUTPUT_TOKENS_ERROR,
+});
 
 function parseWebOrigins(raw: string): readonly string[] | undefined {
   const candidates = raw.split(",").map((part) => part.trim());
@@ -161,6 +272,14 @@ const envSchema = z
     LLM_PROVIDER: llmProviderSchema,
     EMBEDDINGS_PROVIDER: embeddingsProviderSchema,
     LLM_MODEL: llmModelSchema,
+    LLM_TIMEOUT_MS: llmTimeoutMsSchema,
+    MAX_OUTPUT_TOKENS: maxOutputTokensSchema,
+    EMBEDDINGS_TIMEOUT_MS: embeddingsTimeoutMsSchema,
+    CHUNK_SIZE: chunkSizeSchema,
+    CHUNK_OVERLAP: chunkOverlapSchema,
+    TOP_K: topKSchema,
+    MAX_TICKETS: maxTicketsSchema,
+    ADMIN_INGEST_TOKEN: adminIngestTokenSchema,
     OPENROUTER_API_KEY_DEMO: apiKeyDemoSchema,
     WEB_ORIGIN: webOriginSchema,
     DATABASE_URL: postgresUrlSchema("DATABASE_URL"),
@@ -182,6 +301,13 @@ const envSchema = z
           message: "EMBEDDINGS_PROVIDER cannot be fake in production",
         });
       }
+      if (env.ADMIN_INGEST_ENABLED === true) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ADMIN_INGEST_ENABLED"],
+          message: "ADMIN_INGEST_ENABLED cannot be true in production",
+        });
+      }
     }
 
     if (env.APP_ENV === "test") {
@@ -199,6 +325,39 @@ const envSchema = z
           message: "EMBEDDINGS_PROVIDER must be fake in test",
         });
       }
+    }
+
+    if (
+      typeof env.CHUNK_OVERLAP === "number" &&
+      typeof env.CHUNK_SIZE === "number" &&
+      env.CHUNK_OVERLAP >= env.CHUNK_SIZE
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CHUNK_OVERLAP"],
+        message: CHUNK_OVERLAP_RANGE_ERROR,
+      });
+    }
+
+    if (
+      env.GENERATION_ENABLED === true &&
+      env.LLM_PROVIDER === "openrouter" &&
+      !env.OPENROUTER_API_KEY_DEMO
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OPENROUTER_API_KEY_DEMO"],
+        message:
+          "OPENROUTER_API_KEY_DEMO is required when GENERATION_ENABLED is true and LLM_PROVIDER is openrouter",
+      });
+    }
+
+    if (env.ADMIN_INGEST_ENABLED === true && !env.ADMIN_INGEST_TOKEN) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ADMIN_INGEST_TOKEN"],
+        message: "ADMIN_INGEST_TOKEN is required when ADMIN_INGEST_ENABLED is true",
+      });
     }
   });
 
@@ -226,9 +385,25 @@ export function parseConfig(source: EnvSource): AppConfig {
       provider: env.LLM_PROVIDER,
       model: env.LLM_MODEL,
       apiKeyDemo: env.OPENROUTER_API_KEY_DEMO,
+      timeoutMs: env.LLM_TIMEOUT_MS,
+      maxOutputTokens: env.MAX_OUTPUT_TOKENS,
     },
     embeddings: {
       provider: env.EMBEDDINGS_PROVIDER,
+      timeoutMs: env.EMBEDDINGS_TIMEOUT_MS,
+    },
+    ingestion: {
+      chunkSize: env.CHUNK_SIZE,
+      chunkOverlap: env.CHUNK_OVERLAP,
+    },
+    retrieval: {
+      topK: env.TOP_K,
+    },
+    generation: {
+      maxTickets: env.MAX_TICKETS,
+    },
+    admin: {
+      token: env.ADMIN_INGEST_TOKEN,
     },
     webOrigins: env.WEB_ORIGIN,
     database: {

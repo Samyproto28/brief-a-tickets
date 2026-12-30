@@ -1,10 +1,11 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
-import { apiErrorSchema, healthOkSchema } from "@brief-a-tickets/contracts";
+import { apiErrorSchema, healthOkSchema, statusResponseSchema } from "@brief-a-tickets/contracts";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "../../src/app.js";
+import { createApp, type CreateAppOptions } from "../../src/app.js";
 import { parseConfig, type AppConfig } from "../../src/config/index.js";
+import type { LocalEmbeddingModelLoader } from "../../src/embeddings/index.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
 
 const UNREACHABLE_DATABASE_URL =
@@ -54,7 +55,20 @@ function unreachableConfig(): AppConfig {
   });
 }
 
-async function boot(config: AppConfig): Promise<{ app: INestApplication; lines: string[] }> {
+function localEmbeddingsConfig(): AppConfig {
+  return parseConfig({
+    APP_ENV: "local",
+    LLM_PROVIDER: "fake",
+    EMBEDDINGS_PROVIDER: "local",
+    WEB_ORIGIN: "http://localhost:3000",
+    ...databaseEnvironment(),
+  });
+}
+
+async function boot(
+  config: AppConfig,
+  options: Pick<CreateAppOptions, "embeddingsProvider" | "localModelLoader"> = {},
+): Promise<{ app: INestApplication; lines: string[] }> {
   const lines: string[] = [];
   const sink: LogSink = {
     write(line) {
@@ -62,6 +76,7 @@ async function boot(config: AppConfig): Promise<{ app: INestApplication; lines: 
     },
   };
   const app = await createApp(config, {
+    ...options,
     logger: createJsonLogger({ sink }),
   });
   apps.push(app);
@@ -134,5 +149,30 @@ describe("GET /health", () => {
       db: "ok",
       pgvector: true,
     });
+  }, 15_000);
+
+  it("serves /health 200 and /api/status 200 with local embeddings configured without calling the loader", async () => {
+    let loaderCalls = 0;
+    const localModelLoader: LocalEmbeddingModelLoader = {
+      getRuntime: async () => {
+        loaderCalls += 1;
+        throw new Error("loader should not be called");
+      },
+    };
+    const { app } = await boot(localEmbeddingsConfig(), { localModelLoader });
+
+    const healthResponse = await request(app.getHttpServer()).get("/health").expect(200);
+    expect(healthResponse.body).toEqual({ db: "ok", pgvector: true });
+    expect(healthOkSchema.parse(healthResponse.body)).toEqual(healthResponse.body);
+
+    const statusResponse = await request(app.getHttpServer()).get("/api/status").expect(200);
+    expect(statusResponse.body).toEqual({
+      generationEnabled: false,
+      demoKeyEnabled: false,
+      byokEnabled: false,
+    });
+    expect(statusResponseSchema.parse(statusResponse.body)).toEqual(statusResponse.body);
+
+    expect(loaderCalls).toBe(0);
   }, 15_000);
 });

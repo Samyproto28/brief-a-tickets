@@ -67,6 +67,26 @@ class TestErrorsController {
     throw new NotFoundException(SECRET_SENTINEL);
   }
 
+  @Get("http-401")
+  unauthorized(): never {
+    throw new HttpException(SECRET_SENTINEL, 401);
+  }
+
+  @Get("http-413")
+  payloadTooLarge(): never {
+    throw new HttpException(SECRET_SENTINEL, 413);
+  }
+
+  @Get("http-429")
+  rateLimited(): never {
+    throw new HttpException(SECRET_SENTINEL, 429);
+  }
+
+  @Get("http-502")
+  providerFailure(): never {
+    throw new HttpException(SECRET_SENTINEL, 502);
+  }
+
   @Get("http-503")
   unavailable(): never {
     throw new ServiceUnavailableException(SECRET_SENTINEL);
@@ -75,6 +95,36 @@ class TestErrorsController {
   @Get("api-503")
   apiUnavailable(): never {
     throw new ApiHttpException("SERVICE_UNAVAILABLE");
+  }
+
+  @Get("api-unauthorized")
+  apiUnauthorized(): never {
+    throw new ApiHttpException("UNAUTHORIZED");
+  }
+
+  @Get("api-payload-too-large")
+  apiPayloadTooLarge(): never {
+    throw new ApiHttpException("PAYLOAD_TOO_LARGE");
+  }
+
+  @Get("api-rate-limited")
+  apiRateLimited(): never {
+    throw new ApiHttpException("RATE_LIMITED");
+  }
+
+  @Get("api-provider-error")
+  apiProviderError(): never {
+    throw new ApiHttpException("PROVIDER_ERROR");
+  }
+
+  @Get("api-generation-invalid")
+  apiGenerationInvalid(): never {
+    throw new ApiHttpException("GENERATION_INVALID");
+  }
+
+  @Get("api-generation-disabled")
+  apiGenerationDisabled(): never {
+    throw new ApiHttpException("GENERATION_DISABLED");
   }
 
   @Get("unmapped-status")
@@ -160,6 +210,7 @@ describe("GET /api/status", () => {
         DEMO_KEY_ENABLED: "false",
         BYOK_ENABLED: "true",
         ADMIN_INGEST_ENABLED: "true",
+        ADMIN_INGEST_TOKEN: "admin-token-placeholder",
         OPENROUTER_API_KEY_DEMO: "demo-key-placeholder",
       }),
     );
@@ -251,7 +302,31 @@ describe("HTTP error boundary", () => {
 
     const expectations = [
       { path: "/test-errors/http-400", status: 400, code: "BAD_REQUEST", message: "Bad request" },
+      {
+        path: "/test-errors/http-401",
+        status: 401,
+        code: "UNAUTHORIZED",
+        message: "Unauthorized",
+      },
       { path: "/test-errors/http-404", status: 404, code: "NOT_FOUND", message: "Not found" },
+      {
+        path: "/test-errors/http-413",
+        status: 413,
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Payload too large",
+      },
+      {
+        path: "/test-errors/http-429",
+        status: 429,
+        code: "RATE_LIMITED",
+        message: "Rate limited",
+      },
+      {
+        path: "/test-errors/http-502",
+        status: 502,
+        code: "PROVIDER_ERROR",
+        message: "Provider error",
+      },
       {
         path: "/test-errors/http-503",
         status: 503,
@@ -263,6 +338,42 @@ describe("HTTP error boundary", () => {
         status: 503,
         code: "SERVICE_UNAVAILABLE",
         message: "Service unavailable",
+      },
+      {
+        path: "/test-errors/api-unauthorized",
+        status: 401,
+        code: "UNAUTHORIZED",
+        message: "Unauthorized",
+      },
+      {
+        path: "/test-errors/api-payload-too-large",
+        status: 413,
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Payload too large",
+      },
+      {
+        path: "/test-errors/api-rate-limited",
+        status: 429,
+        code: "RATE_LIMITED",
+        message: "Rate limited",
+      },
+      {
+        path: "/test-errors/api-provider-error",
+        status: 502,
+        code: "PROVIDER_ERROR",
+        message: "Provider error",
+      },
+      {
+        path: "/test-errors/api-generation-invalid",
+        status: 502,
+        code: "GENERATION_INVALID",
+        message: "Generation invalid",
+      },
+      {
+        path: "/test-errors/api-generation-disabled",
+        status: 503,
+        code: "GENERATION_DISABLED",
+        message: "Generation disabled",
       },
       {
         path: "/test-errors/unmapped-status",

@@ -1,0 +1,314 @@
+import "reflect-metadata";
+import type { INestApplication } from "@nestjs/common";
+import { ingestSummarySchema, type IngestSummary } from "@brief-a-tickets/contracts";
+import request from "supertest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../src/app.js";
+import { parseConfig, type AppConfig } from "../../src/config/index.js";
+import { LazyPrisma } from "../../src/database/index.js";
+import {
+  chunkDocument,
+  defaultCorpusSourceDir,
+  loadCorpus,
+  type ChunkerOptions,
+} from "../../src/ingestion/index.js";
+import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
+
+interface StoredRow {
+  readonly chunkId: string;
+  readonly source: string;
+  readonly heading: string;
+  readonly content: string;
+  readonly contentHash: string;
+}
+
+const ADMIN_TOKEN = "SENTINEL_DB_ADMIN_TOKEN_5c6d7e";
+const FORWARDED_IP_SENTINEL = "SENTINEL_DB_FORWARDED_IP_9a0b";
+const CLIENT_PATH_SENTINEL = "SENTINEL_DB_CLIENT_PATH_1e2f";
+const CORPUS_CONTENT_SENTINEL = "Documentación sintética de prueba de un SaaS musical ficticio";
+const FIXED_CORPUS_SOURCES = [
+  "corpus/music-saas/arquitectura.md",
+  "corpus/music-saas/flujos.md",
+  "corpus/music-saas/reglas-de-negocio.md",
+  "corpus/music-saas/schema.prisma",
+];
+const ALLOWED_LOG_KEYS = new Set([
+  "timestamp",
+  "level",
+  "event",
+  "requestId",
+  "method",
+  "path",
+  "statusCode",
+  "durationMs",
+]);
+const BASE_LOG_SECRETS = [
+  ADMIN_TOKEN,
+  "Bearer",
+  "Authorization",
+  FORWARDED_IP_SENTINEL,
+  CLIENT_PATH_SENTINEL,
+  "127.0.0.1",
+  "::1",
+  "::ffff:127.0.0.1",
+  "postgresql://",
+  "brief_a_tickets",
+  "corpus/music-saas",
+  "reglas-de-negocio.md",
+  "art_demo_001",
+  CORPUS_CONTENT_SENTINEL,
+] as const;
+const FIXED_LOG_NOW = new Date("2026-12-29T12:00:00.000Z");
+
+const apps: INestApplication[] = [];
+let config: AppConfig;
+let prisma: LazyPrisma;
+
+function databaseEnvironment(): { DATABASE_URL: string; DIRECT_URL: string } {
+  const databaseUrl = process.env.DATABASE_URL;
+  const directUrl = process.env.DIRECT_URL;
+  if (!databaseUrl || !directUrl) {
+    throw new Error("DATABASE_URL and DIRECT_URL are required to run database tests");
+  }
+  return {
+    DATABASE_URL: databaseUrl,
+    DIRECT_URL: directUrl,
+  };
+}
+
+function sortRows<T extends { readonly chunkId: string }>(rows: readonly T[]): T[] {
+  return [...rows].sort((left, right) => {
+    if (left.chunkId < right.chunkId) {
+      return -1;
+    }
+    if (left.chunkId > right.chunkId) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+async function resetChunks(): Promise<void> {
+  await prisma.getClient().$executeRaw`TRUNCATE TABLE "DocumentChunk"`;
+}
+
+async function listRows(): Promise<readonly StoredRow[]> {
+  const rows = await prisma.getClient().$queryRaw<StoredRow[]>`
+    SELECT "chunkId", "source", "heading", "content", "contentHash"
+    FROM "DocumentChunk"
+  `;
+  return sortRows(rows);
+}
+
+async function pureChunking(
+  chunking: ChunkerOptions,
+): Promise<{ readonly summary: IngestSummary; readonly rows: readonly StoredRow[] }> {
+  const documents = await loadCorpus(defaultCorpusSourceDir());
+  const rows = sortRows(
+    documents.flatMap((document) =>
+      chunkDocument(document, chunking).map((draft) => ({
+        chunkId: draft.chunkId,
+        source: draft.source,
+        heading: draft.heading,
+        content: draft.content,
+        contentHash: draft.contentHash,
+      })),
+    ),
+  );
+  return {
+    summary: { documents: documents.length, chunks: rows.length },
+    rows,
+  };
+}
+
+async function bootApp(): Promise<{ app: INestApplication; lines: string[] }> {
+  const lines: string[] = [];
+  const sink: LogSink = {
+    write(line) {
+      lines.push(line);
+    },
+  };
+  const app = await createApp(config, {
+    logger: createJsonLogger({ sink, now: () => FIXED_LOG_NOW }),
+    now: () => 1_000_000,
+  });
+  apps.push(app);
+  await app.init();
+  return { app, lines };
+}
+
+function postIngest(app: INestApplication, body?: Record<string, unknown>) {
+  const req = request(app.getHttpServer())
+    .post("/api/admin/ingest")
+    .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
+    .set("X-Forwarded-For", FORWARDED_IP_SENTINEL);
+  return body === undefined ? req : req.send(body);
+}
+
+function expectNoLeaks(text: string, forbidden: readonly string[]): void {
+  for (const value of forbidden) {
+    expect(text).not.toContain(value);
+  }
+}
+
+async function waitAndAssertSafeLogs(
+  lines: string[],
+  expectedCount: number,
+  extraForbidden: readonly string[] = [],
+): Promise<void> {
+  await vi.waitFor(() => {
+    expect(lines).toHaveLength(expectedCount);
+  });
+  const serialized = lines.join("");
+  for (const line of lines) {
+    expect(line.endsWith("\n")).toBe(true);
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    for (const key of Object.keys(parsed)) {
+      expect(ALLOWED_LOG_KEYS.has(key)).toBe(true);
+    }
+    expect(parsed).toMatchObject({
+      level: "info",
+      event: "http_request",
+      method: "POST",
+      path: "/api/admin/ingest",
+      statusCode: 200,
+    });
+    expect(typeof parsed.requestId).toBe("string");
+    expect(typeof parsed.timestamp).toBe("string");
+    expect(typeof parsed.durationMs).toBe("number");
+  }
+  for (const forbidden of [...BASE_LOG_SECRETS, ...extraForbidden]) {
+    expect(serialized).not.toContain(forbidden);
+  }
+}
+
+beforeAll(() => {
+  config = parseConfig({
+    APP_ENV: "test",
+    LLM_PROVIDER: "fake",
+    EMBEDDINGS_PROVIDER: "fake",
+    ADMIN_INGEST_ENABLED: "true",
+    ADMIN_INGEST_TOKEN: ADMIN_TOKEN,
+    CHUNK_SIZE: "800",
+    CHUNK_OVERLAP: "100",
+    WEB_ORIGIN: "http://localhost:3000",
+    ...databaseEnvironment(),
+  });
+  prisma = new LazyPrisma(config);
+});
+
+beforeEach(async () => {
+  await resetChunks();
+});
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+  await resetChunks();
+});
+
+afterAll(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+  await resetChunks();
+  await prisma.onModuleDestroy();
+});
+
+describe("POST /api/admin/ingest with PostgreSQL", () => {
+  it("returns 200 with the configured chunking summary and fixed Corpus sources using a valid Bearer token", async () => {
+    const { app, lines } = await bootApp();
+    const response = await postIngest(app);
+
+    expect(response.status).toBe(200);
+    const summary = ingestSummarySchema.parse(response.body);
+    expect(summary).toEqual(response.body);
+    expect(Object.keys(response.body as Record<string, unknown>).sort()).toEqual([
+      "chunks",
+      "documents",
+    ]);
+
+    const expected = await pureChunking(config.ingestion);
+    const defaults = await pureChunking({ chunkSize: 500, chunkOverlap: 75 });
+    expect(config.ingestion).toEqual({ chunkSize: 800, chunkOverlap: 100 });
+    expect(expected.summary.documents).toBe(4);
+    expect(expected.summary.chunks).not.toBe(defaults.summary.chunks);
+    expect(summary).toEqual(expected.summary);
+
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect([...new Set(rows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
+    expect(rows).toHaveLength(summary.chunks);
+
+    expectNoLeaks(response.text, [
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      CLIENT_PATH_SENTINEL,
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    await waitAndAssertSafeLogs(lines, 1);
+  }, 30_000);
+
+  it("repeats ingestion idempotently with the same summary, sorted chunkIds and rows", async () => {
+    const { app, lines } = await bootApp();
+
+    const first = await postIngest(app);
+    expect(first.status).toBe(200);
+    const firstSummary = ingestSummarySchema.parse(first.body);
+    const firstRows = await listRows();
+    const firstIds = firstRows.map((row) => row.chunkId);
+    expect(new Set(firstIds).size).toBe(firstIds.length);
+
+    const second = await postIngest(app);
+    expect(second.status).toBe(200);
+    const secondSummary = ingestSummarySchema.parse(second.body);
+    const secondRows = await listRows();
+    const secondIds = secondRows.map((row) => row.chunkId);
+
+    const expected = await pureChunking(config.ingestion);
+    expect(firstSummary).toEqual(expected.summary);
+    expect(secondSummary).toEqual(firstSummary);
+    expect(firstRows).toEqual(expected.rows);
+    expect(secondRows).toEqual(firstRows);
+    expect(secondIds).toEqual(firstIds);
+    expect(secondRows).toHaveLength(secondSummary.chunks);
+    expect([...new Set(secondRows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
+
+    await waitAndAssertSafeLogs(lines, 2);
+  }, 30_000);
+
+  it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {
+    const { app, lines } = await bootApp();
+    const maliciousBody = {
+      source: `/${CLIENT_PATH_SENTINEL}`,
+      path: `../../${CLIENT_PATH_SENTINEL}`,
+      sourceDir: `/${CLIENT_PATH_SENTINEL}`,
+      documents: 999,
+      chunks: 999,
+    };
+
+    const response = await postIngest(app, maliciousBody);
+    expect(response.status).toBe(200);
+    const summary = ingestSummarySchema.parse(response.body);
+    const expected = await pureChunking(config.ingestion);
+    expect(summary).toEqual(expected.summary);
+
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect([...new Set(rows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
+    expect(JSON.stringify(rows)).not.toContain(CLIENT_PATH_SENTINEL);
+
+    const matchingRows = await prisma.getClient().$queryRaw<Array<{ readonly count: number }>>`
+      SELECT count(*)::int AS "count"
+      FROM "DocumentChunk"
+      WHERE "source" LIKE ${`%${CLIENT_PATH_SENTINEL}%`}
+        OR "content" LIKE ${`%${CLIENT_PATH_SENTINEL}%`}
+    `;
+    expect(matchingRows[0]?.count).toBe(0);
+
+    expectNoLeaks(response.text, [
+      CLIENT_PATH_SENTINEL,
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    await waitAndAssertSafeLogs(lines, 1, [CLIENT_PATH_SENTINEL]);
+  }, 30_000);
+});

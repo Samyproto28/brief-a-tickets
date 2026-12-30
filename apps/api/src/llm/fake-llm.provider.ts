@@ -1,0 +1,76 @@
+import { ProviderError } from "../providers/provider-error.js";
+import type { RetrievedChunk } from "../retrieval/index.js";
+import type { LlmProvider, LlmRequest, LlmResult } from "./llm.provider.js";
+
+export interface FakeLlmProviderOptions {
+  readonly respond?: (request: LlmRequest) => string | Promise<string>;
+}
+
+const PREFERRED_QUOTE_LENGTH = 12;
+const MAX_QUOTE_LENGTH = 80;
+const MAX_TICKETS = 8;
+
+export class FakeLlmProvider implements LlmProvider {
+  private readonly respond: ((request: LlmRequest) => string | Promise<string>) | undefined;
+
+  constructor(options: FakeLlmProviderOptions = {}) {
+    this.respond = options.respond;
+  }
+
+  async generate(request: LlmRequest): Promise<LlmResult> {
+    if (this.respond !== undefined) {
+      const text = await this.respond(request);
+      return { text };
+    }
+
+    return { text: buildDefaultResponse(request) };
+  }
+}
+
+function buildDefaultResponse(request: LlmRequest): string {
+  const usableChunks = request.retrieval.chunks.filter((chunk) => isUsableChunk(chunk));
+  const preferredChunks = usableChunks.filter((chunk) => hasPreferredQuoteLength(chunk));
+  const selectedChunks = (preferredChunks.length > 0 ? preferredChunks : usableChunks).slice(
+    0,
+    MAX_TICKETS,
+  );
+
+  if (selectedChunks.length === 0) {
+    throw new ProviderError("invalid_response");
+  }
+
+  const tickets = selectedChunks.map((chunk, index) => buildTicket(chunk, index));
+  return JSON.stringify({ tickets });
+}
+
+function isUsableChunk(chunk: RetrievedChunk): boolean {
+  return chunk.chunkId.trim().length > 0 && normalizeWhitespace(chunk.content).length > 0;
+}
+
+function hasPreferredQuoteLength(chunk: RetrievedChunk): boolean {
+  return normalizeWhitespace(chunk.content).length >= PREFERRED_QUOTE_LENGTH;
+}
+
+function buildTicket(chunk: RetrievedChunk, index: number): Record<string, unknown> {
+  const label =
+    normalizeWhitespace(chunk.heading) || normalizeWhitespace(chunk.source) || `chunk ${index + 1}`;
+  const quote = normalizeWhitespace(chunk.content).slice(0, MAX_QUOTE_LENGTH).trimEnd();
+
+  return {
+    title: `Implementar ${label}`,
+    description: `Implementar el cambio documentado en ${label} con trazabilidad a la fuente citada.`,
+    acceptanceCriteria: [
+      `El comportamiento cumple lo descrito en ${label}.`,
+      "Las pruebas cubren el camino feliz y los casos de borde.",
+    ],
+    edgeCases: ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+    priority: "medium",
+    suggestedSchema:
+      "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+    citations: [{ chunkId: chunk.chunkId, quote }],
+  };
+}
+
+function normalizeWhitespace(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}

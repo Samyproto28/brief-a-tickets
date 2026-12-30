@@ -1,0 +1,431 @@
+# Ticket 14 — evidencia de checks canónicos y verificación integral
+Fecha: 2026-12-29
+Rama: slice/nucleo-rag
+Base pre-commit: 52c4181d16ae5a8beafcf914e11c731dc9e41bbb
+Estado del árbol: capturado antes de escribir los archivos de este ticket (pre-commit); el lead revisa, verifica y commitea.
+Alcance: solo los 5 archivos permitidos del ticket 14; no se tocaron .audit/ ni scripts/w2-deploy-wizard.sh.
+Entorno DB local: PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432, binarios /tmp/pgroot/usr/lib/postgresql/18/bin con LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu, usuario/clave brief_a_tickets/brief_a_tickets; base descartable única brief_a_tickets_ticket14_sub.
+Secretos: no se leyeron, imprimieron ni modificaron .env, .env.staging ni .env.production; no se imprimieron secretos. Variables de proveedor/DB en el entorno de los checks herméticos: DATABASE_URL=unset, DIRECT_URL=unset, OPENROUTER_API_KEY_DEMO=unset, OPENROUTER_API_KEY_EVALS=unset, OPENROUTER_API_KEY_EMBEDDINGS=unset, ADMIN_INGEST_TOKEN=unset (solo se comprobó si estaban definidas, sin valores).
+Caché del modelo local: apps/api/.cache/embeddings ausente antes y después de todos los checks y del build; no se descargó ni ejecutó el modelo real. No se corrieron deploy, Render sync, embeddings:fetch, embeddings:bench, benchmark real, evals, smoke HTTP a staging/prod ni llamadas a OpenRouter/API reales.
+
+$ git rev-parse HEAD
+52c4181d16ae5a8beafcf914e11c731dc9e41bbb
+
+$ git branch --show-current
+slice/nucleo-rag
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+...
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+added 622 packages, and audited 632 packages in 29s
+223 packages are looking for funding
+found 0 vulnerabilities
+npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @prisma/client@6.19.3 (postinstall: node scripts/postinstall.js)
+npm warn install-scripts   @prisma/engines@6.19.3 (postinstall: node scripts/postinstall.js)
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts   onnxruntime-node@1.21.0 (postinstall: node ./script/install)
+npm warn install-scripts   prisma@6.19.3 (postinstall: node scripts/preinstall-entry.js)
+npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+exit code: 0
+
+$ git diff --exit-code -- package-lock.json
+exit code: 0
+
+## Checks canónicos (salidas reales; extractos de las líneas de salida)
+
+$ npm run typecheck
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+...
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+Prisma schema loaded from prisma/schema.prisma
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 232ms
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+✓ Types generated successfully
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+exit code: 0
+
+$ npm run lint
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+✔ no dependency violations found (132 modules, 442 dependencies cruised)
+exit code: 0
+
+$ npm run deadcode
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm test
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+... (se omiten las líneas JSON de los tests HTTP herméticos) ...
+ Test Files  26 passed (26)
+      Tests  222 passed (222)
+   Duration  17.73s
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  425ms
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+No test files found, exiting with code 0
+exit code: 0
+Conteo total hermético: API 26 archivos / 222 tests; web 1 archivo / 2 tests; contracts sin tests (224 tests).
+
+$ npm run build
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+...
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Compiled successfully in 335ms
+✓ Generating static pages using 4 workers (3/3) in 154ms
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+exit code: 0
+cache-before=absent; cache-after=absent
+
+## Hermeticidad comprobada
+
+$ cat apps/api/vitest.config.ts (extracto)
+test: {
+  environment: "node",
+  setupFiles: ["./test/helpers/block-outbound-network.mjs"],
+  include: ["src/**/*.spec.ts", "test/http/**/*.spec.ts", "test/tooling/**/*.spec.ts", "test/unit/**/*.spec.ts"],
+}
+
+$ cat apps/api/vitest.db.config.ts (extracto)
+test: {
+  environment: "node",
+  include: ["test/db/**/*.spec.ts"],
+  fileParallelism: false,
+  testTimeout: 30_000,
+  hookTimeout: 30_000,
+}
+
+- apps/api/test/helpers/block-outbound-network.mjs bloquea/registra HTTP, HTTPS, fetch y DNS fuera de loopback; los tests HTTP herméticos usan supertest en loopback y DB inalcanzable en puerto 1.
+- Los scripts `test`, `build` y `typecheck` no usan `--env-file-if-exists`; `db:deploy`, `test:db` e `ingest` sí (por eso en la verificación de DB se exportaron DATABASE_URL y DIRECT_URL explícitamente, que prevalecen sobre el archivo).
+- Búsqueda de invocaciones de embeddings en build/test/CI:
+$ grep -RIn --exclude-dir=node_modules -E 'embeddings:(fetch|bench)' package.json apps/api/package.json .github/workflows/ci.yml apps/api/test/unit/embeddings-benchmark.spec.ts apps/api/test/unit/embeddings-fetch.spec.ts
+apps/api/package.json:17:    "embeddings:fetch": "tsx scripts/fetch-embeddings-model.ts",
+apps/api/package.json:18:    "embeddings:bench": "node dist/embeddings/benchmark-embeddings-model.js"
+apps/api/test/unit/embeddings-benchmark.spec.ts:80:    expect(prod).toContain("npm run embeddings:fetch -w @brief-a-tickets/api");
+apps/api/test/unit/embeddings-benchmark.spec.ts:81:    expect(staging).not.toContain("embeddings:fetch");
+apps/api/test/unit/embeddings-benchmark.spec.ts:104:    const benchScript = packageJson.scripts?.["embeddings:bench"];
+- `npm test` no usa DB real: `vitest.config.ts` incluye `src/**`, `test/http`, `test/tooling`, `test/unit` y excluye `test/db`; la suite `test/db` solo corre con `npm run test:db` y `vitest.db.config.ts`.
+- `npm test` no usa red externa: `block-outbound-network.mjs` lanza error ante cualquier host no loopback y los tests pasan.
+- `npm run build` no descarga el modelo: la caché `apps/api/.cache/embeddings` sigue ausente antes y después.
+
+## PostgreSQL real local y test:db
+
+$ test de base única antes de crear
+pg_database_count_before=0 (brief_a_tickets_ticket14_sub no existía)
+
+$ createdb brief_a_tickets_ticket14_sub
+createdb_exit=0
+
+$ export DATABASE_URL="postgresql://brief_a_tickets:brief_a_tickets@127.0.0.1:55432/brief_a_tickets_ticket14_sub"
+$ export DIRECT_URL="$DATABASE_URL"
+
+$ npm run db:deploy   # primera corrida
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_ticket14_sub", schema "public" at "127.0.0.1:55432"
+2 migrations found in prisma/migrations
+Applying migration `20261228000000_enable_pgvector`
+Applying migration `20261229000000_add_document_chunks`
+The following migration(s) have been applied:
+migrations/
+  └─ 20261228000000_enable_pgvector/
+    └─ migration.sql
+  └─ 20261229000000_add_document_chunks/
+    └─ migration.sql
+All migrations have been successfully applied.
+db_deploy_1_exit=0
+
+Nota de transcripción (corrección posterior, no re-ejecutada): en el listado de esta primera corrida de db:deploy se transcribió por error el directorio de la segunda migración como `20261228000000_add_document_chunks/`; el directorio real es `20261229000000_add_document_chunks` (coincide con la línea "Applying migration" y con `apps/api/prisma/migrations/`). La evidencia base sigue siendo la captura pre-commit sobre `52c4181` (incluido el gitleaks de 28 commits) y no se re-ejecutó ningún comando para esta corrección.
+
+$ npm run db:deploy   # segunda corrida (idempotencia)
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_ticket14_sub", schema "public" at "127.0.0.1:55432"
+2 migrations found in prisma/migrations
+No pending migrations to apply.
+db_deploy_2_exit=0
+
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d brief_a_tickets_ticket14_sub
+select extversion from pg_extension where extname='vector';
+0.8.1
+select format_type(a.atttypid,a.atttypmod), a.attnotnull from pg_attribute a where a.attrelid='"DocumentChunk"'::regclass and a.attname='embedding' and not a.attisdropped;
+vector(384)|t
+select indexname, indexdef from pg_indexes where schemaname='public' and tablename='DocumentChunk' order by indexname;
+DocumentChunk_embedding_hnsw_cosine_idx|CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+DocumentChunk_pkey|CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+DocumentChunk_source_idx|CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+select tablename from pg_tables where schemaname='public' order by tablename;
+DocumentChunk
+_prisma_migrations
+non_prisma_tables|1
+psql_checks_exit=0
+
+$ npm run test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+...
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+ Test Files  7 passed (7)
+      Tests  55 passed (55)
+   Duration  7.09s
+test_db_exit=0
+
+$ dropdb -h 127.0.0.1 -p 55432 -U brief_a_tickets --if-exists --force brief_a_tickets_ticket14_sub
+dropdb_exit=0
+$ psql -h 127.0.0.1 -p 55432 -U brief_a_tickets -d postgres -Atc "select count(*) from pg_database where datname='brief_a_tickets_ticket14_sub';"
+0
+pg_database_count=0
+
+## Render, .env.example, flags, CI y búsquedas fuera de alcance
+
+$ node -e (verificación de render.yaml)
+prod_has_embeddings_fetch=true
+staging_has_embeddings_fetch=false
+GENERATION_ENABLED prod="false" staging="false"
+DEMO_KEY_ENABLED prod="false" staging="false"
+BYOK_ENABLED prod="false" staging="false"
+ADMIN_INGEST_ENABLED prod="false" staging="false"
+prod_sync_false_count=3
+staging_sync_false_count=3
+openrouter_key_in_render=false
+admin_token_in_render=false
+render.yaml: api-prod buildCommand incluye `npm run embeddings:fetch -w @brief-a-tickets/api && npm run db:deploy`; api-staging buildCommand no incluye embeddings:fetch y usa `LLM_PROVIDER=fake`, `EMBEDDINGS_PROVIDER=fake`; `DATABASE_URL`, `DIRECT_URL` y `WEB_ORIGIN` usan `sync: false` en ambos servicios.
+
+$ grep -nE 'APP_ENV|GENERATION_ENABLED|DEMO_KEY_ENABLED|BYOK_ENABLED|ADMIN_INGEST_ENABLED|LLM_PROVIDER|EMBEDDINGS_PROVIDER|LLM_MODEL|OPENROUTER_API_KEY|EMBEDDINGS_MODEL|DATABASE_URL|DIRECT_URL|ADMIN_INGEST_TOKEN' .env.example
+1:APP_ENV=local
+4:GENERATION_ENABLED=false
+5:DEMO_KEY_ENABLED=false
+6:BYOK_ENABLED=false
+7:ADMIN_INGEST_ENABLED=false
+9:LLM_PROVIDER=fake
+10:EMBEDDINGS_PROVIDER=fake
+11:LLM_MODEL=google/gemma-4-26b-a4b-it:free
+16:OPENROUTER_API_KEY_DEMO=
+17:ADMIN_INGEST_TOKEN=
+26:DATABASE_URL=postgresql://brief_a_tickets:brief_a_tickets@localhost:5432/brief_a_tickets
+27:DIRECT_URL=postgresql://brief_a_tickets:brief_a_tickets@localhost:5432/brief_a_tickets
+(No aparecen OPENROUTER_API_KEY_EMBEDDINGS ni EMBEDDINGS_MODEL; los placeholders de DB son locales y no secretos; OPENROUTER_API_KEY_DEMO y ADMIN_INGEST_TOKEN están vacíos.)
+
+$ grep -RIn --exclude-dir=node_modules -E 'embeddings:fetch|embeddings:bench|OPENROUTER_API_KEY|EMBEDDINGS_MODEL' .github/workflows/ci.yml package.json
+sin coincidencias (exit code 1 del grep, esperado)
+ci.yml: job checks con npm ci, typecheck, lint, boundaries, deadcode, test, build; job db-tests con pgvector/pgvector:pg17 + npm run db:deploy + npm run test:db; job secret-scan con gitleaks-action@v3; dependency-review en pull_request; sin claves de proveedor ni embeddings:fetch/bench.
+
+$ grep -RIn --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist -E 'textarea|Generar tickets|BYOK|localStorage|sessionStorage|X-Visitor-LLM-Key|Probar ejemplo|Copiar Markdown|Descargar' apps/web/src
+apps/web/src/app/page.test.tsx:35:    expect(markup).not.toContain("<textarea");
+(única coincidencia: guardrail del test; apps/web/src/app/page.tsx es portada mínima sin textarea, Generar, BYOK ni localStorage)
+
+$ grep -RIn --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.next -E 'X-Visitor-LLM-Key|usage_daily|DAILY_BUDGET_USD|DAILY_DEMO_GENERATION_CAP|RATE_LIMIT_DEMO|RATE_LIMIT_BYOK|EMBEDDINGS_PRICE_PER_MTOK' apps packages
+sin coincidencias
+
+$ grep -RIn --exclude-dir=node_modules --exclude-dir=dist -E 'FixedWindowRateLimiter|ADMIN_RATE_LIMIT|rateLimiter|trust proxy|trustProxy' apps/api/src
+apps/api/src/ingestion/admin-rate-limit.ts:1:export const ADMIN_RATE_LIMIT_MAX_REQUESTS = 5;
+apps/api/src/ingestion/admin-rate-limit.ts:2:export const ADMIN_RATE_LIMIT_WINDOW_MS = 60_000;
+apps/api/src/ingestion/admin-rate-limit.ts:12:export class FixedWindowRateLimiter {
+apps/api/src/ingestion/admin-rate-limit.ts:25:      timestamp - existing.windowStart >= ADMIN_RATE_LIMIT_WINDOW_MS
+apps/api/src/ingestion/admin-rate-limit.ts:31:    if (existing.count >= ADMIN_RATE_LIMIT_MAX_REQUESTS) {
+apps/api/src/ingestion/admin-rate-limit.ts:32:      const remainingMs = ADMIN_RATE_LIMIT_WINDOW_MS - (timestamp - existing.windowStart);
+apps/api/src/ingestion/admin-ingest.controller.ts:8:import { FixedWindowRateLimiter } from "./admin-rate-limit.js";
+apps/api/src/ingestion/admin-ingest.controller.ts:17:    @Inject(FixedWindowRateLimiter) private readonly rateLimiter: FixedWindowRateLimiter,
+apps/api/src/ingestion/admin-ingest.controller.ts:26:    const limit = this.rateLimiter.consume(request.ip ?? "unknown");
+apps/api/src/app.module.ts:15:import { FixedWindowRateLimiter } from "./ingestion/admin-rate-limit.js";
+apps/api/src/app.module.ts:57:          provide: FixedWindowRateLimiter,
+apps/api/src/app.module.ts:58:          useFactory: () => new FixedWindowRateLimiter(options.now),
+(solo rate limit del endpoint admin; sin rate limit de Generación/Demo/BYOK ni trust proxy)
+
+$ test -d evals && echo evals-present || echo evals-absent
+evals-absent
+
+$ grep -RIn --exclude-dir=node_modules -E 'evals:check|evals:real|evals-real' package.json apps/api/package.json apps/web/package.json packages/contracts/package.json .github/workflows/ci.yml
+sin coincidencias
+
+$ test -e verification/evidence/nucleo-rag/api-smoke.json; test -e verification/evidence/nucleo-rag/interrogate.md
+verification/evidence/nucleo-rag/api-smoke.json=absent
+verification/evidence/nucleo-rag/interrogate.md=absent
+
+$ grep -n 'node_modules\|\.cache' .gitignore
+2:node_modules/
+14:.cache/
+
+$ grep -nE 'const DEFAULT_(CHUNK_SIZE|CHUNK_OVERLAP|TOP_K|LLM_TIMEOUT_MS|EMBEDDINGS_TIMEOUT_MS|MAX_TICKETS|MAX_OUTPUT_TOKENS|LLM_MODEL)|booleanFlagSchema|appEnvSchema|llmProviderSchema|embeddingsProviderSchema|CHUNK_OVERLAP_RANGE_ERROR|cannot be true in production|must be fake in test|OPENROUTER_API_KEY_DEMO is required|ADMIN_INGEST_TOKEN is required' apps/api/src/config/env.ts
+66:const DEFAULT_LLM_MODEL = "google/gemma-4-26b-a4b-it:free";
+67:const DEFAULT_CHUNK_SIZE = 500;
+68:const DEFAULT_CHUNK_OVERLAP = 75;
+69:const DEFAULT_TOP_K = 5;
+70:const DEFAULT_LLM_TIMEOUT_MS = 45000;
+71:const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10000;
+72:const DEFAULT_MAX_TICKETS = 8;
+73:const DEFAULT_MAX_OUTPUT_TOKENS = 3500;
+79:const CHUNK_OVERLAP_RANGE_ERROR = "CHUNK_OVERLAP must be less than CHUNK_SIZE";
+89:const appEnvSchema = z
+124:const booleanFlagSchema = z
+129:const llmProviderSchema = z
+133:const embeddingsProviderSchema = z
+266:    APP_ENV: appEnvSchema,
+268:    GENERATION_ENABLED: booleanFlagSchema,
+269:    DEMO_KEY_ENABLED: booleanFlagSchema,
+270:    BYOK_ENABLED: booleanFlagSchema,
+271:    ADMIN_INGEST_ENABLED: booleanFlagSchema,
+272:    LLM_PROVIDER: llmProviderSchema,
+273:    EMBEDDINGS_PROVIDER: embeddingsProviderSchema,
+308:          message: "ADMIN_INGEST_ENABLED cannot be true in production",
+318:          message: "LLM_PROVIDER must be fake in test",
+325:          message: "EMBEDDINGS_PROVIDER must be fake in test",
+338:        message: CHUNK_OVERLAP_RANGE_ERROR,
+351:          "OPENROUTER_API_KEY_DEMO is required when GENERATION_ENABLED is true and LLM_PROVIDER is openrouter",
+359:        message: "ADMIN_INGEST_TOKEN is required when ADMIN_INGEST_ENABLED is true",
+env.spec.ts: 21 tests en verde dentro de API 26/222 (defaults, flags, límites, reglas de claves, producción/test, `OPENROUTER_API_KEY_EMBEDDINGS`, ADMIN en producción, APP_CONFIG congelado).
+
+$ node -e '... extraer valores de local-model-benchmark.json ...'
+{
+  "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+  "revision": "d0638e6c9b1f30388df3fd3187951b547c422883",
+  "architecture": "ModernBertModel",
+  "pooling": "cls",
+  "dimension": 384,
+  "quantization": "q8",
+  "license": "Apache-2.0",
+  "hashesVerified": true,
+  "files": 7,
+  "peakRssMb": 391.27,
+  "maxPeakRssMb": 400,
+  "rssMarginMb": 8.73,
+  "loadAndFirstEmbeddingMs": 17898.88,
+  "maxLoadAndFirstEmbeddingMs": 30000,
+  "timeMarginMs": 12101.12,
+  "dimensionVerified": true,
+  "normalizedL2": true,
+  "noPrefixesVerified": true,
+  "deterministic": true,
+  "passed": true
+}
+
+$ grep -n '20aca83' docs/adr/0003-openrouter-ia-y-secretos.md docs/security/threat-model.md
+docs/adr/0003-openrouter-ia-y-secretos.md:153: ... HEAD de la slice al documentar era `20aca830ad3206392931d10cf626383b98e04934` ...
+docs/security/threat-model.md:7: ... HEAD de la slice al documentar `20aca830ad3206392931d10cf626383b98e04934` ...
+docs/security/threat-model.md:147: ... HEAD de la slice al documentar era `20aca830ad3206392931d10cf626383b98e04934` ...
+(Referencias en ADR-0003 y threat model a HEAD 20aca83; HEAD actual 52c4181. Documentado como deuda documental en ticket-14-review.md.)
+
+$ grep -nE 'evals|PENDIENTE|pendientes' CONSTRAINTS.md (extracto)
+37:## Umbrales de producto pre-registrados (pendientes hasta `evals`)
+39:... En `fundaciones` no existe `evals/`, no existen los scripts `evals:check` ni `evals:real` ...
+44:... `verificador de citas en runtime y tests (`nucleo-rag`)` | **PENDIENTE:** comando de evals y verificador de citas aún no implementados |
+(Texto de pendientes de evals conservado; documentado como deuda documental.)
+
+$ grep -n 'borrador de la slice' SECURITY.md
+3:Este documento es un borrador de la slice `fundaciones` y se completa en `endurecimiento-demo`. ...
+
+$ grep -nE '1536|EMBEDDINGS_MODEL|OPENROUTER_API_KEY_EMBEDDINGS|embeddings pagos|EMBEDDINGS_PRICE_PER_MTOK' WORKFLOW.md (extracto)
+632: ... `EMBEDDINGS_MODEL` ... (spec de evals §10.3/ADR-0006)
+719: ... `EMBEDDINGS_PRICE_PER_MTOK` ... (contabilidad de uso §10.5)
+851: ... `OPENROUTER_API_KEY_EMBEDDINGS` ... `EMBEDDINGS_MODEL=openai/text-embedding-3-small` ... dimensión 1536 ... (§10.6)
+864: ... chunks con dimensión 1536 ... (G6)
+967: ... ingesta real idempotente (1536 dims) ... (G6)
+(Menciones diferidas a sus slices; documentadas como riesgo.)
+
+## Gitleaks local read-only
+
+$ git merge-base origin/main HEAD
+6a2a7c9991a3f5574810661efad6843b749dc133
+
+$ LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu /tmp/opencode/gitleaks-8.24.3/gitleaks git --no-banner --redact --log-opts="--no-merges --first-parent $(git merge-base origin/main HEAD)^..HEAD" .
+11:40PM INF 28 commits scanned.
+11:40PM INF scanned ~1620551 bytes (1.62 MB) in 448ms
+11:40PM INF no leaks found
+gitleaks_exit=0
+
+## Integridad Git antes de escribir
+
+$ git show --check HEAD
+commit 52c4181d16ae5a8beafcf914e11c731dc9e41bbb
+    docs(nucleo-rag): clarify ticket 13 evidence and Render status
+git_show_check_exit=0
+
+$ git diff --check
+git_diff_check_exit=0
+
+$ git diff --exit-code -- package-lock.json
+lock_exit=0
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent
+
+## Estado final tras escribir los 5 archivos del ticket
+
+$ npx prettier --write verification/evidence/nucleo-rag/ticket-14-review.md verification/evidence/nucleo-rag/g2-checklist.md
+(se ejecutó solo sobre esos 2 archivos; no se formatearon otros archivos)
+
+$ npm run lint   # re-ejecutado sobre el árbol final
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ git show --check HEAD
+commit 52c4181d16ae5a8beafcf914e11c731dc9e41bbb
+    docs(nucleo-rag): clarify ticket 13 evidence and Render status
+git_show_check_exit=0
+
+$ git diff --check
+git_diff_check_exit=0
+
+$ git diff --exit-code -- package-lock.json
+lock_exit=0
+
+$ git status --short
+ M .scratch/SPRINT.md
+ M .scratch/nucleo-rag/issues/14-verificacion-integral-g2.md
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/g2-checklist.md
+?? verification/evidence/nucleo-rag/ticket-14-checks.txt
+?? verification/evidence/nucleo-rag/ticket-14-review.md
+
+Explicación del estado: la línea base solo mostraba las dos entradas preexistentes `?? .audit/` y `?? scripts/w2-deploy-wizard.sh`; el estado final contiene exactamente los 5 archivos permitidos del ticket 14 (2 modificados y 3 nuevos) más esas dos entradas preexistentes. No se tocaron `.audit/` ni `scripts/w2-deploy-wizard.sh`, no se hicieron commit, push, amend, rebase ni reset.
+
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent

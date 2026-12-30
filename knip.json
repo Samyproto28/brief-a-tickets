@@ -8,10 +8,16 @@
       "entry": [
         "src/config/index.ts",
         "src/logging/index.ts",
+        "src/embeddings/index.ts",
+        "src/embeddings/benchmark-embeddings-model.ts",
+        "src/llm/index.ts",
+        "src/generation/index.ts",
+        "src/ingestion/index.ts",
         "src/**/*.spec.ts",
-        "test/**/*.spec.ts"
+        "test/**/*.spec.ts",
+        "scripts/**/*.ts"
       ],
-      "project": ["src/**/*.ts", "test/**/*.ts"]
+      "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
     },
     "packages/contracts": {
       "project": ["src/**/*.ts"]

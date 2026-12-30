@@ -7,7 +7,13 @@ import { AppModule, type AppModuleOptions } from "./app.module.js";
 import type { AppConfig } from "./config/index.js";
 import { ApiExceptionFilter } from "./http/api-exception.filter.js";
 import { featureGateMiddleware } from "./http/feature-gate.middleware.js";
-import { createJsonBodyErrorHandler, JSON_BODY_LIMIT_BYTES } from "./http/json-body.js";
+import {
+  createJsonBodyErrorHandler,
+  isNonJsonRequestBody,
+  JSON_BODY_LIMIT_BYTES,
+} from "./http/json-body.js";
+import { adminGuardMiddleware } from "./ingestion/admin-guard.middleware.js";
+import { FixedWindowRateLimiter } from "./ingestion/admin-rate-limit.js";
 import {
   createHttpRequestLoggerMiddleware,
   createJsonLogger,
@@ -30,6 +36,7 @@ export async function createApp(
     },
   );
   const logger = options.logger ?? createJsonLogger();
+  const rateLimiter = app.get(FixedWindowRateLimiter);
   app.use(helmet());
   app.enableCors({
     origin: [...config.webOrigins],
@@ -37,6 +44,8 @@ export async function createApp(
   });
   app.use(createHttpRequestLoggerMiddleware(logger));
   app.use(featureGateMiddleware(config));
+  app.use(adminGuardMiddleware(config, rateLimiter));
+  app.useBodyParser("raw", { limit: JSON_BODY_LIMIT_BYTES, type: isNonJsonRequestBody });
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT_BYTES, strict: true });
   app.use(createJsonBodyErrorHandler());
   app.useGlobalFilters(new ApiExceptionFilter());

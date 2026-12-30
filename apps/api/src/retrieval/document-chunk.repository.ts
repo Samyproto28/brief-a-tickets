@@ -7,6 +7,11 @@ export interface PersistableChunk extends ChunkDraft {
   readonly embedding: readonly number[];
 }
 
+export interface SourceChunkGroup {
+  readonly source: string;
+  readonly chunks: readonly PersistableChunk[];
+}
+
 export interface RetrievedChunk {
   readonly chunkId: string;
   readonly source: string;
@@ -17,7 +22,14 @@ export interface RetrievedChunk {
 
 const INVALID_EMBEDDING_ERROR = "Invalid embedding vector";
 const INVALID_TOP_K_ERROR = "Invalid top K";
-const REPLACE_SOURCE_TRANSACTION_TIMEOUT_MS = 30_000;
+const CORPUS_REPLACEMENT_LOCK_KEY = "DocumentChunk:corpus-replacement";
+const INSERT_BATCH_SIZE = 1000;
+const TRANSACTION_MAX_WAIT_MS = 30_000;
+const TRANSACTION_TIMEOUT_MS = 120_000;
+const CORPUS_TRANSACTION_OPTIONS = {
+  maxWait: TRANSACTION_MAX_WAIT_MS,
+  timeout: TRANSACTION_TIMEOUT_MS,
+} as const;
 
 interface PreparedChunk {
   readonly chunkId: string;
@@ -27,58 +39,48 @@ interface PreparedChunk {
   readonly embedding: string;
 }
 
+interface PreparedGroup {
+  readonly source: string;
+  readonly chunks: readonly PreparedChunk[];
+}
+
 export class DocumentChunkRepository {
   constructor(private readonly database: LazyPrisma) {}
 
   async replaceSource(source: string, chunks: readonly PersistableChunk[]): Promise<number> {
     const prepared = chunks.map((chunk) => prepareChunk(chunk));
 
-    return this.database.getClient().$transaction(
-      async (transaction) => {
-        await transaction.$executeRaw`
-        SELECT pg_advisory_xact_lock(hashtextextended(${source}, 0))
-      `;
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      return replaceSourceInTransaction(transaction, source, prepared);
+    }, CORPUS_TRANSACTION_OPTIONS);
+  }
 
-        await transaction.$executeRaw`
-        DELETE FROM "DocumentChunk"
-        WHERE "source" = ${source}
-      `;
+  async replaceCorpus(groups: readonly SourceChunkGroup[]): Promise<number> {
+    const preparedGroups = groups.map((group): PreparedGroup => ({
+      source: group.source,
+      chunks: group.chunks.map((chunk) => prepareChunk(chunk)),
+    }));
 
-        if (prepared.length > 0) {
-          const rows = prepared.map(
-            (chunk) => Prisma.sql`(
-            ${chunk.chunkId},
-            ${source},
-            ${chunk.heading},
-            ${chunk.content},
-            ${chunk.contentHash},
-            ${chunk.embedding}::vector
-          )`,
-          );
-          await transaction.$executeRaw`
-          INSERT INTO "DocumentChunk" ("chunkId", "source", "heading", "content", "contentHash", "embedding")
-          VALUES ${Prisma.join(rows)}
-        `;
-        }
-
-        return prepared.length;
-      },
-      { timeout: REPLACE_SOURCE_TRANSACTION_TIMEOUT_MS },
-    );
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      let inserted = 0;
+      for (const group of preparedGroups) {
+        inserted += await replaceSourceInTransaction(transaction, group.source, group.chunks);
+      }
+      await deleteSourcesNotInTransaction(
+        transaction,
+        preparedGroups.map((group) => group.source),
+      );
+      return inserted;
+    }, CORPUS_TRANSACTION_OPTIONS);
   }
 
   async deleteSourcesNotIn(sources: readonly string[]): Promise<number> {
-    const prisma = this.database.getClient();
-    if (sources.length === 0) {
-      return prisma.$executeRaw`
-        DELETE FROM "DocumentChunk"
-      `;
-    }
-
-    return prisma.$executeRaw`
-      DELETE FROM "DocumentChunk"
-      WHERE "source" NOT IN (${Prisma.join(sources)})
-    `;
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      return deleteSourcesNotInTransaction(transaction, sources);
+    }, CORPUS_TRANSACTION_OPTIONS);
   }
 
   async searchByEmbedding(
@@ -115,6 +117,59 @@ export class DocumentChunkRepository {
 
     return rows.map(retrievedRowToChunk).sort(compareRetrievedChunks);
   }
+}
+
+async function acquireCorpusReplacementLock(transaction: Prisma.TransactionClient): Promise<void> {
+  await transaction.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${CORPUS_REPLACEMENT_LOCK_KEY}, 0))
+  `;
+}
+
+async function replaceSourceInTransaction(
+  transaction: Prisma.TransactionClient,
+  source: string,
+  prepared: readonly PreparedChunk[],
+): Promise<number> {
+  await transaction.$executeRaw`
+    DELETE FROM "DocumentChunk"
+    WHERE "source" = ${source}
+  `;
+
+  for (let offset = 0; offset < prepared.length; offset += INSERT_BATCH_SIZE) {
+    const batch = prepared.slice(offset, offset + INSERT_BATCH_SIZE);
+    const rows = batch.map(
+      (chunk) => Prisma.sql`(
+        ${chunk.chunkId},
+        ${source},
+        ${chunk.heading},
+        ${chunk.content},
+        ${chunk.contentHash},
+        ${chunk.embedding}::vector
+      )`,
+    );
+    await transaction.$executeRaw`
+      INSERT INTO "DocumentChunk" ("chunkId", "source", "heading", "content", "contentHash", "embedding")
+      VALUES ${Prisma.join(rows)}
+    `;
+  }
+
+  return prepared.length;
+}
+
+async function deleteSourcesNotInTransaction(
+  transaction: Prisma.TransactionClient,
+  sources: readonly string[],
+): Promise<number> {
+  if (sources.length === 0) {
+    return transaction.$executeRaw`
+      DELETE FROM "DocumentChunk"
+    `;
+  }
+
+  return transaction.$executeRaw`
+    DELETE FROM "DocumentChunk"
+    WHERE "source" NOT IN (${Prisma.join(sources)})
+  `;
 }
 
 async function fetchNearestChunks(
@@ -174,18 +229,26 @@ function serializeVector(embedding: readonly number[]): string {
   }
 
   const components: string[] = [];
-  let hasNonZeroComponent = false;
-  for (const value of embedding) {
+  let hasNonZeroFloat32Component = false;
+  for (let index = 0; index < EMBEDDING_DIMENSION; index += 1) {
+    if (!Object.hasOwn(embedding, index)) {
+      throw new RangeError(INVALID_EMBEDDING_ERROR);
+    }
+    const value: unknown = embedding[index];
     if (typeof value !== "number" || !Number.isFinite(value)) {
       throw new RangeError(INVALID_EMBEDDING_ERROR);
     }
-    if (value !== 0) {
-      hasNonZeroComponent = true;
+    const float32Value = Math.fround(value);
+    if (!Number.isFinite(float32Value)) {
+      throw new RangeError(INVALID_EMBEDDING_ERROR);
+    }
+    if (float32Value !== 0) {
+      hasNonZeroFloat32Component = true;
     }
     components.push(String(value));
   }
 
-  if (!hasNonZeroComponent) {
+  if (!hasNonZeroFloat32Component) {
     throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 

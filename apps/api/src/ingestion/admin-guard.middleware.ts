@@ -16,15 +16,15 @@ export function adminGuardMiddleware(
       return;
     }
 
-    if (!isAuthorizedBearer(req.headers.authorization, config.admin.token)) {
-      sendError(res, "UNAUTHORIZED");
-      return;
-    }
-
     const limit = rateLimiter.consume(req.ip ?? "unknown");
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       sendError(res, "RATE_LIMITED");
+      return;
+    }
+
+    if (!isAuthorizedBearer(req.headers.authorization, config.admin.token)) {
+      sendError(res, "UNAUTHORIZED");
       return;
     }
 

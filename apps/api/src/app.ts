@@ -11,6 +11,7 @@ import {
   createJsonBodyErrorHandler,
   isNonJsonRequestBody,
   JSON_BODY_LIMIT_BYTES,
+  parseObsTextJsonBody,
 } from "./http/json-body.js";
 import { adminGuardMiddleware } from "./ingestion/admin-guard.middleware.js";
 import { FixedWindowRateLimiter } from "./ingestion/admin-rate-limit.js";
@@ -47,6 +48,7 @@ export async function createApp(
   app.use(adminGuardMiddleware(config, rateLimiter));
   app.useBodyParser("raw", { limit: JSON_BODY_LIMIT_BYTES, type: isNonJsonRequestBody });
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT_BYTES, strict: true });
+  app.use(parseObsTextJsonBody());
   app.use(createJsonBodyErrorHandler());
   app.useGlobalFilters(new ApiExceptionFilter());
   return app;

@@ -371,6 +371,30 @@ function farVector(index: number): readonly number[] {
   return vector;
 }
 
+interface InvalidVectorVariant {
+  readonly name: string;
+  readonly vector: () => readonly number[];
+}
+
+function filledVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function sparseVector(): readonly number[] {
+  const vector = new Array<number>(EMBEDDING_DIMENSION);
+  vector[0] = 1;
+  return vector;
+}
+
+const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
+  { name: "float32 overflow 1e39", vector: () => filledVector(1e39) },
+  { name: "float32 overflow 1e308", vector: () => filledVector(1e308) },
+  { name: "float32 underflow 1e-50", vector: () => filledVector(1e-50) },
+  { name: "float32 underflow Number.MIN_VALUE", vector: () => filledVector(Number.MIN_VALUE) },
+  { name: "sparse vector with holes", vector: () => sparseVector() },
+  { name: "zero vector", vector: () => filledVector(0) },
+];
+
 function largeChunkSet(
   source: string,
   prefix: string,
@@ -1307,38 +1331,46 @@ describe("POST /api/generations failure mapping", () => {
     assertSafeLogs(lines, [quoteForChunk(chunk), contentFragment(chunk)]);
   }, 60_000);
 
-  it("maps a zero-normalization vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM", async () => {
-    await seedCorpus();
-    const zeroVector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
-    const embeddingsProvider = new LocalEmbeddingsProvider({
-      getRuntime: async () => ({ embed: async (texts) => texts.map(() => zeroVector) }),
-    });
-    const llm = new RecordingLlmProvider();
-    const { app, lines } = await bootApp({ llmProvider: llm, embeddingsProvider });
+  it.each(INVALID_VECTOR_VARIANTS)(
+    "maps a $name vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM",
+    async ({ vector }) => {
+      await seedCorpus();
+      const rowsBefore = await snapshotChunkRows();
+      const embeddingsProvider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector()) }),
+      });
+      const llm = new RecordingLlmProvider();
+      const { app, lines } = await bootApp({ llmProvider: llm, embeddingsProvider });
 
-    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
-    expect(response.status).toBe(502);
-    expectStaticError(response, "PROVIDER_ERROR", "Provider error");
-    expectNoLeaks(response.text, [
-      BRIEF_SENTINEL,
-      "ProviderError",
-      "RangeError",
-      "Invalid embedding vector",
-      "invalid_vector",
-      "stack",
-      "tickets",
-      "sources",
-    ]);
-    expect(llm.requests).toHaveLength(0);
+      const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+      expect(response.status).toBe(502);
+      expectStaticError(response, "PROVIDER_ERROR", "Provider error");
+      expectNoLeaks(response.text, [
+        BRIEF_SENTINEL,
+        "ProviderError",
+        "Prisma",
+        "P2010",
+        "RangeError",
+        "Invalid embedding vector",
+        "invalid_vector",
+        "stack",
+        "tickets",
+        "sources",
+      ]);
+      expect(llm.requests).toHaveLength(0);
+      expect(await snapshotChunkRows()).toEqual(rowsBefore);
 
-    await waitForLogs(lines, 1);
-    assertSafeLogs(lines, [
-      "ProviderError",
-      "RangeError",
-      "Invalid embedding vector",
-      "invalid_vector",
-    ]);
-  }, 30_000);
+      await waitForLogs(lines, 1);
+      assertSafeLogs(lines, [
+        "ProviderError",
+        "P2010",
+        "RangeError",
+        "Invalid embedding vector",
+        "invalid_vector",
+      ]);
+    },
+    30_000,
+  );
 
   it("returns 503 SERVICE_UNAVAILABLE without calling the LLM when retrieval finds no chunks", async () => {
     expect(await snapshotChunkRows()).toEqual([]);

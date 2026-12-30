@@ -16,6 +16,7 @@ import {
   FixedWindowRateLimiter,
 } from "../../src/ingestion/admin-rate-limit.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
+import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 
 const UNREACHABLE_DATABASE_URL =
   "postgresql://brief_a_tickets:brief_a_tickets@127.0.0.1:1/brief_a_tickets";
@@ -380,7 +381,7 @@ describe("JSON body boundary", () => {
 });
 
 describe("admin rate limiting", () => {
-  it("rate limits valid-token requests after auth, ignores X-Forwarded-For and resets with the injected clock", async () => {
+  it("rate limits valid-token requests, ignores X-Forwarded-For and resets with the injected clock", async () => {
     let now = 1_000_000;
     const { app, lines } = await boot(adminConfig(), { now: () => now });
     const server = app.getHttpServer();
@@ -388,18 +389,8 @@ describe("admin rate limiting", () => {
     for (let index = 0; index < 5; index += 1) {
       const response = await request(server)
         .post("/api/admin/ingest")
-        .set("X-Forwarded-For", `203.0.113.${index + 1}`)
-        .set("Content-Type", "application/json")
-        .send("{broken SENTINEL_UNAUTHORIZED_MALFORMED");
-      expect(response.status).toBe(401);
-      assertStaticError(response.body, "UNAUTHORIZED", "Unauthorized");
-    }
-
-    for (let index = 0; index < 5; index += 1) {
-      const response = await request(server)
-        .post("/api/admin/ingest")
         .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
-        .set("X-Forwarded-For", `198.51.100.${index + 1}`)
+        .set("X-Forwarded-For", `203.0.113.${index + 1}`)
         .set("Content-Type", "application/json")
         .send("{broken SENTINEL_BURST");
       expect(response.status).toBe(400);
@@ -409,7 +400,7 @@ describe("admin rate limiting", () => {
     const denied = await request(server)
       .post("/api/admin/ingest")
       .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
-      .set("X-Forwarded-For", "192.0.2.200")
+      .set("X-Forwarded-For", "198.51.100.200")
       .set("Content-Type", "application/json")
       .send("{broken SENTINEL_DENIED");
     expect(denied.status).toBe(429);
@@ -417,9 +408,9 @@ describe("admin rate limiting", () => {
     expect(getRetryAfter(denied.headers)).toBe(60);
     expectNoLeaks(denied.text, [
       ADMIN_TOKEN,
-      "192.0.2.200",
-      "198.51.100",
+      "198.51.100.200",
       "203.0.113",
+      "192.0.2",
       "Bearer",
       "SENTINEL_DENIED",
     ]);
@@ -450,14 +441,14 @@ describe("admin rate limiting", () => {
       .set("Content-Type", "application/json")
       .send("{broken SENTINEL_DENIED_AGAIN");
     expect(deniedAgain.status).toBe(429);
+    assertStaticError(deniedAgain.body, "RATE_LIMITED", "Rate limited");
     expect(getRetryAfter(deniedAgain.headers)).toBe(60);
 
-    await waitForLogLines(lines, 18);
+    await waitForLogLines(lines, 13);
     assertSafeLogs(lines, [
       "203.0.113",
       "198.51.100",
       "192.0.2",
-      "SENTINEL_UNAUTHORIZED_MALFORMED",
       "SENTINEL_BURST",
       "SENTINEL_DENIED",
       "SENTINEL_PARTIAL",
@@ -493,68 +484,182 @@ describe("admin rate limiting", () => {
     assertSafeLogs(lines, [ADMIN_TOKEN, "Bearer"]);
   });
 
-  it("rejects missing or invalid tokens before the parser and does not consume rate limit quota", async () => {
-    const { app, lines } = await boot(adminConfig(), { now: () => 1_000_000 });
+  it("consumes quota for missing and invalid tokens and returns 429 after five attempts", async () => {
+    let now = 1_000_000;
+    const { app, lines } = await boot(adminConfig(), { now: () => now });
+    const server = app.getHttpServer();
+    const cases: readonly {
+      readonly authorization?: string;
+      readonly sentinel: string;
+    }[] = [
+      { sentinel: "SENTINEL_N4_MISSING_TOKEN" },
+      { authorization: `Bearer ${OTHER_TOKEN}`, sentinel: "SENTINEL_N4_INVALID_TOKEN" },
+    ];
+
+    for (const testCase of cases) {
+      for (let index = 0; index < 5; index += 1) {
+        const req = request(server)
+          .post("/api/admin/ingest")
+          .set("Content-Type", "application/json")
+          .send(`{broken ${testCase.sentinel}`);
+        if (testCase.authorization !== undefined) {
+          req.set("Authorization", testCase.authorization);
+        }
+        const response = await req;
+        expect(response.status).toBe(401);
+        assertStaticError(response.body, "UNAUTHORIZED", "Unauthorized");
+        expectNoLeaks(response.text, [
+          ADMIN_TOKEN,
+          OTHER_TOKEN,
+          testCase.sentinel,
+          "Bearer",
+          "stack",
+        ]);
+      }
+
+      const deniedReq = request(server)
+        .post("/api/admin/ingest")
+        .set("Content-Type", "application/json")
+        .send(`{broken ${testCase.sentinel}`);
+      if (testCase.authorization !== undefined) {
+        deniedReq.set("Authorization", testCase.authorization);
+      }
+      const denied = await deniedReq;
+      expect(denied.status).toBe(429);
+      assertStaticError(denied.body, "RATE_LIMITED", "Rate limited");
+      expect(getRetryAfter(denied.headers)).toBe(60);
+      expectNoLeaks(denied.text, [ADMIN_TOKEN, OTHER_TOKEN, testCase.sentinel, "Bearer"]);
+
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+    }
+
+    const afterReset = await request(server)
+      .post("/api/admin/ingest")
+      .set("Content-Type", "application/json")
+      .send("{broken SENTINEL_N4_MISSING_RESET");
+    expect(afterReset.status).toBe(401);
+    assertStaticError(afterReset.body, "UNAUTHORIZED", "Unauthorized");
+
+    await waitForLogLines(lines, 13);
+    assertSafeLogs(lines, [
+      "SENTINEL_N4_MISSING_TOKEN",
+      "SENTINEL_N4_INVALID_TOKEN",
+      "SENTINEL_N4_MISSING_RESET",
+    ]);
+  });
+
+  it("rejects invalid tokens with malformed or oversized bodies before the parser and enforces bursts after reset", async () => {
+    let now = 1_000_000;
+    const { app, lines } = await boot(adminConfig(), { now: () => now });
     const server = app.getHttpServer();
     const oversized = JSON.stringify({ payload: "x".repeat(JSON_BODY_LIMIT_BYTES) });
-
-    const unauthorizedResponses = [
-      await request(server)
-        .post("/api/admin/ingest")
-        .set("Content-Type", "application/json")
-        .send("{broken SENTINEL_UNAUTH_A"),
-      await request(server)
-        .post("/api/admin/ingest")
-        .set("Authorization", `Bearer ${OTHER_TOKEN}`)
-        .set("Content-Type", "application/json")
-        .send(oversized),
-      await request(server)
-        .post("/API/ADMIN/INGEST/")
-        .set("Content-Type", "text/plain")
-        .send("x".repeat(JSON_BODY_LIMIT_BYTES + 10)),
-      await request(server)
-        .post("/api/admin/ingest")
-        .set("Content-Type", "application/json")
-        .send(oversized),
+    const unauthorizedCases: readonly (() => request.Test)[] = [
+      () =>
+        request(server)
+          .post("/api/admin/ingest")
+          .set("Content-Type", "application/json")
+          .send("{broken SENTINEL_N4_UNAUTH_MALFORMED"),
+      () =>
+        request(server)
+          .post("/api/admin/ingest")
+          .set("Content-Type", "application/json")
+          .send(oversized),
+      () =>
+        request(server)
+          .post("/api/admin/ingest")
+          .set("Authorization", `Bearer ${OTHER_TOKEN}`)
+          .set("Content-Type", "application/json")
+          .send("{broken SENTINEL_N4_INVALID_MALFORMED"),
+      () =>
+        request(server)
+          .post("/api/admin/ingest")
+          .set("Authorization", `Bearer ${OTHER_TOKEN}`)
+          .set("Content-Type", "application/json")
+          .send(oversized),
+      () =>
+        request(server)
+          .post("/API/ADMIN/INGEST/")
+          .set("Content-Type", "text/plain")
+          .send("x".repeat(JSON_BODY_LIMIT_BYTES + 10)),
     ];
-    for (const response of unauthorizedResponses) {
+
+    for (const send of unauthorizedCases) {
+      const response = await send();
       expect(response.status).toBe(401);
       assertStaticError(response.body, "UNAUTHORIZED", "Unauthorized");
       expectNoLeaks(response.text, [
         ADMIN_TOKEN,
         OTHER_TOKEN,
-        "SENTINEL_UNAUTH_A",
+        "SENTINEL_N4_UNAUTH_MALFORMED",
+        "SENTINEL_N4_INVALID_MALFORMED",
         "Payload too large",
         "Bad request",
         "Bearer",
+        "SyntaxError",
+        "stack",
       ]);
     }
 
+    const validAfterInvalid = await request(server)
+      .post("/api/admin/ingest")
+      .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
+      .set("Content-Type", "application/json")
+      .send("{broken SENTINEL_N4_VALID_AFTER_INVALID");
+    expect(validAfterInvalid.status).toBe(429);
+    assertStaticError(validAfterInvalid.body, "RATE_LIMITED", "Rate limited");
+    expect(getRetryAfter(validAfterInvalid.headers)).toBe(60);
+    expectNoLeaks(validAfterInvalid.text, [
+      ADMIN_TOKEN,
+      "Bearer",
+      "SENTINEL_N4_VALID_AFTER_INVALID",
+      "stack",
+    ]);
+
+    now += ADMIN_RATE_LIMIT_WINDOW_MS;
     for (let index = 0; index < 5; index += 1) {
       const response = await request(server)
         .post("/api/admin/ingest")
         .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
         .set("Content-Type", "application/json")
-        .send("{broken SENTINEL_QUOTA_AFTER_UNAUTH");
+        .send("{broken SENTINEL_N4_MALFORMED_BURST");
       expect(response.status).toBe(400);
       assertStaticError(response.body, "BAD_REQUEST", "Bad request");
     }
-    const denied = await request(server)
+    const malformedDenied = await request(server)
       .post("/api/admin/ingest")
       .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
       .set("Content-Type", "application/json")
-      .send("{broken SENTINEL_QUOTA_DENIED");
-    expect(denied.status).toBe(429);
-    assertStaticError(denied.body, "RATE_LIMITED", "Rate limited");
-    expect(getRetryAfter(denied.headers)).toBe(60);
+      .send("{broken SENTINEL_N4_MALFORMED_DENIED");
+    expect(malformedDenied.status).toBe(429);
+    assertStaticError(malformedDenied.body, "RATE_LIMITED", "Rate limited");
+    expect(getRetryAfter(malformedDenied.headers)).toBe(60);
 
-    await waitForLogLines(lines, 10);
+    now += ADMIN_RATE_LIMIT_WINDOW_MS;
+    for (let index = 0; index < 5; index += 1) {
+      const response = await request(server)
+        .post("/api/admin/ingest")
+        .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
+        .set("Content-Type", "application/json")
+        .send(oversized);
+      expect(response.status).toBe(413);
+      assertStaticError(response.body, "PAYLOAD_TOO_LARGE", "Payload too large");
+    }
+    const oversizedDenied = await request(server)
+      .post("/api/admin/ingest")
+      .set("Authorization", `Bearer ${ADMIN_TOKEN}`)
+      .set("Content-Type", "application/json")
+      .send(oversized);
+    expect(oversizedDenied.status).toBe(429);
+    assertStaticError(oversizedDenied.body, "RATE_LIMITED", "Rate limited");
+    expect(getRetryAfter(oversizedDenied.headers)).toBe(60);
+
+    await waitForLogLines(lines, 18);
     assertSafeLogs(lines, [
-      ADMIN_TOKEN,
-      OTHER_TOKEN,
-      "SENTINEL_UNAUTH_A",
-      "SENTINEL_QUOTA_AFTER_UNAUTH",
-      "SENTINEL_QUOTA_DENIED",
+      "SENTINEL_N4_UNAUTH_MALFORMED",
+      "SENTINEL_N4_INVALID_MALFORMED",
+      "SENTINEL_N4_VALID_AFTER_INVALID",
+      "SENTINEL_N4_MALFORMED_BURST",
+      "SENTINEL_N4_MALFORMED_DENIED",
     ]);
   });
 
@@ -843,6 +948,82 @@ describe("admin body limit independent of content type", () => {
     await waitForLogLines(lines, 5);
     assertSafeLogs(lines, ["SENTINEL_F6_OVERSIZED"]);
   });
+
+  it("rejects oversized and malformed raw bodies for obs-text JSON content types without running ingestion", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0",
+      "\u00a0application/json",
+      "application/json\u00a0; charset=utf-8",
+      "application/json\u0080",
+    ];
+    const oversizedBody = JSON.stringify({
+      payload: `SENTINEL_N3_OVERSIZED_${"x".repeat(JSON_BODY_LIMIT_BYTES)}`,
+    });
+    const malformedBody = "{broken SENTINEL_N3_MALFORMED";
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const oversized = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: oversizedBody,
+      });
+      expect(oversized.status).toBe(413);
+      assertStaticError(
+        JSON.parse(oversized.body) as unknown,
+        "PAYLOAD_TOO_LARGE",
+        "Payload too large",
+      );
+      expectNoLeaks(oversized.body, [
+        "SENTINEL_N3_OVERSIZED",
+        "SyntaxError",
+        "stack",
+        "entity.too.large",
+        " at ",
+      ]);
+
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const malformed = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: malformedBody,
+      });
+      expect(malformed.status).toBe(400);
+      assertStaticError(JSON.parse(malformed.body) as unknown, "BAD_REQUEST", "Bad request");
+      expectNoLeaks(malformed.body, [
+        "SENTINEL_N3_MALFORMED",
+        "SyntaxError",
+        "stack",
+        "entity.parse.failed",
+        " at ",
+      ]);
+    }
+    expect(embedCalls).toBe(0);
+
+    await waitForLogLines(lines, contentTypes.length * 2);
+    assertSafeLogs(lines, ["SENTINEL_N3_OVERSIZED", "SENTINEL_N3_MALFORMED"]);
+  }, 30_000);
 });
 
 describe("body parser client error mapping", () => {
@@ -995,12 +1176,13 @@ describe("admin ingestion failures", () => {
         .send("{broken");
       expect(generationDisabled.status).toBe(503);
 
+      let enabledNow = 1_000_000;
       const enabled = await boot(
         adminConfig({
           DATABASE_URL: databaseUrl,
           DIRECT_URL: databaseUrl,
         }),
-        { now: () => 1_000_000 },
+        { now: () => enabledNow },
       );
       const enabledServer = enabled.app.getHttpServer();
       const oversized = JSON.stringify({ payload: "x".repeat(JSON_BODY_LIMIT_BYTES) });
@@ -1020,6 +1202,7 @@ describe("admin ingestion failures", () => {
             .send(oversized)
         ).status,
       ).toBe(401);
+      enabledNow += ADMIN_RATE_LIMIT_WINDOW_MS;
       expect(
         (
           await request(enabledServer)

@@ -291,6 +291,24 @@ describe("DocumentChunkRepository.replaceSource", () => {
     expect(await listChunkIds()).toEqual(chunks.map((entry) => entry.chunkId).sort());
   });
 
+  it.each([5461, 5462])(
+    "replaces a source with %i chunks in bounded insert batches",
+    async (count) => {
+      const source = `corpus/music-saas/bulk-${count}.md`;
+      const prefix = `bulk${count}`;
+      const chunks = largeChunkSet(source, prefix, count, nearVector);
+
+      const inserted = await repository.replaceSource(source, chunks);
+
+      expect(inserted).toBe(count);
+      const ids = await listChunkIds();
+      expect(ids).toHaveLength(count);
+      expect(ids).toContain(`${prefix}-00000`);
+      expect(ids).toContain(`${prefix}-${String(count - 1).padStart(5, "0")}`);
+    },
+    120_000,
+  );
+
   it("allows replacing a source with an empty list", async () => {
     const source = "corpus/music-saas/empty.md";
     await repository.replaceSource(source, [chunk({ chunkId: "remove-me", source })]);

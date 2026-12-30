@@ -124,6 +124,49 @@ describe("DocumentChunkRepository vector validation", () => {
     }
   });
 
+  it("rejects non-float32-representable, underflowing and sparse vectors before touching the database", async () => {
+    const sparse = new Array<number>(EMBEDDING_DIMENSION);
+    sparse[0] = 1;
+    const invalidVectors: readonly (readonly number[])[] = [
+      fillNumbers(1e39),
+      fillNumbers(1e308),
+      fillNumbers(1e-50),
+      fillNumbers(Number.MIN_VALUE),
+      sparse,
+    ];
+
+    for (const embedding of invalidVectors) {
+      const search = createRepository();
+      const searchError = await rejectedError(() =>
+        search.repository.searchByEmbedding(embedding, 5),
+      );
+      expectInvalidEmbeddingError(searchError);
+      expect(search.database.calls).toBe(0);
+
+      const replace = createRepository();
+      const replaceError = await rejectedError(() =>
+        replace.repository.replaceSource("corpus/music-saas/test.md", [chunk({ embedding })]),
+      );
+      expectInvalidEmbeddingError(replaceError);
+      expect(replace.database.calls).toBe(0);
+    }
+  });
+
+  it("validates every corpus group chunk before opening a transaction", async () => {
+    const { repository, database } = createRepository();
+
+    await expect(
+      repository.replaceCorpus([
+        { source: "corpus/music-saas/a.md", chunks: [chunk()] },
+        {
+          source: "corpus/music-saas/b.md",
+          chunks: [chunk({ chunkId: "chunk-2", embedding: unitVector(0).slice(1) })],
+        },
+      ]),
+    ).rejects.toThrow("Invalid embedding vector");
+    expect(database.calls).toBe(0);
+  });
+
   it("validates every chunk before opening a transaction", async () => {
     const { repository, database } = createRepository();
 
@@ -183,6 +226,10 @@ describe("DocumentChunkRepository vector validation", () => {
 });
 
 function fillVector(value: unknown): readonly unknown[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function fillNumbers(value: number): readonly number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
 }
 

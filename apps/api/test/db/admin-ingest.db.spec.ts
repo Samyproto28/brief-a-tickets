@@ -1,4 +1,7 @@
 import "reflect-metadata";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { ingestSummarySchema, type IngestSummary } from "@brief-a-tickets/contracts";
 import request from "supertest";
@@ -8,16 +11,22 @@ import { parseConfig, type AppConfig } from "../../src/config/index.js";
 import { LazyPrisma } from "../../src/database/index.js";
 import {
   EMBEDDING_DIMENSION,
+  FakeEmbeddingsProvider,
   LocalEmbeddingsProvider,
   type EmbeddingsProvider,
 } from "../../src/embeddings/index.js";
+import { JSON_BODY_LIMIT_BYTES } from "../../src/http/json-body.js";
+import { ADMIN_RATE_LIMIT_WINDOW_MS } from "../../src/ingestion/admin-rate-limit.js";
 import {
   chunkDocument,
   defaultCorpusSourceDir,
   loadCorpus,
   type ChunkerOptions,
 } from "../../src/ingestion/index.js";
+import { runIngestCli } from "../../src/ingestion/ingest-cli.js";
+import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
+import { DocumentChunkRepository } from "../../src/retrieval/index.js";
 
 interface StoredRow {
   readonly chunkId: string;
@@ -65,9 +74,48 @@ const BASE_LOG_SECRETS = [
 ] as const;
 const FIXED_LOG_NOW = new Date("2026-12-29T12:00:00.000Z");
 
+interface InvalidVectorVariant {
+  readonly name: string;
+  readonly vector: () => readonly number[];
+}
+
+function filledVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function sparseVector(): readonly number[] {
+  const vector = new Array<number>(EMBEDDING_DIMENSION);
+  vector[0] = 1;
+  return vector;
+}
+
+const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
+  { name: "float32 overflow 1e39", vector: () => filledVector(1e39) },
+  { name: "float32 overflow 1e308", vector: () => filledVector(1e308) },
+  { name: "float32 underflow 1e-50", vector: () => filledVector(1e-50) },
+  { name: "float32 underflow Number.MIN_VALUE", vector: () => filledVector(Number.MIN_VALUE) },
+  { name: "sparse vector with holes", vector: () => sparseVector() },
+  { name: "zero vector", vector: () => filledVector(0) },
+];
+
 const apps: INestApplication[] = [];
+const tempDirs: string[] = [];
 let config: AppConfig;
 let prisma: LazyPrisma;
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "brief-a-tickets-admin-cli-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeSections(dir: string, fileName: string, count: number): void {
+  const content = Array.from(
+    { length: count },
+    (_value, index) => `# Sección ${index + 1}\nContenido sintético de prueba ${index + 1}.`,
+  ).join("\n");
+  writeFileSync(path.join(dir, fileName), content, "utf8");
+}
 
 function databaseEnvironment(): { DATABASE_URL: string; DIRECT_URL: string } {
   const databaseUrl = process.env.DATABASE_URL;
@@ -107,8 +155,9 @@ async function listRows(): Promise<readonly StoredRow[]> {
 
 async function pureChunking(
   chunking: ChunkerOptions,
+  sourceDir: string = defaultCorpusSourceDir(),
 ): Promise<{ readonly summary: IngestSummary; readonly rows: readonly StoredRow[] }> {
-  const documents = await loadCorpus(defaultCorpusSourceDir());
+  const documents = await loadCorpus(sourceDir);
   const rows = sortRows(
     documents.flatMap((document) =>
       chunkDocument(document, chunking).map((draft) => ({
@@ -127,7 +176,11 @@ async function pureChunking(
 }
 
 async function bootApp(
-  options: { readonly embeddingsProvider?: EmbeddingsProvider } = {},
+  options: {
+    readonly embeddingsProvider?: EmbeddingsProvider;
+    readonly now?: () => number;
+    readonly config?: AppConfig;
+  } = {},
 ): Promise<{ app: INestApplication; lines: string[] }> {
   const lines: string[] = [];
   const sink: LogSink = {
@@ -135,9 +188,9 @@ async function bootApp(
       lines.push(line);
     },
   };
-  const app = await createApp(config, {
+  const app = await createApp(options.config ?? config, {
     logger: createJsonLogger({ sink, now: () => FIXED_LOG_NOW }),
-    now: () => 1_000_000,
+    now: options.now ?? (() => 1_000_000),
     embeddingsProvider: options.embeddingsProvider,
   });
   apps.push(app);
@@ -221,6 +274,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await resetChunks();
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(async () => {
@@ -262,6 +318,40 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]);
     await waitAndAssertSafeLogs(lines, 1);
   }, 30_000);
+
+  it("ingests the full fixed Corpus when CHUNK_SIZE=2 produces more than 5462 chunks", async () => {
+    const denseConfig = parseConfig({
+      APP_ENV: "test",
+      LLM_PROVIDER: "fake",
+      EMBEDDINGS_PROVIDER: "fake",
+      ADMIN_INGEST_ENABLED: "true",
+      ADMIN_INGEST_TOKEN: ADMIN_TOKEN,
+      CHUNK_SIZE: "2",
+      CHUNK_OVERLAP: "0",
+      WEB_ORIGIN: "http://localhost:3000",
+      ...databaseEnvironment(),
+    });
+    const { app, lines } = await bootApp({ config: denseConfig });
+    const response = await postIngest(app);
+
+    expect(response.status).toBe(200);
+    const summary = ingestSummarySchema.parse(response.body);
+    const expected = await pureChunking(denseConfig.ingestion);
+    expect(summary).toEqual(expected.summary);
+    expect(summary.chunks).toBeGreaterThan(5462);
+
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect(rows).toHaveLength(summary.chunks);
+    expect([...new Set(rows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
+    expectNoLeaks(response.text, [
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      CLIENT_PATH_SENTINEL,
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    await waitAndAssertSafeLogs(lines, 1);
+  }, 180_000);
 
   it("repeats ingestion idempotently with the same summary, sorted chunkIds and rows", async () => {
     const { app, lines } = await bootApp();
@@ -311,31 +401,253 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     await waitAndAssertSafeLogsWithStatus(lines, 4, 200);
   }, 30_000);
 
-  it("maps a zero-normalization local embeddings vector to 502 PROVIDER_ERROR without writing rows", async () => {
-    const zeroVector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
-    const embeddingsProvider = new LocalEmbeddingsProvider({
-      getRuntime: async () => ({ embed: async (texts) => texts.map(() => zeroVector) }),
-    });
-    const { app, lines } = await bootApp({ embeddingsProvider });
+  it.each(INVALID_VECTOR_VARIANTS)(
+    "maps a $name local embeddings vector to 502 PROVIDER_ERROR without writing rows",
+    async ({ vector }) => {
+      const rowsBefore = await listRows();
+      const embeddingsProvider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector()) }),
+      });
+      const { app, lines } = await bootApp({ embeddingsProvider });
 
+      const response = await postIngest(app);
+      expect(response.status).toBe(502);
+      expect(response.body).toEqual({
+        error: { code: "PROVIDER_ERROR", message: "Provider error" },
+      });
+      expectNoLeaks(response.text, [
+        ADMIN_TOKEN,
+        FORWARDED_IP_SENTINEL,
+        "ProviderError",
+        "Prisma",
+        "P2010",
+        "RangeError",
+        "Invalid embedding vector",
+        "invalid_vector",
+        "stack",
+        CORPUS_CONTENT_SENTINEL,
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
+
+      await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
+    },
+    30_000,
+  );
+
+  it("converges on one complete snapshot when Admin and CLI ingest distinct corpora concurrently", async () => {
+    const cliDir = makeTempDir();
+    writeSections(cliDir, "cli-uno.md", 10);
+    writeSections(cliDir, "cli-dos.md", 6);
+    const expectedAdmin = await pureChunking(config.ingestion);
+    const expectedCli = await pureChunking(config.ingestion, cliDir);
+    expect(expectedAdmin.rows.length).toBeGreaterThan(0);
+    expect(expectedCli.rows.length).toBeGreaterThan(0);
+    const adminSources = new Set(expectedAdmin.rows.map((row) => row.source));
+    const cliSources = new Set(expectedCli.rows.map((row) => row.source));
+    expect(cliSources.size).toBeGreaterThan(0);
+    expect([...cliSources].some((source) => adminSources.has(source))).toBe(false);
+
+    let clock = 1_000_000;
+    const { app, lines } = await bootApp({ now: () => clock });
+    const cliEnv = {
+      APP_ENV: "test",
+      LLM_PROVIDER: "fake",
+      EMBEDDINGS_PROVIDER: "fake",
+      WEB_ORIGIN: "http://localhost:3000",
+      CHUNK_SIZE: String(config.ingestion.chunkSize),
+      CHUNK_OVERLAP: String(config.ingestion.chunkOverlap),
+      ...databaseEnvironment(),
+    };
+    const iterations = 5;
+    for (let iteration = 0; iteration < iterations; iteration += 1) {
+      await resetChunks();
+      clock += 60_000;
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const [response, exitCode] = await Promise.all([
+        postIngest(app),
+        runIngestCli({
+          argv: ["--source", cliDir],
+          env: cliEnv,
+          stdout: (text) => {
+            stdout.push(text);
+          },
+          stderr: (text) => {
+            stderr.push(text);
+          },
+        }),
+      ]);
+
+      expect(response.status).toBe(200);
+      expect(ingestSummarySchema.parse(response.body)).toEqual(expectedAdmin.summary);
+      expect(exitCode).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout).toHaveLength(1);
+      expect(ingestSummarySchema.parse(JSON.parse(stdout.join("")))).toEqual(expectedCli.summary);
+
+      const rows = await listRows();
+      expect(rows.length).toBeGreaterThan(0);
+      expect([expectedAdmin.rows, expectedCli.rows]).toContainEqual(rows);
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, iterations, 200);
+  }, 120_000);
+
+  it("rejects oversized and malformed raw obs-text JSON content types with 413/400 without rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const rowsBefore = await listRows();
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0",
+      "\u00a0application/json",
+      "application/json\u00a0; charset=utf-8",
+      "application/json\u0080",
+    ];
+    const oversizedBody = JSON.stringify({
+      payload: `SENTINEL_N3_OVERSIZED_${"x".repeat(JSON_BODY_LIMIT_BYTES)}`,
+    });
+    const malformedBody = "{broken SENTINEL_N3_MALFORMED";
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const oversized = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: oversizedBody,
+      });
+      expect(oversized.status).toBe(413);
+      expect(JSON.parse(oversized.body)).toEqual({
+        error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large" },
+      });
+      expectNoLeaks(oversized.body, [
+        "SENTINEL_N3_OVERSIZED",
+        "P2010",
+        "RangeError",
+        "Prisma",
+        "entity.too.large",
+        "stack",
+        " at ",
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
+      expect(embedDocumentsCalls).toBe(0);
+
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const malformed = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: malformedBody,
+      });
+      expect(malformed.status).toBe(400);
+      expect(JSON.parse(malformed.body)).toEqual({
+        error: { code: "BAD_REQUEST", message: "Bad request" },
+      });
+      expectNoLeaks(malformed.body, [
+        "SENTINEL_N3_MALFORMED",
+        "P2010",
+        "RangeError",
+        "Prisma",
+        "entity.parse.failed",
+        "stack",
+        " at ",
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
+      expect(embedDocumentsCalls).toBe(0);
+    }
+
+    await vi.waitFor(() => {
+      expect(lines).toHaveLength(contentTypes.length * 2);
+    });
+    for (const line of lines) {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      for (const key of Object.keys(parsed)) {
+        expect(ALLOWED_LOG_KEYS.has(key)).toBe(true);
+      }
+      expect(parsed).toMatchObject({
+        level: "info",
+        event: "http_request",
+        method: "POST",
+        path: "/api/admin/ingest",
+      });
+      expect([413, 400]).toContain(parsed.statusCode);
+    }
+    const serialized = lines.join("");
+    for (const forbidden of [
+      ...BASE_LOG_SECRETS,
+      "SENTINEL_N3_OVERSIZED",
+      "SENTINEL_N3_MALFORMED",
+    ]) {
+      expect(serialized).not.toContain(forbidden);
+    }
+  }, 30_000);
+
+  it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {
+    const expected = await pureChunking(config.ingestion);
+    const lateChunk = expected.rows.find((row) => row.source === "corpus/music-saas/schema.prisma");
+    expect(lateChunk).toBeDefined();
+    if (lateChunk === undefined) {
+      throw new Error("Expected a schema.prisma chunk");
+    }
+    const embedding = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+      index === 0 ? 1 : 0,
+    );
+    const seedRepository = new DocumentChunkRepository(prisma);
+    await seedRepository.replaceSource("foreign-conflict.md", [
+      {
+        chunkId: lateChunk.chunkId,
+        source: "foreign-conflict.md",
+        heading: lateChunk.heading,
+        content: lateChunk.content,
+        contentHash: lateChunk.contentHash,
+        embedding,
+      },
+    ]);
+    const rowsBefore = await listRows();
+    expect(rowsBefore).toHaveLength(1);
+    expect(rowsBefore[0]?.source).toBe("foreign-conflict.md");
+
+    const { app, lines } = await bootApp();
     const response = await postIngest(app);
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(500);
     expect(response.body).toEqual({
-      error: { code: "PROVIDER_ERROR", message: "Provider error" },
+      error: { code: "INTERNAL_ERROR", message: "Internal server error" },
     });
     expectNoLeaks(response.text, [
       ADMIN_TOKEN,
       FORWARDED_IP_SENTINEL,
-      "ProviderError",
-      "RangeError",
-      "Invalid embedding vector",
-      "invalid_vector",
+      "Prisma",
+      "P2002",
+      "P2010",
+      "DocumentChunk",
+      "foreign-conflict.md",
+      lateChunk.chunkId,
       "stack",
       CORPUS_CONTENT_SENTINEL,
     ]);
-    expect(await listRows()).toEqual([]);
+    expect(await listRows()).toEqual(rowsBefore);
 
-    await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
+    await waitAndAssertSafeLogsWithStatus(lines, 1, 500, [
+      "foreign-conflict.md",
+      lateChunk.chunkId,
+    ]);
   }, 30_000);
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {

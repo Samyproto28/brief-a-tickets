@@ -308,6 +308,44 @@ describe("IngestionService idempotency and source lifecycle", () => {
     expect(summary).toEqual({ documents: 2, chunks: rows.length });
   });
 
+  it("converges on one complete snapshot when two distinct corpora are ingested concurrently", async () => {
+    const dirA = makeTempDir();
+    const dirB = makeTempDir();
+    writeManySections(dirA, "corpus-a-uno.md", 12);
+    writeManySections(dirA, "corpus-a-dos.md", 8);
+    writeManySections(dirB, "corpus-b-uno.md", 12);
+    writeManySections(dirB, "corpus-b-dos.md", 8);
+
+    const summaryA = await createService().ingestCorpus(dirA);
+    const rowsA = await listChunks();
+    await resetChunks();
+    const summaryB = await createService().ingestCorpus(dirB);
+    const rowsB = await listChunks();
+    await resetChunks();
+
+    expect(rowsA.length).toBeGreaterThan(1);
+    expect(rowsB.length).toBeGreaterThan(1);
+    const sourcesA = new Set(rowsA.map((row) => row.source));
+    const sourcesB = new Set(rowsB.map((row) => row.source));
+    expect(sourcesA.size).toBeGreaterThan(0);
+    expect(sourcesB.size).toBeGreaterThan(0);
+    expect([...sourcesA].some((source) => sourcesB.has(source))).toBe(false);
+
+    for (let iteration = 0; iteration < 15; iteration += 1) {
+      await resetChunks();
+      const [resultA, resultB] = await Promise.all([
+        createService().ingestCorpus(dirA),
+        createService().ingestCorpus(dirB),
+      ]);
+
+      expect(resultA).toEqual(summaryA);
+      expect(resultB).toEqual(summaryB);
+      const rows = await listChunks();
+      expect(rows.length).toBeGreaterThan(0);
+      expect([rowsA, rowsB]).toContainEqual(rows);
+    }
+  }, 120_000);
+
   it("replaces only the changed source and keeps the other source chunkIds unchanged", async () => {
     const dir = makeTempDir();
     writeFileSync(path.join(dir, "a.md"), "# A\nContenido original de prueba.\n", "utf8");
@@ -417,6 +455,29 @@ describe("IngestionService embeddings batching and failures", () => {
     expect(provider.batchSizes).toEqual([16, 2]);
     expect(await listChunks()).toEqual(rowsBefore);
   });
+});
+
+describe("IngestionService transactional persistence", () => {
+  it("rolls back earlier sources when a later source fails to persist", async () => {
+    await seedChunk("seed.md", "seed-1");
+    const rowsBefore = await listChunks();
+    expect(rowsBefore).toHaveLength(1);
+
+    const dir = makeTempDir();
+    writeFileSync(path.join(dir, "a-valid.md"), "# Válido\nContenido válido de prueba.\n", "utf8");
+    writeFileSync(path.join(dir, "b-nul.md"), "# Nulo\nContenido con byte \0 nulo.\n", "utf8");
+
+    let caught: unknown;
+    try {
+      await createService().ingestCorpus(dir);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(CorpusLoadError);
+    expect(await listChunks()).toEqual(rowsBefore);
+  }, 30_000);
 });
 
 describe("IngestionService invalid sources", () => {

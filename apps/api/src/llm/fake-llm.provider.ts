@@ -2,7 +2,7 @@ import { ProviderError } from "../providers/provider-error.js";
 import type { RetrievedChunk } from "../retrieval/index.js";
 import type { LlmProvider, LlmRequest, LlmResult } from "./llm.provider.js";
 
-export interface FakeLlmProviderOptions {
+interface FakeLlmProviderOptions {
   readonly respond?: (request: LlmRequest) => string | Promise<string>;
   readonly maxTickets?: number;
 }

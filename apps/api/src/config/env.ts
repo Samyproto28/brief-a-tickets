@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 export type EnvSource = Record<string, string | undefined>;
-export type AppEnv = "local" | "test" | "staging" | "production";
-export type LlmProvider = "fake" | "openrouter";
-export type EmbeddingsProvider = "fake" | "local";
+type AppEnv = "local" | "test" | "staging" | "production";
+type LlmProvider = "fake" | "openrouter";
+type EmbeddingsProvider = "fake" | "local";
 
-export interface FeatureFlags {
+interface FeatureFlags {
   readonly generationEnabled: boolean;
   readonly demoKeyEnabled: boolean;
   readonly byokEnabled: boolean;
@@ -47,7 +47,7 @@ export interface AppConfig {
   };
 }
 
-export interface ConfigIssue {
+interface ConfigIssue {
   readonly path: string;
   readonly message: string;
 }

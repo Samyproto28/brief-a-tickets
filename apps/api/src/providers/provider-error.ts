@@ -1,4 +1,4 @@
-export type ProviderFailure =
+type ProviderFailure =
   "http_error" | "timeout" | "invalid_response" | "model_unavailable" | "invalid_vector";
 
 export class ProviderError extends Error {

@@ -3,7 +3,7 @@ import { FakeLlmProvider } from "./fake-llm.provider.js";
 import type { LlmProvider } from "./llm.provider.js";
 import { OpenRouterLlmProvider, type LlmFetch } from "./openrouter-llm.provider.js";
 
-export interface LlmProviderDependencies {
+interface LlmProviderDependencies {
   readonly fetchImpl?: LlmFetch;
   readonly sleep?: (ms: number) => Promise<void>;
 }

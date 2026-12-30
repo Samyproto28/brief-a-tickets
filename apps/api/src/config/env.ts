@@ -83,6 +83,8 @@ const EMBEDDINGS_TIMEOUT_MS_ERROR = "EMBEDDINGS_TIMEOUT_MS must be a positive in
 const MAX_TICKETS_ERROR = "MAX_TICKETS must be an integer between 1 and 8";
 const MAX_OUTPUT_TOKENS_ERROR = "MAX_OUTPUT_TOKENS must be an integer between 1 and 3500";
 const ADMIN_INGEST_TOKEN_ERROR = "ADMIN_INGEST_TOKEN must be a string";
+const ADMIN_INGEST_TOKEN_WHITESPACE_ERROR = "ADMIN_INGEST_TOKEN must not contain whitespace";
+const WHITESPACE_PATTERN = /\s/;
 const WEB_ORIGIN_ERROR =
   "WEB_ORIGIN must contain one or more exact http(s) origins without wildcards, paths, queries, or fragments";
 
@@ -154,6 +156,9 @@ const adminIngestTokenSchema = z
   .transform((value) => {
     const trimmed = value?.trim();
     return trimmed ? trimmed : undefined;
+  })
+  .refine((value) => value === undefined || !WHITESPACE_PATTERN.test(value), {
+    message: ADMIN_INGEST_TOKEN_WHITESPACE_ERROR,
   });
 
 const chunkSizeSchema = integerEnvSchema({

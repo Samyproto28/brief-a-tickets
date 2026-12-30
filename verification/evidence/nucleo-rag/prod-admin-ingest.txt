@@ -1,0 +1,7 @@
+# API smoke evidence — production admin ingest
+timestamp_utc: 2026-12-30T20:35:59.831Z
+method: POST
+path: /api/admin/ingest
+http_status: 404
+response:
+{"error":{"code":"NOT_FOUND","message":"Not found"}}

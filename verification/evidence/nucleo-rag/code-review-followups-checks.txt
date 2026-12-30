@@ -1,0 +1,140 @@
+Seguimiento post-merge de @code-review de nucleo-rag — salidas reales de checks
+Fecha: 2026-12-30
+Rama: fix/nucleo-rag-review-followups
+HEAD pre-commit: b6bf32ea29d18334edb1414c0ae015fbe816b9e2
+Base: main / origin/main en 6aad105 (PR #10 squash-mergeado; staging sincronizada en 6aad105)
+Alcance: 4 commits de seguimiento sobre 6aad105 en la rama.
+
+Nota sobre secretos y entorno:
+- Los archivos .env* no se leyeron, modificaron ni imprimieron.
+- Para los checks herméticos (typecheck, lint, boundaries, deadcode, test, build) se ejecutaron sin variables de proveedor ni de DB (entorno de proveedor/DB vaciado).
+- Para los checks de DB se exportaron explícitamente DATABASE_URL y DIRECT_URL apuntando a una base descartable local.
+
+## 0. Metadatos de git y entorno
+$ git rev-parse HEAD
+b6bf32ea29d18334edb1414c0ae015fbe816b9e2
+$ git branch --show-current
+fix/nucleo-rag-review-followups
+$ git rev-parse main origin/main (base)
+6aad105 (main y origin/main; PR #10 mergeado; staging sincronizada en 6aad105)
+
+## 1. Instalación limpia de dependencias
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+exit code: 0
+Salida relevante:
+  added 622 packages, and audited 632 packages in 26s
+  found 0 vulnerabilities
+  npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+    @prisma/client@6.19.3, @prisma/engines@6.19.3, esbuild@0.28.2,
+    onnxruntime-node@1.21.0, prisma@6.19.3, protobufjs@7.6.6
+$ git diff --exit-code -- package-lock.json
+exit code: 0 (package-lock.json sin cambios)
+
+## 2. Checks herméticos
+$ npm run typecheck
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: prisma generate + tsc --noEmit OK
+  web: next typegen + tsc --noEmit OK (Types generated successfully)
+
+$ npm run lint
+exit code: 0
+  eslint . && prettier --check .
+  All matched files use Prettier code style!
+
+$ npm run boundaries
+exit code: 0
+  ✔ no dependency violations found (132 modules, 443 dependencies cruised)
+
+$ npm run deadcode
+exit code: 0
+  Configuration hints (2)
+  .agents/**  Remove from knip.json → ignore (no matches)
+  .prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+  (solo los 2 configuration hints preexistentes; sin hallazgos de código muerto)
+
+$ npm test
+exit code: 0
+  apps/api: Test Files 26 passed (26), Tests 226 passed (226), Duration 9.01s
+  apps/web: Test Files 1 passed (1), Tests 2 passed (2), Duration 251ms
+  packages/contracts: vitest run --passWithNoTests → No test files found, exiting with code 0
+  ... (se omiten líneas JSON/log de tests herméticos) ...
+
+$ npm run build
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: prisma generate + tsc -p tsconfig.build.json OK
+  web: next build OK (Next.js 16.5.3 Turbopack; static pages 3/3)
+
+## 3. Cache local de embeddings
+$ test -e apps/api/.cache/embeddings && echo present || echo absent
+absent (ausente antes y después de los checks)
+
+## 4. Checks de base de datos (PostgreSQL + pgvector)
+Entorno DB:
+  PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432
+  Binarios: /tmp/pgroot/usr/lib/postgresql/18/bin
+  LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu
+  Usuario/clave: brief_a_tickets
+  Base descartable fresca: brief_a_tickets_followup_codereview_20261230 (ausente antes; db_preexisting=0)
+  DATABASE_URL y DIRECT_URL exportados para esa base.
+
+$ npm run db:deploy (primera corrida)
+exit code: 0
+  Datasource "db": PostgreSQL database "brief_a_tickets_followup_codereview_20261230", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  Applying migration `20261228000000_enable_pgvector`
+  Applying migration `20261229000000_add_document_chunks`
+  All migrations have been successfully applied.
+
+$ npm run db:deploy (segunda corrida)
+exit code: 0
+  2 migrations found in prisma/migrations
+  No pending migrations to apply.
+
+$ npm run test:db
+exit code: 0
+  Test Files 7 passed (7)
+  Tests 56 passed (56)
+  Start at 00:52:41
+  Duration 6.96s (tests 66%, import 27%, transform 6%)
+  ... (se omiten líneas JSON/log de tests de DB) ...
+
+$ consulta de contrato (extensión, tipo de embedding, índices y tablas)
+ext=0.8.1
+embedding_type=vector(384)
+idx=DocumentChunk_embedding_hnsw_cosine_idx
+idx=DocumentChunk_pkey
+idx=DocumentChunk_source_idx
+tables=DocumentChunk,_prisma_migrations
+
+$ dropdb <base descartable>
+exit code: 0
+$ conteo de bases restantes
+0 (base descartable eliminada)
+
+## 5. Escaneo de secretos y limpieza de diff
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks version
+8.24.3
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks git --no-banner --redact --log-opts="origin/main..HEAD" .
+exit code: 0
+  12:52AM INF 4 commits scanned.
+  12:52AM INF scanned ~99397 bytes (99.40 KB) in 127ms
+  12:52AM INF no leaks found
+Nota: rango pre-commit de los 4 commits de seguimiento sobre 6aad105 (origin/main).
+
+$ git show --check HEAD
+exit code: 0
+  commit b6bf32ea29d18334edb1414c0ae015fbe816b9e2
+  docs(nucleo-rag): reconcile post-merge state and follow-up approval
+
+$ git diff --check
+exit code: 0
+  (sin salida; sin errores de whitespace)
+
+## Estado final pre-commit
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/code-review-followups-checks.txt
+?? verification/evidence/nucleo-rag/code-review-followups.md

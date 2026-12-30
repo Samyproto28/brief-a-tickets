@@ -3,9 +3,9 @@ import type { EmbeddingsProvider } from "./embeddings.provider.js";
 import { EMBEDDING_DIMENSION } from "./local-model-manifest.js";
 import type { LocalEmbeddingModelLoader, LocalModelRuntime } from "./local-model-loader.js";
 
-export const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10_000;
+const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10_000;
 
-export interface LocalEmbeddingsProviderOptions {
+interface LocalEmbeddingsProviderOptions {
   readonly timeoutMs?: number;
 }
 

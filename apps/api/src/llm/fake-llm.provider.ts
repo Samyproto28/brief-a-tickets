@@ -2,19 +2,22 @@ import { ProviderError } from "../providers/provider-error.js";
 import type { RetrievedChunk } from "../retrieval/index.js";
 import type { LlmProvider, LlmRequest, LlmResult } from "./llm.provider.js";
 
-export interface FakeLlmProviderOptions {
+interface FakeLlmProviderOptions {
   readonly respond?: (request: LlmRequest) => string | Promise<string>;
+  readonly maxTickets?: number;
 }
 
 const PREFERRED_QUOTE_LENGTH = 12;
 const MAX_QUOTE_LENGTH = 80;
-const MAX_TICKETS = 8;
+const DEFAULT_MAX_TICKETS = 8;
 
 export class FakeLlmProvider implements LlmProvider {
   private readonly respond: ((request: LlmRequest) => string | Promise<string>) | undefined;
+  private readonly maxTickets: number;
 
   constructor(options: FakeLlmProviderOptions = {}) {
     this.respond = options.respond;
+    this.maxTickets = options.maxTickets ?? DEFAULT_MAX_TICKETS;
   }
 
   async generate(request: LlmRequest): Promise<LlmResult> {
@@ -23,16 +26,16 @@ export class FakeLlmProvider implements LlmProvider {
       return { text };
     }
 
-    return { text: buildDefaultResponse(request) };
+    return { text: buildDefaultResponse(request, this.maxTickets) };
   }
 }
 
-function buildDefaultResponse(request: LlmRequest): string {
+function buildDefaultResponse(request: LlmRequest, maxTickets: number): string {
   const usableChunks = request.retrieval.chunks.filter((chunk) => isUsableChunk(chunk));
   const preferredChunks = usableChunks.filter((chunk) => hasPreferredQuoteLength(chunk));
   const selectedChunks = (preferredChunks.length > 0 ? preferredChunks : usableChunks).slice(
     0,
-    MAX_TICKETS,
+    maxTickets,
   );
 
   if (selectedChunks.length === 0) {

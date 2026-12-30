@@ -167,6 +167,29 @@ describe("FakeLlmProvider", () => {
     }
   });
 
+  it("caps default responses at configured maxTickets", async () => {
+    const chunks: RetrievedChunk[] = Array.from({ length: 5 }, (_value, index) =>
+      makeChunk({
+        chunkId: `chunk-${index + 1}`,
+        heading: `Sección ${index + 1}`,
+        content: `Contenido citable número ${index + 1} con detalle suficiente para una cita real.`,
+      }),
+    );
+
+    const provider = new FakeLlmProvider({ maxTickets: 3 });
+    const first = await provider.generate(makeRequest(chunks));
+    const second = await provider.generate(makeRequest(chunks));
+
+    expect(first.text).toBe(second.text);
+    const parsed = ticketSetSchema.parse(JSON.parse(first.text));
+    expect(parsed.tickets).toHaveLength(3);
+    expect(parsed.tickets.map((ticket) => ticket.citations[0]?.chunkId)).toEqual([
+      "chunk-1",
+      "chunk-2",
+      "chunk-3",
+    ]);
+  });
+
   it("normalizes whitespace when choosing quotes deterministically", async () => {
     const chunk = makeChunk({
       chunkId: "chunk-whitespace",

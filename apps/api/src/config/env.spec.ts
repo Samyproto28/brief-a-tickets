@@ -406,6 +406,26 @@ describe("parseConfig", () => {
     }
   });
 
+  it("rejects ADMIN_INGEST_TOKEN containing whitespace without leaking it", () => {
+    expect(parseConfig(envWith({ ADMIN_INGEST_TOKEN: " admin-token " })).admin.token).toBe(
+      "admin-token",
+    );
+
+    for (const value of ["admin token", "admin\ttoken", "admin\ntoken", " admin token "]) {
+      for (const source of [
+        envWith({ ADMIN_INGEST_TOKEN: value }),
+        envWith({ ADMIN_INGEST_ENABLED: "true", ADMIN_INGEST_TOKEN: value }),
+      ]) {
+        const error = expectConfigError(source);
+        expect(error.issues.map((issue) => issue.path)).toEqual(["ADMIN_INGEST_TOKEN"]);
+        for (const issue of error.issues) {
+          expect(issue.message.length).toBeGreaterThan(0);
+        }
+        expectNoLeak(error, value);
+      }
+    }
+  });
+
   it("requires OPENROUTER_API_KEY_DEMO only when generation is enabled with openrouter", () => {
     const enabledWithKey = parseConfig(
       envWith({

@@ -137,6 +137,7 @@ export class GenerationService {
       messages: buildGenerationPrompt({
         brief: input.brief,
         chunks: input.chunks,
+        maxTickets: this.config.generation.maxTickets,
         ...(input.repair === undefined ? {} : { repair: input.repair }),
       }),
       maxOutputTokens: input.maxOutputTokens,

@@ -11,7 +11,7 @@ import {
 } from "./local-model-manifest.js";
 import { localEmbeddingModelCacheDir } from "./model-paths.js";
 
-export const LOCAL_MODEL_LOAD_TIMEOUT_MS = 30_000;
+const LOCAL_MODEL_LOAD_TIMEOUT_MS = 30_000;
 
 export const LOCAL_MODEL_SESSION_OPTIONS = {
   executionMode: "sequential",
@@ -22,7 +22,7 @@ export const LOCAL_MODEL_SESSION_OPTIONS = {
   graphOptimizationLevel: "disabled",
 } as const;
 
-export type ModelArtifactIssue =
+type ModelArtifactIssue =
   | "invalid_manifest"
   | "invalid_path"
   | "missing"
@@ -74,7 +74,7 @@ export function resolveModelFilePath(cacheDir: string, relativePath: string): st
   return resolved;
 }
 
-export async function sha256File(filePath: string): Promise<{ bytes: number; sha256: string }> {
+async function sha256File(filePath: string): Promise<{ bytes: number; sha256: string }> {
   const hash = createHash("sha256");
   let bytes = 0;
   const stream = createReadStream(filePath);

@@ -7,7 +7,6 @@ export {
 export {
   normalizeWhitespace,
   verifyCitations,
-  type CitationIssueCode,
   type CitationIssue,
   type CitationVerification,
 } from "./citation-verifier.js";

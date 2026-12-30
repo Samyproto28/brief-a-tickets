@@ -7,7 +7,7 @@ export function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-export type CitationIssueCode = "chunk_not_retrieved" | "quote_too_short" | "quote_not_substring";
+type CitationIssueCode = "chunk_not_retrieved" | "quote_too_short" | "quote_not_substring";
 
 export interface CitationIssue {
   readonly ticketIndex: number;

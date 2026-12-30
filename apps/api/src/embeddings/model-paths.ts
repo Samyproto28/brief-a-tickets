@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 const EMBEDDINGS_MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-export function apiPackageRoot(): string {
+function apiPackageRoot(): string {
   return path.resolve(EMBEDDINGS_MODULE_DIR, "..", "..");
 }
 

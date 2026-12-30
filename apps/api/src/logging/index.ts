@@ -4,6 +4,5 @@ export {
   type HttpRequestLogFields,
   type JsonLogger,
   type LogEventName,
-  type LogLevel,
   type LogSink,
 } from "./logger.js";

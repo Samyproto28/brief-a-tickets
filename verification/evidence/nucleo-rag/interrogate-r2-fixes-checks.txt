@@ -1,0 +1,270 @@
+Fixes de hallazgos de la ronda 2 de @pstack-interrogate de nucleo-rag — salidas reales de checks
+Fecha: 2026-12-30
+Rama: fix/nucleo-rag-interrogate-r2
+Base: origin/main en d3eda99e6dc3ffdc9e85349966ca436321cf902c
+Head de código verificado (pre-commit de esta evidencia): 3f5ee6771d21dc20e7b564be105688d46e2be182 (7 commits: 5 fixes N1–N5 + 2 fixes de checks finales)
+Alcance: resolución de N1–N5 y cierres/regresiones F6, F7 y F11 de verification/evidence/nucleo-rag/interrogate.md (ronda 2).
+
+Nota sobre captura y secretos:
+- Los checks se capturaron sobre el head de código 3f5ee6771d21dc20e7b564be105688d46e2be182 antes de crear/commitear esta evidencia. El lead re-confirma los checks finales de git y gitleaks después de commitear estos archivos.
+- No se leyeron ni imprimieron archivos .env*. Para los checks de DB se exportaron explícitamente DATABASE_URL y DIRECT_URL apuntando a una base descartable local.
+- Los checks herméticos se ejecutaron sin variables de proveedor ni de DB.
+- No se ejecutaron deploy, sync con Render, smoke HTTP, embeddings:fetch, embeddings:bench, benchmark real, evals ni llamadas reales a OpenRouter/red.
+- Se omiten las líneas JSON/log ruidosas de requests de los tests; se conservan conteos, duraciones y resultados reales.
+
+## 0. Metadatos de git y entorno
+
+$ git branch --show-current
+fix/nucleo-rag-interrogate-r2
+
+$ git rev-parse HEAD
+3f5ee6771d21dc20e7b564be105688d46e2be182
+
+$ git rev-parse origin/main
+d3eda99e6dc3ffdc9e85349966ca436321cf902c
+
+$ git log --oneline origin/main..HEAD
+3f5ee67 chore(prettier): ignore local round-2 interrogate report
+75be43c fix(api): keep json content type helper internal
+959ad1d fix(api): batch chunk inserts below the bind limit
+84b346b fix(api): apply admin rate limit before bearer auth
+1d36fc2 fix(api): enforce admin body limit for obs-text headers
+ea9c126 fix(api): serialize corpus ingestion and pruning atomically
+9dd6f1a fix(api): reject non-finite float32 embedding vectors
+
+$ git show --check HEAD
+commit 3f5ee6771d21dc20e7b564be105688d46e2be182
+    chore(prettier): ignore local round-2 interrogate report
+exit code: 0 (sin errores de whitespace)
+
+$ git diff --check
+exit code: 0 (sin salida; sin errores de whitespace)
+
+$ git status --short (capturado en code head antes de crear esta evidencia)
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+## 1. Instalación limpia de dependencias
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+exit code: 0
+Salida relevante:
+  added 622 packages, and audited 632 packages in 22s
+  found 0 vulnerabilities
+  npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+    @prisma/client@6.19.3, @prisma/engines@6.19.3, esbuild@0.28.2,
+    onnxruntime-node@1.21.0, prisma@6.19.3, protobufjs@7.6.6
+
+$ git diff --exit-code -- package-lock.json
+exit code: 0 (sin salida; package-lock.json sin cambios)
+
+## 2. Checks herméticos
+
+$ npm run typecheck
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: prisma generate + tsc -p tsconfig.json --noEmit OK
+  web: NEXT_TELEMETRY_DISABLED=1 next typegen + tsc --noEmit OK (Types generated successfully)
+  contracts: tsc -p tsconfig.json --noEmit OK
+
+$ npm run lint
+exit code: 0
+  > brief-a-tickets@0.1.0 lint
+  > eslint . && npm run format:check
+  Checking formatting...
+  All matched files use Prettier code style!
+
+$ npm run boundaries
+exit code: 0
+  ✔ no dependency violations found (134 modules, 462 dependencies cruised)
+
+$ npm run deadcode
+exit code: 0
+  Configuration hints (2)
+  .agents/**  Remove from knip.json → ignore (no matches)
+  .prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+  (solo los 2 configuration hints preexistentes; sin hallazgos de código muerto)
+
+$ npm test
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test
+  > node ../../scripts/prisma.mjs generate && vitest run
+  Test Files  26 passed (26)
+       Tests  245 passed (245)
+    Duration  9.29s (import 41%, tests 38%, transform 14%, setup 7%, worker 1%)
+  ... (se omiten las líneas JSON de requests de los tests herméticos) ...
+
+  > @brief-a-tickets/web@0.1.0 test
+  > vitest run
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Duration  247ms (transform 63%, import 26%, tests 8%, worker 3%)
+
+  > @brief-a-tickets/contracts@0.1.0 test
+  > vitest run --passWithNoTests
+  No test files found, exiting with code 0
+
+$ npm run build
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json OK
+  web: NEXT_TELEMETRY_DISABLED=1 next build OK
+    ▲ Next.js 16.5.3 (Turbopack)
+    ✓ Compiled successfully in 429ms
+    Finished TypeScript in 1416ms ...
+    ✓ Generating static pages using 4 workers (3/3) in 152ms
+    Route (app): / y /_not-found
+
+## 3. Caché local de embeddings
+
+$ test -e apps/api/.cache/embeddings (antes de los checks)
+exit code: 1 (ausente)
+$ test -e apps/api/.cache/embeddings (después de tests y build)
+exit code: 1 (ausente)
+apps/api/.cache/embeddings ausente antes y después de los checks y del build.
+
+## 4. Checks de base de datos (PostgreSQL + pgvector)
+
+Entorno DB:
+  PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432
+  Binarios: /tmp/pgroot/usr/lib/postgresql/18/bin
+  LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu
+  DATABASE_URL y DIRECT_URL exportados en el entorno para la base descartable fresca brief_a_tickets_interrogate_r2_fixes.
+  Sin lectura ni impresión de .env*.
+
+Conteo de bases descartables:
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r2_fixes'"
+db_r2_fixes_before=0
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_r2_fix_work'"
+db_r2_fix_work_count=0 (ya eliminada por el lead)
+$ createdb brief_a_tickets_interrogate_r2_fixes
+createdb_exit=0
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r2_fixes'"
+db_r2_fixes_after_create=1
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (primera corrida)
+exit code: 0
+  Datasource "db": PostgreSQL database "brief_a_tickets_interrogate_r2_fixes", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  Applying migration `20261228000000_enable_pgvector`
+  Applying migration `20261229000000_add_document_chunks`
+  All migrations have been successfully applied.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (segunda corrida)
+exit code: 0
+  2 migrations found in prisma/migrations
+  No pending migrations to apply.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run test:db
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test:db
+  > node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+  Test Files  7 passed (7)
+       Tests  83 passed (83)
+    Duration  30.66s (tests 92%, import 6%, transform 2%)
+  ... (se omiten las líneas JSON/log de los tests de DB) ...
+
+$ psql ... consulta de contrato de esquema sobre brief_a_tickets_interrogate_r2_fixes
+vector=0.8.1
+vector(384) notnull=true
+DocumentChunk_embedding_hnsw_cosine_idx CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+DocumentChunk_pkey CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+DocumentChunk_source_idx CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+
+$ dropdb brief_a_tickets_interrogate_r2_fixes
+dropdb_exit=0
+$ psql ... conteo final
+db_r2_fixes_final=0
+db_r2_fix_work_final=0
+(sin restos; la base descartable fue eliminada y la base de desarrollo ya no existía)
+
+## 5. Re-ejecución explícita de casos N1–N5 y F6/F7/F11 en el head final
+
+N1/F11 (unitarios; include rechazo de vectores float32 overflow/underflow/sparse/cero):
+$ npm test -w @brief-a-tickets/api -- test/unit/local-embeddings.spec.ts test/unit/document-chunk-repository.spec.ts --reporter=verbose
+exit code: 0
+  ✓ LocalEmbeddingsProvider > rejects non-float32-representable, underflowing and sparse vectors for queries and documents
+  ✓ LocalEmbeddingsProvider > rejects sparse document batches returned by the runtime
+  ✓ LocalEmbeddingsProvider > rejects zero-norm vectors for queries and documents with invalid_vector
+  ✓ DocumentChunkRepository vector validation > rejects non-float32-representable, underflowing and sparse vectors before touching the database
+  ✓ DocumentChunkRepository vector validation > rejects zero-norm vectors including negative zero before touching the database
+  ✓ DocumentChunkRepository vector validation > validates every corpus group chunk before opening a transaction
+  Test Files  2 passed (2)
+       Tests  28 passed (28)
+    Duration  681ms (import 49%, tests 25%, transform 13%, setup 11%, worker 2%)
+
+N3/F6 y N4/F7 (HTTP hermético; obs-text raw, límite 16 KB, orden de guardas, rate limit):
+$ npm test -w @brief-a-tickets/api -- test/http/admin-ingest.http.spec.ts test/http/generations.http.spec.ts --reporter=verbose
+exit code: 0
+  ✓ admin-ingest.http.spec.ts > admin body limit independent of content type > limits oversized JSON, non-JSON and missing content-type bodies without running ingestion and still accepts valid JSON
+  ✓ admin-ingest.http.spec.ts > admin body limit independent of content type > rejects oversized and malformed raw bodies for obs-text JSON content types without running ingestion
+  ✓ admin-ingest.http.spec.ts > admin rate limiting > rate limits valid-token requests, ignores X-Forwarded-For and resets with the injected clock
+  ✓ admin-ingest.http.spec.ts > admin rate limiting > rate limits oversized bodies after auth with 5 parser 413 responses then 429
+  ✓ admin-ingest.http.spec.ts > admin rate limiting > consumes quota for missing and invalid tokens and returns 429 after five attempts
+  ✓ admin-ingest.http.spec.ts > admin rate limiting > rejects invalid tokens with malformed or oversized bodies before the parser and enforces bursts after reset
+  ✓ admin-ingest.http.spec.ts > feature gates > returns 404 NOT_FOUND with admin disabled before parsing, rate limiting or auth
+  ✓ admin-ingest.http.spec.ts > feature gates > returns 503 GENERATION_DISABLED with generation off before parsing
+  ✓ admin-ingest.http.spec.ts > body parser client error mapping > maps malformed gzip, unsupported charset and unsupported content-encoding to static 400 BAD_REQUEST
+  ✓ admin-ingest.http.spec.ts > admin ingestion failures > never opens a database connection for 404, 503, 413, 400, 401 or 429 rejections
+  ✓ generations.http.spec.ts > POST /api/generations HTTP boundaries > returns static 503 GENERATION_DISABLED before parsing or calling providers when generation is off
+  Test Files  2 passed (2)
+       Tests  23 passed (23)
+    Duration  1.38s (import 51%, tests 33%, transform 12%, setup 4%)
+
+N1–N5 + F3/F6/F11 (DB; base descartable re-creada con el mismo nombre solo para esta re-ejecución focalizada y eliminada de nuevo al terminar):
+$ createdb brief_a_tickets_interrogate_r2_fixes && DATABASE_URL=... DIRECT_URL=... npm run db:deploy
+exit codes 0 (2 migraciones aplicadas)
+$ DATABASE_URL=... DIRECT_URL=... node ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts --reporter=verbose test/db/document-chunk-repository.db.spec.ts test/db/ingestion.db.spec.ts test/db/admin-ingest.db.spec.ts test/db/generation.db.spec.ts -t "local embeddings vector|vector from LocalEmbeddingsProvider|converges on one complete snapshot|serializes concurrent replacements|handles four concurrent authorized|obs-text|bounded insert batches|CHUNK_SIZE=2|rolls back ingested sources|rolls back earlier sources"
+exit code: 0
+  ✓ admin > maps a float32 overflow 1e39 local embeddings vector to 502 PROVIDER_ERROR without writing rows 20ms
+  ✓ admin > maps a float32 overflow 1e308 local embeddings vector to 502 PROVIDER_ERROR without writing rows 15ms
+  ✓ admin > maps a float32 underflow 1e-50 local embeddings vector to 502 PROVIDER_ERROR without writing rows 17ms
+  ✓ admin > maps a float32 underflow Number.MIN_VALUE local embeddings vector to 502 PROVIDER_ERROR without writing rows 18ms
+  ✓ admin > maps a sparse vector with holes local embeddings vector to 502 PROVIDER_ERROR without writing rows 15ms
+  ✓ admin > maps a zero vector local embeddings vector to 502 PROVIDER_ERROR without writing rows 15ms
+  ✓ generation > maps a float32 overflow 1e39 vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 350ms
+  ✓ generation > maps a float32 overflow 1e308 vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 157ms
+  ✓ generation > maps a float32 underflow 1e-50 vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 152ms
+  ✓ generation > maps a float32 underflow Number.MIN_VALUE vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 118ms
+  ✓ generation > maps a sparse vector with holes vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 110ms
+  ✓ generation > maps a zero vector vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM 111ms
+  ✓ N2/F3 ingestion > converges on one complete snapshot when two distinct corpora are ingested concurrently 398ms
+  ✓ N2/F3 admin > converges on one complete snapshot when Admin and CLI ingest distinct corpora concurrently 511ms
+  ✓ F3 repository > serializes concurrent replacements of the same source without duplicate key failures 83ms
+  ✓ F3 admin > handles four concurrent authorized requests without 500s and converges on identical rows 268ms
+  ✓ N3/F6 admin > rejects oversized and malformed raw obs-text JSON content types with 413/400 without rows or embeddings 51ms
+  ✓ N5 repository > replaces a source with 5461 chunks in bounded insert batches 3450ms
+  ✓ N5 repository > replaces a source with 5462 chunks in bounded insert batches 3702ms
+  ✓ N5 admin > ingests the full fixed Corpus when CHUNK_SIZE=2 produces more than 5462 chunks 6414ms
+  ✓ N5 rollback ingestion > rolls back earlier sources when a later source fails to persist 19ms
+  ✓ N5 rollback admin > rolls back ingested sources when a seeded chunkId conflicts mid-transaction 120ms
+  Test Files  4 passed (4)
+       Tests  22 passed | 46 skipped (68)
+    Duration  17.80s (tests 93%, import 6%, transform 1%)
+$ dropdb brief_a_tickets_interrogate_r2_fixes
+exit code: 0
+$ psql ... conteo final de la base re-creada
+db_final_count=0
+
+## 6. Escaneo de secretos
+
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks git --no-banner --redact --log-opts="origin/main..3f5ee6771d21dc20e7b564be105688d46e2be182" .
+exit code: 0
+  3:35AM INF 7 commits scanned.
+  3:35AM INF scanned ~42540 bytes (42.54 KB) in 174ms
+  3:35AM INF no leaks found
+Nota: rango de los 7 commits de código sobre origin/main (d3eda99) hasta el code head 3f5ee67 (5 fixes N1–N5 + 2 fixes de checks finales), capturado antes de commitear esta evidencia. El lead re-confirma gitleaks sobre el rango completo incluyendo el commit de evidencia.
+
+## Estado final esperado tras commitear la evidencia
+
+Los checks se capturaron sobre el head de código 3f5ee6771d21dc20e7b564be105688d46e2be182 antes de crear esta evidencia. Cuando el lead commitee estos dos archivos de evidencia y el cambio de .scratch/SPRINT.md, el estado final esperado de git status --short es solo:
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+El lead re-confirma los checks finales de git (git show --check / git diff --check / git status) y el gitleaks del rango completo incluyendo el commit de evidencia después de commitear.

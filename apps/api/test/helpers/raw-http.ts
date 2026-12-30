@@ -6,6 +6,7 @@ export interface RawHttpRequestOptions {
   readonly path?: string;
   readonly headers?: readonly (readonly [string, string])[];
   readonly body?: string | Buffer;
+  readonly omitContentLength?: boolean;
 }
 
 export interface RawHttpResponse {
@@ -34,13 +35,16 @@ export async function rawHttpRequest(
       ? Buffer.from(options.body, "utf8")
       : (options.body ?? Buffer.alloc(0));
   const headers = options.headers ?? [];
-  const headerBlock = [
+  const headerLines = [
     `${method} ${requestPath} HTTP/1.1`,
     `Host: 127.0.0.1:${port}`,
     "Connection: close",
     ...headers.map(([name, value]) => `${name}: ${value}`),
-    `Content-Length: ${bodyBuffer.length}`,
-  ].join("\r\n");
+  ];
+  if (options.omitContentLength !== true) {
+    headerLines.push(`Content-Length: ${bodyBuffer.length}`);
+  }
+  const headerBlock = headerLines.join("\r\n");
   const payload = Buffer.concat([Buffer.from(`${headerBlock}\r\n\r\n`, "latin1"), bodyBuffer]);
 
   const rawResponse = await new Promise<Buffer>((resolve, reject) => {

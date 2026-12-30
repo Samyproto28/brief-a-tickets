@@ -1149,6 +1149,130 @@ describe("admin body limit independent of content type", () => {
   }, 30_000);
 });
 
+describe("unframed JSON content-type validation", () => {
+  const invalidContentTypes = [
+    "application/json; charset=latin1",
+    "application/json\u00a0; charset=latin1",
+    "application/json; charset=utf-foo",
+    "application/json\u00a0; charset=utf-foo",
+    "application/json; charset=utf-16",
+    "application/json\u00a0; charset=utf-16",
+    'application/json; foo="a; charset=utf-8"; charset=latin1',
+    'application/json\u00a0; foo="a; charset=utf-8"; charset=latin1',
+  ];
+  const validUnframedContentTypes = [
+    "application/json",
+    "application/json\u00a0; charset=utf-8",
+    'application/json\u00a0; foo="a; charset=utf-8"',
+  ];
+  const forbiddenHeaderLeaks = [
+    "charset",
+    "latin1",
+    "utf-foo",
+    "utf-16",
+    "utf-8",
+    "foo",
+    "SyntaxError",
+    "entity.parse.failed",
+    "stack",
+    " at ",
+  ];
+
+  it("rejects unframed, Content-Length 0 and bodied invalid canonical and obs-text charsets with static 400 and no embeddings", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    const cases = [
+      { omitContentLength: true, body: undefined },
+      { omitContentLength: false, body: undefined },
+      { omitContentLength: false, body: "{}" },
+    ] as const;
+    let requests = 0;
+
+    for (const contentType of invalidContentTypes) {
+      for (const testCase of cases) {
+        now += ADMIN_RATE_LIMIT_WINDOW_MS;
+        const response = await rawHttpRequest(port, {
+          headers: [
+            ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+            ["Content-Type", contentType],
+          ],
+          ...(testCase.omitContentLength ? { omitContentLength: true } : {}),
+          ...(testCase.body === undefined ? {} : { body: testCase.body }),
+        });
+        expect(response.status, `${contentType} ${JSON.stringify(testCase)}`).toBe(400);
+        assertStaticError(JSON.parse(response.body) as unknown, "BAD_REQUEST", "Bad request");
+        expectNoLeaks(response.body, forbiddenHeaderLeaks);
+        expect(embedCalls).toBe(0);
+        requests += 1;
+      }
+    }
+
+    await waitForLogLines(lines, requests);
+    assertSafeLogs(lines, forbiddenHeaderLeaks);
+  }, 60_000);
+
+  it("accepts unframed valid canonical and obs-text content types and reaches ingestion", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+
+    for (const contentType of validUnframedContentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const callsBefore = embedCalls;
+      const response = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        omitContentLength: true,
+      });
+      expect(response.status).toBe(502);
+      assertStaticError(JSON.parse(response.body) as unknown, "PROVIDER_ERROR", "Provider error");
+      expect(embedCalls).toBe(callsBefore + 1);
+      expectNoLeaks(response.body, [
+        "ProviderError",
+        "invalid_vector",
+        "charset",
+        "utf-8",
+        "foo",
+        "stack",
+      ]);
+    }
+
+    await waitForLogLines(lines, validUnframedContentTypes.length);
+    assertSafeLogs(lines, ["ProviderError", "invalid_vector", "charset", "utf-8", "foo"]);
+  }, 30_000);
+});
+
 describe("body parser client error mapping", () => {
   it("maps malformed gzip, unsupported charset and unsupported content-encoding to static 400 BAD_REQUEST", async () => {
     let now = 1_000_000;

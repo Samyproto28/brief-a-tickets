@@ -717,6 +717,131 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]);
   }, 30_000);
 
+  it("rejects unframed, Content-Length 0 and bodied invalid canonical and obs-text charsets with 400 without rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const rowsBefore = await listRows();
+    expect(rowsBefore).toEqual([]);
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const invalidContentTypes = [
+      "application/json; charset=latin1",
+      "application/json\u00a0; charset=latin1",
+      "application/json; charset=utf-foo",
+      "application/json\u00a0; charset=utf-foo",
+      "application/json; charset=utf-16",
+      "application/json\u00a0; charset=utf-16",
+      'application/json; foo="a; charset=utf-8"; charset=latin1',
+      'application/json\u00a0; foo="a; charset=utf-8"; charset=latin1',
+    ];
+    const forbidden = [
+      "charset",
+      "latin1",
+      "utf-foo",
+      "utf-16",
+      "utf-8",
+      "foo",
+      "SyntaxError",
+      "entity.parse.failed",
+      "stack",
+      " at ",
+    ];
+    const cases = [
+      { omitContentLength: true, body: undefined },
+      { omitContentLength: false, body: undefined },
+      { omitContentLength: false, body: "{}" },
+    ] as const;
+    let requests = 0;
+
+    for (const contentType of invalidContentTypes) {
+      for (const testCase of cases) {
+        now += ADMIN_RATE_LIMIT_WINDOW_MS;
+        const response = await rawHttpRequest(port, {
+          headers: [
+            ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+            ["Content-Type", contentType],
+          ],
+          ...(testCase.omitContentLength ? { omitContentLength: true } : {}),
+          ...(testCase.body === undefined ? {} : { body: testCase.body }),
+        });
+        expect(response.status, `${contentType} ${JSON.stringify(testCase)}`).toBe(400);
+        expect(JSON.parse(response.body)).toEqual({
+          error: { code: "BAD_REQUEST", message: "Bad request" },
+        });
+        expectNoLeaks(response.body, forbidden);
+        expect(embedDocumentsCalls).toBe(0);
+        expect(await listRows()).toEqual([]);
+        requests += 1;
+      }
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, requests, 400, forbidden);
+  }, 60_000);
+
+  it("accepts unframed valid canonical and obs-text JSON content types and reaches ingestion and embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const expected = await pureChunking(config.ingestion);
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const validContentTypes = [
+      "application/json",
+      "application/json\u00a0; charset=utf-8",
+      'application/json\u00a0; foo="a; charset=utf-8"',
+    ];
+
+    for (const contentType of validContentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const callsBefore = embedDocumentsCalls;
+      const response = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        omitContentLength: true,
+      });
+      expect(response.status).toBe(200);
+      expect(ingestSummarySchema.parse(JSON.parse(response.body))).toEqual(expected.summary);
+      expect(embedDocumentsCalls).toBeGreaterThan(callsBefore);
+      expect(await listRows()).toEqual(expected.rows);
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, validContentTypes.length, 200, [
+      "charset",
+      "utf-8",
+      "foo",
+      "ProviderError",
+      "RangeError",
+      "Prisma",
+    ]);
+  }, 60_000);
+
   it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {
     const expected = await pureChunking(config.ingestion);
     const lateChunk = expected.rows.find((row) => row.source === "corpus/music-saas/schema.prisma");

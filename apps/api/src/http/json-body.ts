@@ -167,6 +167,53 @@ function parseObsTextCharset(header: string): ParsedObsTextCharset {
   return { malformed: false, charset };
 }
 
+function charsetValidationError(contentType: string): Error | undefined {
+  const parsedCharset = parseObsTextCharset(contentType);
+  if (parsedCharset.malformed) {
+    return bodyParserError(400, "entity.parse.failed");
+  }
+  if (parsedCharset.charset !== undefined && parsedCharset.charset !== "utf-8") {
+    return bodyParserError(415, "charset.unsupported");
+  }
+  return undefined;
+}
+
+function hasBodyFraming(request: Request): boolean {
+  return (
+    request.headers["transfer-encoding"] !== undefined ||
+    !Number.isNaN(Number(request.headers["content-length"]))
+  );
+}
+
+export function validateUnframedJsonContentType(): (
+  request: Request,
+  _response: Response,
+  next: NextFunction,
+) => void {
+  return function validateUnframedJsonContentTypeMiddleware(request, _response, next): void {
+    if (hasBodyFraming(request)) {
+      next();
+      return;
+    }
+
+    const contentType = firstHeaderValue(request.headers["content-type"]);
+    if (
+      contentType === undefined ||
+      (!isJsonContentType(contentType) && !isObsTextJsonContentType(contentType))
+    ) {
+      next();
+      return;
+    }
+
+    const charsetError = charsetValidationError(contentType);
+    if (charsetError !== undefined) {
+      next(charsetError);
+      return;
+    }
+    next();
+  };
+}
+
 function firstNonJsonWhitespaceChar(text: string): string {
   const match = /^[\x20\x09\x0a\x0d]*([^\x20\x09\x0a\x0d]|$)/.exec(text);
   return match?.[1] ?? "";
@@ -195,24 +242,30 @@ export function parseObsTextJsonBody(): (
   next: NextFunction,
 ) => void {
   return function obsTextJsonBodyParser(request, _response, next): void {
-    const rawBody: unknown = request.body;
-    if (!Buffer.isBuffer(rawBody)) {
+    const contentType = firstHeaderValue(request.headers["content-type"]);
+    if (contentType === undefined) {
       next();
       return;
     }
-    const contentType = firstHeaderValue(request.headers["content-type"]);
-    if (contentType === undefined || !isObsTextJsonContentType(contentType)) {
+    const obsTextJson = isObsTextJsonContentType(contentType);
+    if (!obsTextJson && !isJsonContentType(contentType)) {
       next();
       return;
     }
 
-    const parsedCharset = parseObsTextCharset(contentType);
-    if (parsedCharset.malformed) {
-      next(bodyParserError(400, "entity.parse.failed"));
+    const charsetError = charsetValidationError(contentType);
+    if (charsetError !== undefined) {
+      next(charsetError);
       return;
     }
-    if (parsedCharset.charset !== undefined && parsedCharset.charset !== "utf-8") {
-      next(bodyParserError(415, "charset.unsupported"));
+    if (!obsTextJson) {
+      next();
+      return;
+    }
+
+    const rawBody: unknown = request.body;
+    if (!Buffer.isBuffer(rawBody)) {
+      next();
       return;
     }
 

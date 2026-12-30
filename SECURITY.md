@@ -1,16 +1,16 @@
 # Política de seguridad
 
-Este documento es un borrador de la slice `fundaciones` y se completa en `endurecimiento-demo`. Describe el alcance, el canal de reporte y las reglas para reportar vulnerabilidades sin exponer secretos ni datos personales.
+Este documento es un borrador de la slice `fundaciones` actualizado en el seguimiento de `nucleo-rag` y se completa en `endurecimiento-demo`. Describe el alcance, el canal de reporte y las reglas para reportar vulnerabilidades sin exponer secretos ni datos personales.
 
 ## Versiones soportadas
 
 La versión v1.x (MVP) es la única versión que recibe parches de seguridad una vez publicado el release v1.0.0. Las versiones anteriores y las ramas de trabajo no reciben soporte de seguridad.
 
-En la slice `fundaciones` no hay release publicado. El deploy de humo previsto se hace con todas las flags apagadas y sin claves de proveedor.
+No hay release publicado. Staging y producción están desplegados con las cuatro flags apagadas y sin claves de proveedor cargadas; la verificación de producción de `nucleo-rag` sigue pendiente de G2.
 
 ## Cómo reportar una vulnerabilidad
 
-El canal previsto es el reporte privado de vulnerabilidades de GitHub (private vulnerability reporting), disponible en la pestaña Security del repositorio mediante Security Advisories. El dueño activa ese canal en W2 como paso humano. Si el canal todavía no está disponible, no publiques detalles de la vulnerabilidad en un issue público. Contacta al dueño por un canal privado acordado y espera su confirmación antes de divulgar.
+El canal es el reporte privado de vulnerabilidades de GitHub (private vulnerability reporting), disponible en la pestaña Security del repositorio mediante Security Advisories. El canal quedó activo según la evidencia G1 (`verification/evidence/fundaciones/private-vulnerability-reporting.json`). Si el canal no está disponible, no publiques detalles de la vulnerabilidad en un issue público. Contacta al dueño por un canal privado acordado y espera su confirmación antes de divulgar.
 
 Incluye en el reporte:
 
@@ -32,9 +32,9 @@ Incluye en el reporte:
 
 El alcance cubre:
 
-- La API en `apps/api`, incluidos los endpoints públicos `/health` y `/api/status` y los que se agreguen en slices posteriores.
-- La web en `apps/web`, incluida la portada y el flujo de Demo.
-- Los flujos de Demo, RAG, Generación, citas, evaluación y BYOK que se implementen en slices posteriores.
+- La API en `apps/api`, incluidos `GET /health`, `GET /api/status`, `POST /api/generations` y `POST /api/admin/ingest`. RAG, Generación, citas y admin existen en la API detrás de flags apagadas por defecto; el detalle de controles está en `docs/security/threat-model.md`.
+- La web en `apps/web`, incluida la portada y el flujo de Demo (pendiente en `flujo-demo`).
+- Los flujos de Demo (UI), evaluación (`evals`) y BYOK que se implementen en slices posteriores.
 - El manejo de secretos, variables de entorno, logs, errores y respuestas de la API.
 - La cadena de suministro y CI/CD, que incluye workflows de GitHub Actions, `render.yaml`, dependencias npm y scripts de build.
 
@@ -48,8 +48,10 @@ Queda fuera de alcance:
 
 El proyecto lo mantiene una sola persona y la respuesta es best-effort. No hay SLA, recompensa económica ni compromiso de tiempos de respuesta. El objetivo es acusar recibo en un plazo orientativo de 3 a 5 días hábiles, evaluar el reporte y responder con un plan o un estado cuando sea posible. Si el reporte es válido, se coordina la divulgación después del arreglo y se acredita al reportero si lo pide. Los reportes se tratan de forma confidencial hasta la divulgación coordinada.
 
-## Estado de los controles en `fundaciones`
+## Estado de los controles
 
-En esta slice la API expone solo `/health` y `/api/status`. No existen todavía endpoints de Generación, RAG, ingesta admin, rate limit, topes diarios ni BYOK operativo. Las cuatro flags arrancan en `false`. El logger JSON con allowlist, `helmet`, CORS por allowlist, el filtro de errores y los checks de CI ya existen.
+En el estado post-merge de `nucleo-rag`, la API expone `GET /health` y `GET /api/status`; `POST /api/generations` existe detrás de `GENERATION_ENABLED=false` y responde `503 GENERATION_DISABLED` cuando está apagada; `POST /api/admin/ingest` existe detrás de `ADMIN_INGEST_ENABLED=false`, responde `404` cuando está apagada y está prohibido en producción. Controles actuales de la API: contratos Zod estrictos, verificador de citas (`chunkId` recuperado y `quote` normalizada substring real del Chunk de al menos 12 caracteres), delimitado y escapado del prompt, máximo 1 reparación, sin persistencia de Briefs ni resultados, logger JSON con allowlist, `helmet`, CORS por orígenes exactos y filtro de errores estáticos. El endpoint admin, cuando se habilita fuera de producción, exige `Authorization: Bearer` comparado en tiempo constante (SHA-256 + `timingSafeEqual`) y aplica un rate limit en memoria de 5 requests por 60 s por IP.
 
-El canal privado de reporte de GitHub se activa en W2. El endurecimiento operativo de la Demo, los topes diarios, el rate limit, los kill switches probados, el flujo BYOK y el runbook de operación llegan en `endurecimiento-demo`. `SECURITY.md` se completa en esa slice. Hasta entonces, este documento no afirma que esos controles estén activos.
+Las cuatro flags siguen en `false` en `render.yaml`; `api-staging` usa `fake`/`fake` y `api-prod` usa `openrouter`/`local` sin claves embebidas. W2 fue ejecutado según la evidencia G1 (`branch-protection.json`, `security-and-analysis.json`, `private-vulnerability-reporting.json`, `dependabot-vulnerability-alerts.txt`): branch protection y checks requeridos, secret scanning, push protection, private vulnerability reporting y Dependabot alerts activos; staging y producción desplegados con flags apagadas. G2 **NO alcanzado**: siguen pendientes `@pstack-interrogate` post-merge, smoke de staging, verificación de producción y evals de calidad.
+
+No se declaran activos los controles diferidos: la UI de Demo y el escapado de Markdown (`flujo-demo`), el flujo BYOK, los topes diarios, el rate limit de Generación/Demo/BYOK, los kill switches probados, `usage_daily`, el endurecimiento de CSP/headers/runbook (`endurecimiento-demo`/`lanzamiento`) y las evaluaciones de calidad (`evals`). `SECURITY.md` se completa en `endurecimiento-demo`.

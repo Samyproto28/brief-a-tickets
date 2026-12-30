@@ -14,7 +14,7 @@ export function createLlmProvider(
 ): LlmProvider {
   switch (config.llm.provider) {
     case "fake":
-      return new FakeLlmProvider();
+      return new FakeLlmProvider({ maxTickets: config.generation.maxTickets });
     case "openrouter":
       return new OpenRouterLlmProvider({
         apiKey: config.llm.apiKeyDemo,

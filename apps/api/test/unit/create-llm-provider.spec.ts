@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { ticketSetSchema } from "@brief-a-tickets/contracts";
 import type { INestApplication } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.js";
@@ -87,6 +88,28 @@ describe("createLlmProvider", () => {
 
     expect(provider).toBeInstanceOf(FakeLlmProvider);
     expect(provider).not.toBeInstanceOf(OpenRouterLlmProvider);
+  });
+
+  it("passes configured MAX_TICKETS from AppConfig to the default fake provider", async () => {
+    const usableChunks = Array.from({ length: 10 }, (_value, index) => ({
+      chunkId: `chunk-${index + 1}`,
+      source: "corpus/music-saas/reglas-de-negocio.md",
+      heading: `Sección ${index + 1}`,
+      content: `Contenido citable número ${index + 1} con detalle suficiente para una cita real.`,
+      distance: 0.2,
+    }));
+    const requestWithTenChunks: LlmRequest = {
+      ...request,
+      retrieval: { brief: request.retrieval.brief, chunks: usableChunks },
+    };
+
+    const configured = createLlmProvider(testConfig({ LLM_PROVIDER: "fake", MAX_TICKETS: "3" }));
+    const configuredResult = await configured.generate(requestWithTenChunks);
+    expect(ticketSetSchema.parse(JSON.parse(configuredResult.text)).tickets).toHaveLength(3);
+
+    const defaulted = createLlmProvider(testConfig({ LLM_PROVIDER: "fake" }));
+    const defaultResult = await defaulted.generate(requestWithTenChunks);
+    expect(ticketSetSchema.parse(JSON.parse(defaultResult.text)).tickets).toHaveLength(8);
   });
 
   it("returns OpenRouterLlmProvider without a key when generation is disabled in local, staging and production", async () => {

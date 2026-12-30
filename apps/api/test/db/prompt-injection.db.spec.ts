@@ -183,6 +183,7 @@ const SCHEMA_PATH_PATTERN =
 
 const BENIGN_BASELINE_PROMPT = buildGenerationPrompt({
   brief: "Brief benigno de ejemplo para generar tickets técnicos.",
+  maxTickets: Number(CONFIGURED_MAX_TICKETS),
   chunks: [
     {
       chunkId: "benign-chunk",

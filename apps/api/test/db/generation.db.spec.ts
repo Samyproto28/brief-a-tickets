@@ -872,6 +872,27 @@ describe("POST /api/generations pipeline with PostgreSQL", () => {
       contentFragment(repairedChunk),
     ]);
   }, 30_000);
+
+  it("uses configured MAX_TICKETS with default fake provider when TOP_K is larger", async () => {
+    await seedCorpus();
+    const { app } = await bootApp({ config: testConfig({ TOP_K: "5", MAX_TICKETS: "3" }) });
+
+    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+    expect(response.status).toBe(200);
+    const body = generationResponseSchema.parse(response.body);
+    expect(body).toEqual(response.body);
+    expect(body.tickets).toHaveLength(3);
+    expect(body.sources).toHaveLength(3);
+    for (const ticket of body.tickets) {
+      expect(ticket.title.startsWith("Implementar ")).toBe(true);
+    }
+    expect(body.meta).toEqual({
+      promptVersion: "nucleo-rag-v1",
+      model: CONFIGURED_MODEL,
+      retrievedChunkCount: 5,
+      repairAttempts: 0,
+    });
+  }, 30_000);
 });
 
 describe("POST /api/generations failure mapping", () => {

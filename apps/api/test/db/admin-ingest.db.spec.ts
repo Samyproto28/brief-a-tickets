@@ -7,6 +7,11 @@ import { createApp } from "../../src/app.js";
 import { parseConfig, type AppConfig } from "../../src/config/index.js";
 import { LazyPrisma } from "../../src/database/index.js";
 import {
+  EMBEDDING_DIMENSION,
+  LocalEmbeddingsProvider,
+  type EmbeddingsProvider,
+} from "../../src/embeddings/index.js";
+import {
   chunkDocument,
   defaultCorpusSourceDir,
   loadCorpus,
@@ -121,7 +126,9 @@ async function pureChunking(
   };
 }
 
-async function bootApp(): Promise<{ app: INestApplication; lines: string[] }> {
+async function bootApp(
+  options: { readonly embeddingsProvider?: EmbeddingsProvider } = {},
+): Promise<{ app: INestApplication; lines: string[] }> {
   const lines: string[] = [];
   const sink: LogSink = {
     write(line) {
@@ -131,6 +138,7 @@ async function bootApp(): Promise<{ app: INestApplication; lines: string[] }> {
   const app = await createApp(config, {
     logger: createJsonLogger({ sink, now: () => FIXED_LOG_NOW }),
     now: () => 1_000_000,
+    embeddingsProvider: options.embeddingsProvider,
   });
   apps.push(app);
   await app.init();
@@ -156,6 +164,15 @@ async function waitAndAssertSafeLogs(
   expectedCount: number,
   extraForbidden: readonly string[] = [],
 ): Promise<void> {
+  await waitAndAssertSafeLogsWithStatus(lines, expectedCount, 200, extraForbidden);
+}
+
+async function waitAndAssertSafeLogsWithStatus(
+  lines: string[],
+  expectedCount: number,
+  expectedStatus: number,
+  extraForbidden: readonly string[] = [],
+): Promise<void> {
   await vi.waitFor(() => {
     expect(lines).toHaveLength(expectedCount);
   });
@@ -171,7 +188,7 @@ async function waitAndAssertSafeLogs(
       event: "http_request",
       method: "POST",
       path: "/api/admin/ingest",
-      statusCode: 200,
+      statusCode: expectedStatus,
     });
     expect(typeof parsed.requestId).toBe("string");
     expect(typeof parsed.timestamp).toBe("string");
@@ -272,6 +289,53 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     expect([...new Set(secondRows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
 
     await waitAndAssertSafeLogs(lines, 2);
+  }, 30_000);
+
+  it("handles four concurrent authorized requests without 500s and converges on identical rows", async () => {
+    const { app, lines } = await bootApp();
+    await app.listen(0, "127.0.0.1");
+
+    const responses = await Promise.all(Array.from({ length: 4 }, () => postIngest(app)));
+
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(ingestSummarySchema.parse(response.body)).toEqual(responses[0]?.body);
+    }
+    expect(responses.some((response) => response.text.includes("P2010"))).toBe(false);
+    expect(responses.some((response) => response.text.includes("INTERNAL_ERROR"))).toBe(false);
+
+    const expected = await pureChunking(config.ingestion);
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect(rows).toHaveLength(expected.summary.chunks);
+    await waitAndAssertSafeLogsWithStatus(lines, 4, 200);
+  }, 30_000);
+
+  it("maps a zero-normalization local embeddings vector to 502 PROVIDER_ERROR without writing rows", async () => {
+    const zeroVector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+    const embeddingsProvider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async (texts) => texts.map(() => zeroVector) }),
+    });
+    const { app, lines } = await bootApp({ embeddingsProvider });
+
+    const response = await postIngest(app);
+    expect(response.status).toBe(502);
+    expect(response.body).toEqual({
+      error: { code: "PROVIDER_ERROR", message: "Provider error" },
+    });
+    expectNoLeaks(response.text, [
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      "ProviderError",
+      "RangeError",
+      "Invalid embedding vector",
+      "invalid_vector",
+      "stack",
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    expect(await listRows()).toEqual([]);
+
+    await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
   }, 30_000);
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {

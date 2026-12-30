@@ -47,6 +47,15 @@ function makeTempDir(): string {
   return dir;
 }
 
+function isWellFormed(value: string): boolean {
+  try {
+    encodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function writeManySections(dir: string, fileName: string, count: number): void {
   const content = Array.from(
     { length: count },
@@ -253,6 +262,34 @@ describe("IngestionService idempotency and source lifecycle", () => {
     expect(secondRows.filter((row) => row.source === "arquitectura.md")).toEqual(
       firstRows.filter((row) => row.source === "arquitectura.md"),
     );
+  });
+
+  it("ingests UTF-8 emoji at chunk boundaries with well-formed stored chunks and idempotent re-ingest", async () => {
+    const dir = makeTempDir();
+    const boundaryBody = `${"a".repeat(10)}😀${"b".repeat(8)}`;
+    writeFileSync(path.join(dir, "emoji.md"), `# Emoji\n${boundaryBody}\n`, "utf8");
+    const service = createService(new FakeEmbeddingsProvider(), {
+      chunkSize: 11,
+      chunkOverlap: 0,
+    });
+
+    const first = await service.ingestCorpus(dir);
+    const firstRows = await listChunks();
+
+    expect(first).toEqual({ documents: 1, chunks: 2 });
+    expect(firstRows).toHaveLength(2);
+    expect(firstRows.map((row) => row.content).sort()).toEqual(
+      [`${"a".repeat(10)}😀`, "b".repeat(8)].sort(),
+    );
+    for (const row of firstRows) {
+      expect(isWellFormed(row.content)).toBe(true);
+      expect(Buffer.from(row.content, "utf8").toString("utf8")).toBe(row.content);
+    }
+
+    const second = await service.ingestCorpus(dir);
+    const secondRows = await listChunks();
+    expect(second).toEqual(first);
+    expect(secondRows).toEqual(firstRows);
   });
 
   it("removes stale sources after re-ingesting the current Corpus", async () => {

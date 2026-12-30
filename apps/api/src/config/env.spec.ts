@@ -383,6 +383,30 @@ describe("parseConfig", () => {
     }
   });
 
+  it("caps LLM_TIMEOUT_MS and EMBEDDINGS_TIMEOUT_MS at the 32-bit timer maximum", () => {
+    expect(parseConfig(envWith({ LLM_TIMEOUT_MS: "2147483647" })).llm.timeoutMs).toBe(
+      2_147_483_647,
+    );
+    expect(parseConfig(envWith({ EMBEDDINGS_TIMEOUT_MS: "2147483647" })).embeddings.timeoutMs).toBe(
+      2_147_483_647,
+    );
+
+    const invalidCases: readonly (readonly [string, readonly string[]])[] = [
+      ["LLM_TIMEOUT_MS", ["2147483648", "3000000000", "9007199254740992", "99999999999999999999"]],
+      [
+        "EMBEDDINGS_TIMEOUT_MS",
+        ["2147483648", "3000000000", "9007199254740992", "99999999999999999999"],
+      ],
+    ];
+    for (const [key, values] of invalidCases) {
+      for (const value of values) {
+        const error = expectConfigError(envWith({ [key]: value }));
+        expect(error.issues.map((issue) => issue.path)).toEqual([key]);
+        expect(error.issues[0]?.message).toBe(`${key} must be an integer between 1 and 2147483647`);
+      }
+    }
+  });
+
   it("treats ADMIN_INGEST_TOKEN as optional, trimmed and required when admin is enabled", () => {
     expect(parseConfig(envWith({})).admin.token).toBeUndefined();
     expect(parseConfig(envWith({ ADMIN_INGEST_TOKEN: "" })).admin.token).toBeUndefined();

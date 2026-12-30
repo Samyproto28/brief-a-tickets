@@ -1,5 +1,6 @@
 import { ticketSetSchema } from "@brief-a-tickets/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { verifyCitations } from "../../src/generation/index.js";
 import {
   FakeLlmProvider,
   ProviderError,
@@ -35,6 +36,15 @@ function makeRequest(chunks: readonly RetrievedChunk[]): LlmRequest {
 
 function normalize(value: string): string {
   return value.replace(/\s+/g, " ").trim();
+}
+
+function isWellFormed(value: string): boolean {
+  try {
+    encodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function deepFreeze<T>(value: T): T {
@@ -213,6 +223,47 @@ describe("FakeLlmProvider", () => {
       ticketSetSchema.parse(JSON.parse(longResult.text)).tickets[0]?.citations[0]?.quote ?? "";
     expect(longQuote).toBe("a".repeat(79));
     expect(normalize(longQuote)).toBe(longQuote);
+  });
+
+  it("builds well-formed code-point-safe citations for astral and emoji chunks", async () => {
+    const shortEmoji = "😀".repeat(6);
+    const boundaryEmoji = `${"a".repeat(39)}${"😀".repeat(100)}`;
+    const chunks = [
+      makeChunk({ chunkId: "chunk-short-emoji", content: shortEmoji }),
+      makeChunk({ chunkId: "chunk-boundary-emoji", content: boundaryEmoji }),
+      makeChunk({ chunkId: "chunk-emoji", content: "😀".repeat(12) }),
+    ];
+
+    const result = await new FakeLlmProvider().generate(makeRequest(chunks));
+    const parsed = ticketSetSchema.parse(JSON.parse(result.text));
+
+    expect(parsed.tickets).toHaveLength(2);
+    const selected = parsed.tickets.map((ticket) => ticket.citations[0]?.chunkId);
+    expect(selected).toEqual(["chunk-boundary-emoji", "chunk-emoji"]);
+
+    const verification = verifyCitations(
+      parsed.tickets,
+      chunks.map((chunk) => ({ ...chunk, distance: 0 })),
+    );
+    expect(verification).toEqual({ ok: true });
+
+    for (const ticket of parsed.tickets) {
+      const citation = ticket.citations[0];
+      const chunk = chunks.find((candidate) => candidate.chunkId === citation?.chunkId);
+      expect(chunk).toBeDefined();
+      const quote = citation?.quote ?? "";
+      expect(isWellFormed(quote)).toBe(true);
+      expect(Buffer.from(quote, "utf8").toString("utf8")).toBe(quote);
+      expect([...quote].length).toBeGreaterThanOrEqual(12);
+      expect([...quote].length).toBeLessThanOrEqual(80);
+      expect(normalize(chunk?.content ?? "")).toContain(quote);
+    }
+
+    const boundaryQuote =
+      parsed.tickets.find((ticket) => ticket.citations[0]?.chunkId === "chunk-boundary-emoji")
+        ?.citations[0]?.quote ?? "";
+    expect([...boundaryQuote].length).toBe(80);
+    expect(boundaryQuote).toBe(Array.from(normalize(boundaryEmoji)).slice(0, 80).join(""));
   });
 
   it("fails closed with invalid_response when no usable chunk exists", async () => {

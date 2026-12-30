@@ -338,6 +338,76 @@ describe("LazyLocalModelLoader", () => {
       reason: "timeout",
     });
   });
+
+  it("keeps one in-flight load across timeouts instead of starting a second parallel load", async () => {
+    const runtime: LocalModelRuntime = {
+      embed: async (texts) => texts.map(() => unitVector()),
+    };
+    let starts = 0;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let resolveCreate: ((value: LocalModelRuntime) => void) | undefined;
+    const loader = new LazyLocalModelLoader(() => {
+      starts += 1;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      return new Promise<LocalModelRuntime>((resolve) => {
+        resolveCreate = (value) => {
+          inFlight -= 1;
+          resolve(value);
+        };
+      });
+    }, 10);
+
+    await expect(loader.getRuntime()).rejects.toMatchObject({
+      name: "ProviderError",
+      reason: "timeout",
+    });
+    await expect(loader.getRuntime()).rejects.toMatchObject({
+      name: "ProviderError",
+      reason: "timeout",
+    });
+    expect(starts).toBe(1);
+    expect(maxInFlight).toBe(1);
+    expect(resolveCreate).toBeDefined();
+
+    const afterResolve = loader.getRuntime();
+    resolveCreate?.(runtime);
+    await expect(afterResolve).resolves.toBe(runtime);
+    expect(await loader.getRuntime()).toBe(runtime);
+    expect(starts).toBe(1);
+    expect(maxInFlight).toBe(1);
+    expect(inFlight).toBe(0);
+  });
+
+  it("clears a rejected in-flight load so a later call retries", async () => {
+    const runtime: LocalModelRuntime = {
+      embed: async (texts) => texts.map(() => unitVector()),
+    };
+    let attempts = 0;
+    let rejectFirst: ((error: Error) => void) | undefined;
+    const loader = new LazyLocalModelLoader(() => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Promise<LocalModelRuntime>((_resolve, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve(runtime);
+    });
+
+    const first = loader.getRuntime();
+    const second = loader.getRuntime();
+    rejectFirst?.(new Error("SENSITIVE_TIMEOUT_REJECTION"));
+    await expect(first).rejects.toSatisfy(
+      (error: unknown) => error instanceof ProviderError && error.reason === "model_unavailable",
+    );
+    await expect(second).rejects.toSatisfy(
+      (error: unknown) => error instanceof ProviderError && error.reason === "model_unavailable",
+    );
+    expect(await loader.getRuntime()).toBe(runtime);
+    expect(attempts).toBe(2);
+  });
 });
 
 describe("LocalEmbeddingsProvider", () => {
@@ -405,6 +475,27 @@ describe("LocalEmbeddingsProvider", () => {
       name: "ProviderError",
       reason: "invalid_vector",
     });
+  });
+
+  it("rejects zero-norm vectors for queries and documents with invalid_vector", async () => {
+    for (const zero of [
+      Array.from({ length: EMBEDDING_DIMENSION }, () => 0),
+      Array.from({ length: EMBEDDING_DIMENSION }, () => -0),
+    ]) {
+      const provider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => zero) }),
+      });
+      await expect(provider.embedQuery("consulta")).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+      await expect(provider.embedDocuments(["documento"])).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+    }
   });
 
   it("maps inference failures and timeouts to typed provider errors without leaking details", async () => {

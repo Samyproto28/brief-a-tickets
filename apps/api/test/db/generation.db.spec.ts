@@ -14,7 +14,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createApp } from "../../src/app.js";
 import { parseConfig, type AppConfig } from "../../src/config/index.js";
 import { LazyPrisma } from "../../src/database/index.js";
-import { FakeEmbeddingsProvider, type EmbeddingsProvider } from "../../src/embeddings/index.js";
+import {
+  EMBEDDING_DIMENSION,
+  FakeEmbeddingsProvider,
+  LocalEmbeddingsProvider,
+  type EmbeddingsProvider,
+} from "../../src/embeddings/index.js";
 import { normalizeWhitespace } from "../../src/generation/index.js";
 import { JSON_BODY_LIMIT_BYTES } from "../../src/http/json-body.js";
 import { defaultCorpusSourceDir, IngestionService } from "../../src/ingestion/index.js";
@@ -348,6 +353,38 @@ async function listPublicTables(): Promise<readonly string[]> {
 
 function contentFragment(chunk: RetrievedChunk): string {
   return normalizeWhitespace(chunk.content).slice(0, 60);
+}
+
+function nearVector(index: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[0] = 1;
+  vector[1] = (index + 1) / 1_000_000;
+  vector[2] = ((index * 37) % 1000) / 1_000_000;
+  return vector;
+}
+
+function farVector(index: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[20] = 1;
+  vector[21] = (index + 1) / 1_000_000;
+  vector[22] = ((index * 37) % 1000) / 1_000_000;
+  return vector;
+}
+
+function largeChunkSet(
+  source: string,
+  prefix: string,
+  count: number,
+  vectorFor: (index: number) => readonly number[],
+) {
+  return Array.from({ length: count }, (_value, index) => ({
+    chunkId: `${prefix}-${String(index).padStart(5, "0")}`,
+    source,
+    heading: `Sección ${index}`,
+    content: `Contenido sintético de la fuente ${prefix} número ${index} para citar.`,
+    contentHash: `hash-${prefix}-${index}`,
+    embedding: vectorFor(index),
+  }));
 }
 
 beforeAll(() => {
@@ -799,6 +836,46 @@ describe("POST /api/generations pipeline with PostgreSQL", () => {
     ]);
   }, 30_000);
 
+  it("completes repair when the LLM follows the repair message root shape literally", async () => {
+    await seedCorpus();
+    const firstRaw = "{broken SENTINEL_LITERAL_REPAIR_TICKET11";
+    const scripted = createScriptedLlm((llmRequest, callIndex) => {
+      if (callIndex === 0) {
+        return firstRaw;
+      }
+      if (callIndex === 1) {
+        const userMessage = llmRequest.messages[1]?.content ?? "";
+        const saysRootArray = /return an array/i.test(userMessage);
+        const saysRootTicketsObject =
+          /root object/i.test(userMessage) && userMessage.includes('"tickets"');
+        const c0 = requireChunk(llmRequest.retrieval.chunks, 0);
+        const ticket = makeTicket([citationFor(c0)], "literal-repair");
+        if (saysRootArray) {
+          return JSON.stringify([ticket]);
+        }
+        if (saysRootTicketsObject) {
+          return JSON.stringify({ tickets: [ticket] });
+        }
+        throw new Error("repair instruction did not ask for a JSON object root with tickets");
+      }
+      throw new Error("unexpected third LLM call");
+    });
+    const { app, lines } = await bootApp({ llmProvider: scripted.llm });
+
+    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+    expect(response.status).toBe(200);
+    const body = generationResponseSchema.parse(response.body);
+    expect(body).toEqual(response.body);
+    expect(body.meta.repairAttempts).toBe(1);
+    expect(body.tickets).toHaveLength(1);
+    expect(body.sources).toHaveLength(1);
+    expect(scripted.requests).toHaveLength(2);
+
+    const repairedChunk = requireChunk(requireRequest(scripted.requests, 1).retrieval.chunks, 0);
+    await waitForLogs(lines, 1);
+    assertSafeLogs(lines, [quoteForChunk(repairedChunk), contentFragment(repairedChunk)]);
+  }, 30_000);
+
   it("repairs schema-valid output with fabricated or short citations and reports path-only issues", async () => {
     await seedCorpus();
     const unknownChunk = "SENTINEL_UNKNOWN_CHUNK_TICKET11";
@@ -1195,6 +1272,72 @@ describe("POST /api/generations failure mapping", () => {
 
     await waitForLogs(lines, 1);
     assertSafeLogs(lines, ["ProviderError", "invalid_vector"]);
+  }, 30_000);
+
+  it("returns 200 after replaceSource churn on 2000 chunks without losing HNSW retrieval", async () => {
+    const source = "corpus/music-saas/hnsw-generation.md";
+    await repository.replaceSource(source, largeChunkSet(source, "near", 2000, nearVector));
+    await repository.replaceSource(source, largeChunkSet(source, "far", 2000, farVector));
+    const scripted = createScriptedLlm((llmRequest) => {
+      const c0 = requireChunk(llmRequest.retrieval.chunks, 0);
+      return JSON.stringify({ tickets: [makeTicket([citationFor(c0)], "hnsw-live")] });
+    });
+    const queryVector = nearVector(0);
+    const embeddingsProvider: EmbeddingsProvider = {
+      embedQuery: async () => queryVector,
+      embedDocuments: async (texts) => texts.map(() => queryVector),
+    };
+    const { app, lines } = await bootApp({
+      config: testConfig({ TOP_K: "5" }),
+      llmProvider: scripted.llm,
+      embeddingsProvider,
+    });
+
+    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+    expect(response.status).toBe(200);
+    const body = generationResponseSchema.parse(response.body);
+    expect(body).toEqual(response.body);
+    expect(body.meta.retrievedChunkCount).toBe(5);
+    expect(body.meta.repairAttempts).toBe(0);
+    expect(scripted.requests).toHaveLength(1);
+    expect(requireRequest(scripted.requests, 0).retrieval.chunks).toHaveLength(5);
+
+    const chunk = requireChunk(requireRequest(scripted.requests, 0).retrieval.chunks, 0);
+    await waitForLogs(lines, 1);
+    assertSafeLogs(lines, [quoteForChunk(chunk), contentFragment(chunk)]);
+  }, 60_000);
+
+  it("maps a zero-normalization vector from LocalEmbeddingsProvider to 502 PROVIDER_ERROR without calling the LLM", async () => {
+    await seedCorpus();
+    const zeroVector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+    const embeddingsProvider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async (texts) => texts.map(() => zeroVector) }),
+    });
+    const llm = new RecordingLlmProvider();
+    const { app, lines } = await bootApp({ llmProvider: llm, embeddingsProvider });
+
+    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+    expect(response.status).toBe(502);
+    expectStaticError(response, "PROVIDER_ERROR", "Provider error");
+    expectNoLeaks(response.text, [
+      BRIEF_SENTINEL,
+      "ProviderError",
+      "RangeError",
+      "Invalid embedding vector",
+      "invalid_vector",
+      "stack",
+      "tickets",
+      "sources",
+    ]);
+    expect(llm.requests).toHaveLength(0);
+
+    await waitForLogs(lines, 1);
+    assertSafeLogs(lines, [
+      "ProviderError",
+      "RangeError",
+      "Invalid embedding vector",
+      "invalid_vector",
+    ]);
   }, 30_000);
 
   it("returns 503 SERVICE_UNAVAILABLE without calling the LLM when retrieval finds no chunks", async () => {

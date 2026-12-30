@@ -1,0 +1,194 @@
+Fixes de hallazgos de @pstack-interrogate de nucleo-rag — salidas reales de checks
+Fecha: 2026-12-30
+Rama: fix/nucleo-rag-interrogate-findings
+Base: origin/main en 84386a57ff06b4a851ee93d45f2e4fb71fd73157
+Head de código verificado (pre-commit de esta evidencia): 7c2971d172d6b04e6ee227a5f49df68de23dfcde (6 commits)
+Alcance: fixes F1–F11 de verification/evidence/nucleo-rag/interrogate.md.
+
+Nota sobre captura y secretos:
+- Los checks se capturaron sobre el head de código 7c2971d antes de commitear esta evidencia (mismo criterio que la evidencia del ticket 14). El lead re-confirma los checks finales de git y gitleaks después de commitear estos archivos.
+- Los archivos .env* no se leyeron ni imprimieron. Para los checks de DB se exportaron explícitamente DATABASE_URL y DIRECT_URL apuntando a una base descartable local.
+- Los checks herméticos se ejecutaron sin variables de proveedor ni de DB.
+- No se ejecutaron deploy, sync con Render, smoke HTTP, embeddings:fetch, embeddings:bench, benchmark real, evals ni llamadas reales a OpenRouter.
+
+## 0. Metadatos de git y entorno
+
+$ git branch --show-current
+fix/nucleo-rag-interrogate-findings
+
+$ git rev-parse HEAD
+7c2971d172d6b04e6ee227a5f49df68de23dfcde
+
+$ git rev-parse origin/main
+84386a57ff06b4a851ee93d45f2e4fb71fd73157
+
+$ git log --oneline origin/main..HEAD
+7c2971d chore(prettier): ignore local interrogate report
+439d42e fix(api): recover retrieval and serialize concurrent replacement
+f4b271b fix(api): ask repair prompt for root ticket object
+9d3564d fix(api): bound model loading and provider config
+c6b1bb7 fix(api): slice chunks and citations by code point
+ffac6d1 fix(api): harden admin guards and body parsing
+
+## 1. Instalación limpia de dependencias
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+exit code: 0
+Salida relevante:
+  added 622 packages, and audited 632 packages in 50s
+  223 packages are looking for funding
+  found 0 vulnerabilities
+  npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+    @prisma/client@6.19.3, @prisma/engines@6.19.3, esbuild@0.28.2,
+    onnxruntime-node@1.21.0, prisma@6.19.3, protobufjs@7.6.6
+
+$ git diff --exit-code -- package-lock.json
+exit code: 0 (sin salida; package-lock.json sin cambios)
+
+## 2. Checks herméticos
+
+$ npm run typecheck
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: prisma generate + tsc -p tsconfig.json --noEmit OK
+  web: NEXT_TELEMETRY_DISABLED=1 next typegen + tsc --noEmit OK (Types generated successfully)
+  contracts: tsc -p tsconfig.json --noEmit OK
+
+$ npm run lint
+exit code: 0
+  > brief-a-tickets@0.1.0 lint
+  > eslint . && npm run format:check
+  > brief-a-tickets@0.1.0 format:check
+  > prettier --check .
+  Checking formatting...
+  All matched files use Prettier code style!
+  (El commit 7c2971d agrega en .prettierignore la exclusión exacta de verification/evidence/nucleo-rag/interrogate.md; el archivo prohibido no se modificó.)
+
+$ npm run boundaries
+exit code: 0
+  ✔ no dependency violations found (133 modules, 451 dependencies cruised)
+
+$ npm run deadcode
+exit code: 0
+  Configuration hints (2)
+  .agents/**  Remove from knip.json → ignore (no matches)
+  .prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+  (solo los 2 configuration hints preexistentes; sin hallazgos de código muerto)
+
+$ npm test
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test
+  > node ../../scripts/prisma.mjs generate && vitest run
+  Test Files  26 passed (26)
+       Tests  239 passed (239)
+    Duration  12.28s (import 42%, tests 34%, transform 17%, setup 6%, worker 1%)
+  ... (se omiten las líneas JSON de requests de los tests herméticos) ...
+
+  > @brief-a-tickets/web@0.1.0 test
+  > vitest run
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Duration  502ms (transform 64%, import 24%, tests 9%, worker 3%)
+
+  > @brief-a-tickets/contracts@0.1.0 test
+  > vitest run --passWithNoTests
+  No test files found, exiting with code 0
+
+$ npm run build
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json OK
+  web: NEXT_TELEMETRY_DISABLED=1 next build OK
+    ▲ Next.js 16.5.3 (Turbopack)
+    ✓ Compiled successfully in 311ms
+    Finished TypeScript in 2.3s
+    ✓ Generating static pages using 4 workers (3/3) in 142ms
+    Route (app): / y /_not-found
+
+## 3. Caché local de embeddings
+
+$ test -e apps/api/.cache/embeddings
+cache-before=absent cache-after=absent
+apps/api/.cache/embeddings ausente antes y después de los checks y del build.
+
+## 4. Checks de base de datos (PostgreSQL + pgvector)
+
+Entorno DB:
+  PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432
+  Binarios: /tmp/pgroot/usr/lib/postgresql/18/bin
+  LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu
+  DATABASE_URL y DIRECT_URL exportados en el entorno para la base descartable fresca brief_a_tickets_interrogate_fixes.
+  Sin lectura ni impresión de .env*.
+
+Conteo de bases descartables:
+$ consulta previa a la creación: db-before-count=0
+$ consulta posterior a la creación: db-after-create-count=1
+
+$ npm run db:deploy (primera corrida)
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 db:deploy
+  > node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+  Datasource "db": PostgreSQL database "brief_a_tickets_interrogate_fixes", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  Applying migration `20261228000000_enable_pgvector`
+  Applying migration `20261229000000_add_document_chunks`
+  The following migration(s) have been applied:
+    migrations/20261228000000_enable_pgvector/migration.sql
+    migrations/20261229000000_add_document_chunks/migration.sql
+  All migrations have been successfully applied.
+
+$ npm run db:deploy (segunda corrida)
+exit code: 0
+  Datasource "db": PostgreSQL database "brief_a_tickets_interrogate_fixes", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  No pending migrations to apply.
+
+$ npm run test:db
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test:db
+  > node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+  Test Files  7 passed (7)
+       Tests  65 passed (65)
+    Duration  26.75s (tests 84%, import 13%, transform 3%)
+  ... (se omiten las líneas JSON/log de los tests de DB) ...
+
+$ consulta de contrato de esquema
+vector=0.8.1
+vector(384) notnull=true
+DocumentChunk_embedding_hnsw_cosine_idx CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+DocumentChunk_pkey CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+DocumentChunk_source_idx CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+
+$ dropdb brief_a_tickets_interrogate_fixes
+exit code: 0
+$ conteo final de la base descartable
+db-final-count=0 (base eliminada)
+
+## 5. Escaneo de secretos e integridad de git
+
+$ gitleaks git --no-banner --redact --log-opts="origin/main..7c2971d" .
+exit code: 0
+  2:09AM INF 6 commits scanned.
+  2:09AM INF scanned ~44732 bytes (44.73 KB) in 205ms
+  2:09AM INF no leaks found
+Nota: rango de los 6 commits de código sobre origin/main (84386a5) hasta el code head 7c2971d, capturado antes de commitear esta evidencia.
+
+$ git show --check HEAD
+exit code: 0
+  7c2971d chore(prettier): ignore local interrogate report
+  (sin errores de whitespace; verificado sobre el code head 7c2971d)
+
+$ git diff --check
+exit code: 0
+  (sin salida; sin errores de whitespace)
+
+## Estado final esperado tras commitear la evidencia
+
+Los checks se capturaron sobre el head de código 7c2971d antes de commitear esta evidencia. Cuando el lead commitee estos archivos, el estado final esperado de git status --short es solo:
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate.md
+
+El lead re-confirma los checks finales de git (git show --check / git diff --check / git status) y el gitleaks del rango completo incluyendo el commit de evidencia después de commitear.

@@ -22,6 +22,15 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function isWellFormed(value: string): boolean {
+  try {
+    encodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function expectedChunkId(source: string, index: number, content: string): string {
   return sha256(JSON.stringify([source, index, content]));
 }
@@ -283,6 +292,55 @@ describe("chunkDocument — chunk splitting", () => {
     const sizeOne = chunk("# T\nabc", { chunkSize: 1, chunkOverlap: 0 });
     expect(sizeOne.map((draft) => draft.content)).toEqual(["a", "b", "c"]);
     expect(new Set(sizeOne.map((draft) => draft.chunkId)).size).toBe(3);
+  });
+
+  it("slices astral characters by Unicode code points without splitting surrogate pairs", () => {
+    const boundaryBody = `${"a".repeat(10)}😀${"b".repeat(8)}`;
+    const boundary = chunk(`# T\n${boundaryBody}`, { chunkSize: 11, chunkOverlap: 0 });
+    expect(boundary.map((draft) => draft.content)).toEqual([`${"a".repeat(10)}😀`, "b".repeat(8)]);
+    for (const draft of boundary) {
+      expect(isWellFormed(draft.content)).toBe(true);
+      expect(Buffer.from(draft.content, "utf8").toString("utf8")).toBe(draft.content);
+      expect([...draft.content].length).toBeLessThanOrEqual(11);
+    }
+
+    const overlapBody = "a😀b😀c😀d😀e";
+    const overlapped = chunk(`# T\n${overlapBody}`, { chunkSize: 4, chunkOverlap: 2 });
+    expect(overlapped.map((draft) => draft.content)).toEqual([
+      "a😀b😀",
+      "b😀c😀",
+      "c😀d😀",
+      "d😀e",
+    ]);
+    for (const draft of overlapped) {
+      expect(isWellFormed(draft.content)).toBe(true);
+      expect([...draft.content].length).toBeLessThanOrEqual(4);
+      expect(overlapBody).toContain(draft.content);
+    }
+    const deterministic = chunk(`# T\n${overlapBody}`, { chunkSize: 4, chunkOverlap: 2 });
+    expect(deterministic).toEqual(overlapped);
+    expect(new Set(overlapped.map((draft) => draft.chunkId)).size).toBe(overlapped.length);
+  });
+
+  it("pins chunk contents and chunkIds for normal ASCII and BMP text", () => {
+    const content = "# Título\naños de canción con acentos y texto normal";
+    const options: ChunkerOptions = { chunkSize: 12, chunkOverlap: 3 };
+    const result = chunk(content, options);
+
+    expect(result.map((draft) => draft.content)).toEqual([
+      "años de canc",
+      "anción con a",
+      "n acentos y ",
+      " y texto nor",
+      "normal",
+    ]);
+    result.forEach((draft, index) => {
+      expect(draft.heading).toBe("Título");
+      expect(draft.contentHash).toBe(sha256(draft.content));
+      expect(draft.chunkId).toBe(
+        expectedChunkId("corpus/music-saas/test.md", index, draft.content),
+      );
+    });
   });
 
   it("returns [] for empty or whitespace-only documents", () => {

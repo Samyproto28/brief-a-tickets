@@ -138,6 +138,53 @@ describe("verifyCitations", () => {
     });
   });
 
+  it("counts the 12-character minimum in Unicode code points, not UTF-16 code units", () => {
+    const sixEmoji = "😀😀😀😀😀😀";
+    const elevenMixed = `${"😀".repeat(10)}a`;
+    const elevenEmoji = "😀".repeat(11);
+    const twelveEmoji = "😀".repeat(12);
+    const twelveMixed = `${"😀".repeat(11)}b`;
+    const chunk = makeChunk({
+      chunkId: "chunk-emoji",
+      content: `${sixEmoji} | ${elevenMixed} | ${elevenEmoji} | ${twelveEmoji} | ${twelveMixed}`,
+    });
+
+    expect(sixEmoji.length).toBe(12);
+    expect([...sixEmoji].length).toBe(6);
+    expect([...elevenMixed].length).toBe(11);
+    expect([...elevenEmoji].length).toBe(11);
+
+    const rejected = verifyCitations(
+      [
+        makeTicket([
+          { chunkId: "chunk-emoji", quote: sixEmoji },
+          { chunkId: "chunk-emoji", quote: elevenMixed },
+          { chunkId: "chunk-emoji", quote: elevenEmoji },
+        ]),
+      ],
+      [chunk],
+    );
+    expect(rejected).toEqual({
+      ok: false,
+      issues: [
+        { ticketIndex: 0, citationIndex: 0, code: "quote_too_short" },
+        { ticketIndex: 0, citationIndex: 1, code: "quote_too_short" },
+        { ticketIndex: 0, citationIndex: 2, code: "quote_too_short" },
+      ],
+    });
+
+    const accepted = verifyCitations(
+      [
+        makeTicket([
+          { chunkId: "chunk-emoji", quote: twelveEmoji },
+          { chunkId: "chunk-emoji", quote: twelveMixed },
+        ]),
+      ],
+      [chunk],
+    );
+    expect(accepted).toEqual({ ok: true });
+  });
+
   it("rejects citations whose chunkId is not among the retrieved chunks", () => {
     const retrieved = makeChunk({
       chunkId: "chunk-retrieved",

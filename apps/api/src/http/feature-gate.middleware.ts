@@ -8,6 +8,8 @@ interface FeatureGate {
   readonly disabledCode: ApiErrorCode;
 }
 
+export const ADMIN_INGEST_ROUTE_KEY = "POST /api/admin/ingest";
+
 const FEATURE_GATES: ReadonlyMap<string, FeatureGate> = new Map<string, FeatureGate>([
   [
     "POST /api/generations",
@@ -17,7 +19,7 @@ const FEATURE_GATES: ReadonlyMap<string, FeatureGate> = new Map<string, FeatureG
     },
   ],
   [
-    "POST /api/admin/ingest",
+    ADMIN_INGEST_ROUTE_KEY,
     {
       isEnabled: (config) => config.flags.adminIngestEnabled,
       disabledCode: "NOT_FOUND",
@@ -30,13 +32,17 @@ function normalizePath(rawPath: string): string {
   return (withoutTrailingSlashes.length === 0 ? "/" : withoutTrailingSlashes).toLowerCase();
 }
 
+export function routeKeyForRequest(request: Request): string {
+  const method = typeof request.method === "string" ? request.method.toUpperCase() : "";
+  const path = normalizePath(typeof request.path === "string" ? request.path : "");
+  return `${method} ${path}`;
+}
+
 export function featureGateMiddleware(
   config: AppConfig,
 ): (req: Request, res: Response, next: NextFunction) => void {
   return function featureGate(req, res, next): void {
-    const method = typeof req.method === "string" ? req.method.toUpperCase() : "";
-    const path = normalizePath(typeof req.path === "string" ? req.path : "");
-    const gate = FEATURE_GATES.get(`${method} ${path}`);
+    const gate = FEATURE_GATES.get(routeKeyForRequest(req));
 
     if (gate === undefined || gate.isEnabled(config)) {
       next();

@@ -312,18 +312,19 @@ function braceDelta(line: string): number {
 }
 
 function sliceBody(body: string, options: ChunkerOptions): readonly string[] {
-  if (body.length <= options.chunkSize) {
+  const codePoints = Array.from(body);
+  if (codePoints.length <= options.chunkSize) {
     return [body];
   }
 
   const slices: string[] = [];
   let start = 0;
 
-  while (start < body.length) {
-    const end = Math.min(start + options.chunkSize, body.length);
-    slices.push(body.slice(start, end));
+  while (start < codePoints.length) {
+    const end = Math.min(start + options.chunkSize, codePoints.length);
+    slices.push(codePoints.slice(start, end).join(""));
 
-    if (end >= body.length) {
+    if (end >= codePoints.length) {
       break;
     }
 

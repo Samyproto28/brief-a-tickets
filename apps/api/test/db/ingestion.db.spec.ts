@@ -308,6 +308,44 @@ describe("IngestionService idempotency and source lifecycle", () => {
     expect(summary).toEqual({ documents: 2, chunks: rows.length });
   });
 
+  it("converges on one complete snapshot when two distinct corpora are ingested concurrently", async () => {
+    const dirA = makeTempDir();
+    const dirB = makeTempDir();
+    writeManySections(dirA, "corpus-a-uno.md", 12);
+    writeManySections(dirA, "corpus-a-dos.md", 8);
+    writeManySections(dirB, "corpus-b-uno.md", 12);
+    writeManySections(dirB, "corpus-b-dos.md", 8);
+
+    const summaryA = await createService().ingestCorpus(dirA);
+    const rowsA = await listChunks();
+    await resetChunks();
+    const summaryB = await createService().ingestCorpus(dirB);
+    const rowsB = await listChunks();
+    await resetChunks();
+
+    expect(rowsA.length).toBeGreaterThan(1);
+    expect(rowsB.length).toBeGreaterThan(1);
+    const sourcesA = new Set(rowsA.map((row) => row.source));
+    const sourcesB = new Set(rowsB.map((row) => row.source));
+    expect(sourcesA.size).toBeGreaterThan(0);
+    expect(sourcesB.size).toBeGreaterThan(0);
+    expect([...sourcesA].some((source) => sourcesB.has(source))).toBe(false);
+
+    for (let iteration = 0; iteration < 15; iteration += 1) {
+      await resetChunks();
+      const [resultA, resultB] = await Promise.all([
+        createService().ingestCorpus(dirA),
+        createService().ingestCorpus(dirB),
+      ]);
+
+      expect(resultA).toEqual(summaryA);
+      expect(resultB).toEqual(summaryB);
+      const rows = await listChunks();
+      expect(rows.length).toBeGreaterThan(0);
+      expect([rowsA, rowsB]).toContainEqual(rows);
+    }
+  }, 120_000);
+
   it("replaces only the changed source and keeps the other source chunkIds unchanged", async () => {
     const dir = makeTempDir();
     writeFileSync(path.join(dir, "a.md"), "# A\nContenido original de prueba.\n", "utf8");

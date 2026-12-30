@@ -1,4 +1,7 @@
 import "reflect-metadata";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { ingestSummarySchema, type IngestSummary } from "@brief-a-tickets/contracts";
 import request from "supertest";
@@ -17,6 +20,7 @@ import {
   loadCorpus,
   type ChunkerOptions,
 } from "../../src/ingestion/index.js";
+import { runIngestCli } from "../../src/ingestion/ingest-cli.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
 
 interface StoredRow {
@@ -90,8 +94,23 @@ const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
 ];
 
 const apps: INestApplication[] = [];
+const tempDirs: string[] = [];
 let config: AppConfig;
 let prisma: LazyPrisma;
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "brief-a-tickets-admin-cli-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeSections(dir: string, fileName: string, count: number): void {
+  const content = Array.from(
+    { length: count },
+    (_value, index) => `# Sección ${index + 1}\nContenido sintético de prueba ${index + 1}.`,
+  ).join("\n");
+  writeFileSync(path.join(dir, fileName), content, "utf8");
+}
 
 function databaseEnvironment(): { DATABASE_URL: string; DIRECT_URL: string } {
   const databaseUrl = process.env.DATABASE_URL;
@@ -131,8 +150,9 @@ async function listRows(): Promise<readonly StoredRow[]> {
 
 async function pureChunking(
   chunking: ChunkerOptions,
+  sourceDir: string = defaultCorpusSourceDir(),
 ): Promise<{ readonly summary: IngestSummary; readonly rows: readonly StoredRow[] }> {
-  const documents = await loadCorpus(defaultCorpusSourceDir());
+  const documents = await loadCorpus(sourceDir);
   const rows = sortRows(
     documents.flatMap((document) =>
       chunkDocument(document, chunking).map((draft) => ({
@@ -151,7 +171,10 @@ async function pureChunking(
 }
 
 async function bootApp(
-  options: { readonly embeddingsProvider?: EmbeddingsProvider } = {},
+  options: {
+    readonly embeddingsProvider?: EmbeddingsProvider;
+    readonly now?: () => number;
+  } = {},
 ): Promise<{ app: INestApplication; lines: string[] }> {
   const lines: string[] = [];
   const sink: LogSink = {
@@ -161,7 +184,7 @@ async function bootApp(
   };
   const app = await createApp(config, {
     logger: createJsonLogger({ sink, now: () => FIXED_LOG_NOW }),
-    now: () => 1_000_000,
+    now: options.now ?? (() => 1_000_000),
     embeddingsProvider: options.embeddingsProvider,
   });
   apps.push(app);
@@ -245,6 +268,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await resetChunks();
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(async () => {
@@ -367,6 +393,65 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     },
     30_000,
   );
+
+  it("converges on one complete snapshot when Admin and CLI ingest distinct corpora concurrently", async () => {
+    const cliDir = makeTempDir();
+    writeSections(cliDir, "cli-uno.md", 10);
+    writeSections(cliDir, "cli-dos.md", 6);
+    const expectedAdmin = await pureChunking(config.ingestion);
+    const expectedCli = await pureChunking(config.ingestion, cliDir);
+    expect(expectedAdmin.rows.length).toBeGreaterThan(0);
+    expect(expectedCli.rows.length).toBeGreaterThan(0);
+    const adminSources = new Set(expectedAdmin.rows.map((row) => row.source));
+    const cliSources = new Set(expectedCli.rows.map((row) => row.source));
+    expect(cliSources.size).toBeGreaterThan(0);
+    expect([...cliSources].some((source) => adminSources.has(source))).toBe(false);
+
+    let clock = 1_000_000;
+    const { app, lines } = await bootApp({ now: () => clock });
+    const cliEnv = {
+      APP_ENV: "test",
+      LLM_PROVIDER: "fake",
+      EMBEDDINGS_PROVIDER: "fake",
+      WEB_ORIGIN: "http://localhost:3000",
+      CHUNK_SIZE: String(config.ingestion.chunkSize),
+      CHUNK_OVERLAP: String(config.ingestion.chunkOverlap),
+      ...databaseEnvironment(),
+    };
+    const iterations = 5;
+    for (let iteration = 0; iteration < iterations; iteration += 1) {
+      await resetChunks();
+      clock += 60_000;
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const [response, exitCode] = await Promise.all([
+        postIngest(app),
+        runIngestCli({
+          argv: ["--source", cliDir],
+          env: cliEnv,
+          stdout: (text) => {
+            stdout.push(text);
+          },
+          stderr: (text) => {
+            stderr.push(text);
+          },
+        }),
+      ]);
+
+      expect(response.status).toBe(200);
+      expect(ingestSummarySchema.parse(response.body)).toEqual(expectedAdmin.summary);
+      expect(exitCode).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout).toHaveLength(1);
+      expect(ingestSummarySchema.parse(JSON.parse(stdout.join("")))).toEqual(expectedCli.summary);
+
+      const rows = await listRows();
+      expect(rows.length).toBeGreaterThan(0);
+      expect([expectedAdmin.rows, expectedCli.rows]).toContainEqual(rows);
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, iterations, 200);
+  }, 120_000);
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {
     const { app, lines } = await bootApp();

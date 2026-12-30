@@ -57,10 +57,7 @@ export class IngestionService {
       }),
     }));
 
-    for (const group of persistableGroups) {
-      await this.repository.replaceSource(group.source, group.chunks);
-    }
-    await this.repository.deleteSourcesNotIn(persistableGroups.map((group) => group.source));
+    await this.repository.replaceCorpus(persistableGroups);
 
     return { documents: documents.length, chunks: drafts.length };
   }

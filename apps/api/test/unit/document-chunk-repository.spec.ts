@@ -152,6 +152,21 @@ describe("DocumentChunkRepository vector validation", () => {
     }
   });
 
+  it("validates every corpus group chunk before opening a transaction", async () => {
+    const { repository, database } = createRepository();
+
+    await expect(
+      repository.replaceCorpus([
+        { source: "corpus/music-saas/a.md", chunks: [chunk()] },
+        {
+          source: "corpus/music-saas/b.md",
+          chunks: [chunk({ chunkId: "chunk-2", embedding: unitVector(0).slice(1) })],
+        },
+      ]),
+    ).rejects.toThrow("Invalid embedding vector");
+    expect(database.calls).toBe(0);
+  });
+
   it("validates every chunk before opening a transaction", async () => {
     const { repository, database } = createRepository();
 

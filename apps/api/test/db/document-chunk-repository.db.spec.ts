@@ -64,6 +64,40 @@ function twoAxisVector(first: number, second: number): readonly number[] {
   return vector;
 }
 
+function nearVector(index: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[0] = 1;
+  vector[1] = (index + 1) / 1_000_000;
+  vector[2] = ((index * 37) % 1000) / 1_000_000;
+  return vector;
+}
+
+function farVector(index: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[20] = 1;
+  vector[21] = (index + 1) / 1_000_000;
+  vector[22] = ((index * 37) % 1000) / 1_000_000;
+  return vector;
+}
+
+function largeChunkSet(
+  source: string,
+  prefix: string,
+  count: number,
+  vectorFor: (index: number) => readonly number[],
+): readonly PersistableChunk[] {
+  return Array.from({ length: count }, (_value, index) =>
+    chunk({
+      chunkId: `${prefix}-${String(index).padStart(5, "0")}`,
+      source,
+      heading: `Sección ${index}`,
+      content: `Contenido sintético de la fuente ${prefix} número ${index} para citar.`,
+      contentHash: `hash-${prefix}-${index}`,
+      embedding: vectorFor(index),
+    }),
+  );
+}
+
 function chunk(
   overrides: Partial<PersistableChunk> & { readonly chunkId: string },
 ): PersistableChunk {
@@ -232,6 +266,29 @@ describe("DocumentChunkRepository.replaceSource", () => {
     );
     expectInvalidEmbeddingError(error);
     expect(await listChunkIds()).toEqual(["existing"]);
+  });
+
+  it("serializes concurrent replacements of the same source without duplicate key failures", async () => {
+    const source = "corpus/music-saas/concurrent.md";
+    const chunks = Array.from({ length: 40 }, (_value, index) =>
+      chunk({
+        chunkId: `concurrent-${String(index).padStart(2, "0")}`,
+        source,
+        content: `Contenido concurrente ${index}.`,
+      }),
+    );
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 4 }, () => repository.replaceSource(source, chunks)),
+    );
+
+    for (const result of results) {
+      expect(result.status).toBe("fulfilled");
+      if (result.status === "fulfilled") {
+        expect(result.value).toBe(chunks.length);
+      }
+    }
+    expect(await listChunkIds()).toEqual(chunks.map((entry) => entry.chunkId).sort());
   });
 
   it("allows replacing a source with an empty list", async () => {
@@ -408,6 +465,52 @@ describe("DocumentChunkRepository.searchByEmbedding", () => {
 
     expect(await repository.searchByEmbedding(unitVector(0), 5)).toEqual([]);
   });
+
+  it("returns 50 requested chunks from 2000 live rows when TOP_K exceeds the default HNSW ef_search", async () => {
+    await prisma.getClient().$executeRaw`TRUNCATE TABLE "DocumentChunk"`;
+    await repository.replaceSource(
+      "corpus/music-saas/topk-near.md",
+      largeChunkSet("corpus/music-saas/topk-near.md", "near", 1000, nearVector),
+    );
+    await repository.replaceSource(
+      "corpus/music-saas/topk-far.md",
+      largeChunkSet("corpus/music-saas/topk-far.md", "far", 1000, farVector),
+    );
+
+    const results = await repository.searchByEmbedding(nearVector(0), 50);
+
+    expect(results).toHaveLength(50);
+    expect(new Set(results.map((result) => result.chunkId)).size).toBe(50);
+    expect(results[0]?.chunkId).toBe("near-00000");
+    expect(results[0]?.distance).toBe(0);
+    expect(results.every((result) => result.chunkId.startsWith("near-"))).toBe(true);
+    expect(results.map((result) => result.distance)).toEqual(
+      [...results.map((result) => result.distance)].sort((left, right) => left - right),
+    );
+  }, 60_000);
+
+  it("returns 5 of 2000 live chunks after replaceSource churn leaves HNSW dead tuples", async () => {
+    await prisma.getClient().$executeRaw`TRUNCATE TABLE "DocumentChunk"`;
+    const source = "corpus/music-saas/hnsw-churn.md";
+    await repository.replaceSource(source, largeChunkSet(source, "near", 2000, nearVector));
+    const before = await repository.searchByEmbedding(nearVector(0), 5);
+    expect(before).toHaveLength(5);
+
+    await repository.replaceSource(source, largeChunkSet(source, "far", 2000, farVector));
+    const liveRows = await prisma.getClient().$queryRaw<Array<{ readonly count: number }>>`
+      SELECT count(*)::int AS "count" FROM "DocumentChunk"
+    `;
+    expect(liveRows).toEqual([{ count: 2000 }]);
+
+    const results = await repository.searchByEmbedding(nearVector(0), 5);
+    expect(results).toHaveLength(5);
+    expect(new Set(results.map((result) => result.chunkId)).size).toBe(5);
+    expect(results.every((result) => result.chunkId.startsWith("far-"))).toBe(true);
+    expect(results.map((result) => result.distance)).toEqual(
+      [...results.map((result) => result.distance)].sort((left, right) => left - right),
+    );
+    expect(await repository.searchByEmbedding(nearVector(0), 5)).toEqual(results);
+  }, 60_000);
 
   it("keeps the table and query intact when adversarial values are used as parameters", async () => {
     const adversarialSource = ADVERSARIAL_SOURCE;

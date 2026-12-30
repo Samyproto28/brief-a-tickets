@@ -170,10 +170,12 @@ The following migration(s) have been applied:
 migrations/
   └─ 20261228000000_enable_pgvector/
     └─ migration.sql
-  └─ 20261228000000_add_document_chunks/
+  └─ 20261229000000_add_document_chunks/
     └─ migration.sql
 All migrations have been successfully applied.
 db_deploy_1_exit=0
+
+Nota de transcripción (corrección posterior, no re-ejecutada): en el listado de esta primera corrida de db:deploy se transcribió por error el directorio de la segunda migración como `20261228000000_add_document_chunks/`; el directorio real es `20261229000000_add_document_chunks` (coincide con la línea "Applying migration" y con `apps/api/prisma/migrations/`). La evidencia base sigue siendo la captura pre-commit sobre `52c4181` (incluido el gitleaks de 28 commits) y no se re-ejecutó ningún comando para esta corrección.
 
 $ npm run db:deploy   # segunda corrida (idempotencia)
 Prisma schema loaded from prisma/schema.prisma

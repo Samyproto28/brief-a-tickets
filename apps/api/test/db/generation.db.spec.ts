@@ -36,6 +36,7 @@ import {
   RetrievalService,
   type RetrievedChunk,
 } from "../../src/retrieval/index.js";
+import { BOUNDARY_INVALID_VECTOR_FIXTURES } from "../helpers/embedding-vector-fixtures.js";
 
 interface StoredRow {
   readonly chunkId: string;
@@ -420,6 +421,7 @@ const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
   },
   { name: "sparse vector with holes", vector: () => sparseVector() },
   { name: "zero vector", vector: () => filledVector(0) },
+  ...BOUNDARY_INVALID_VECTOR_FIXTURES,
 ];
 
 function largeChunkSet(

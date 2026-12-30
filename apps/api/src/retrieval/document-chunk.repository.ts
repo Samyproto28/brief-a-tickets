@@ -236,7 +236,7 @@ function serializeVector(embedding: readonly number[]): string {
     throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 
-  return `[${embedding.join(",")}]`;
+  return `[${embedding.map((component) => Math.fround(component)).join(",")}]`;
 }
 
 function validateTopK(topK: number): void {

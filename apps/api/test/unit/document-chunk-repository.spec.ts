@@ -3,6 +3,7 @@ import { parseConfig } from "../../src/config/index.js";
 import { LazyPrisma } from "../../src/database/index.js";
 import { EMBEDDING_DIMENSION } from "../../src/embeddings/index.js";
 import { DocumentChunkRepository, type PersistableChunk } from "../../src/retrieval/index.js";
+import { BOUNDARY_INVALID_VECTOR_FIXTURES } from "../helpers/embedding-vector-fixtures.js";
 
 const UNREACHABLE_DATABASE_URL =
   "postgresql://repository_unit:repository_unit@127.0.0.1:1/brief_a_tickets";
@@ -190,6 +191,26 @@ describe("DocumentChunkRepository vector validation", () => {
       expect(replace.database.calls).toBe(0);
     }
   });
+
+  it.each(BOUNDARY_INVALID_VECTOR_FIXTURES)(
+    "rejects R4-1 boundary vector $name before touching the database",
+    async ({ vector }) => {
+      const embedding = vector();
+      const search = createRepository();
+      const searchError = await rejectedError(() =>
+        search.repository.searchByEmbedding(embedding, 5),
+      );
+      expectInvalidEmbeddingError(searchError);
+      expect(search.database.calls).toBe(0);
+
+      const replace = createRepository();
+      const replaceError = await rejectedError(() =>
+        replace.repository.replaceSource("corpus/music-saas/test.md", [chunk({ embedding })]),
+      );
+      expectInvalidEmbeddingError(replaceError);
+      expect(replace.database.calls).toBe(0);
+    },
+  );
 
   it("validates every corpus group chunk before opening a transaction", async () => {
     const { repository, database } = createRepository();

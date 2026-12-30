@@ -8,6 +8,7 @@ import {
   type PersistableChunk,
   type RetrievedChunk,
 } from "../../src/retrieval/index.js";
+import { BOUNDARY_INVALID_VECTOR_FIXTURES } from "../helpers/embedding-vector-fixtures.js";
 
 interface ColumnRow {
   readonly name: string;
@@ -317,6 +318,144 @@ describe("DocumentChunkRepository.replaceSource", () => {
     expect(await listChunkIds()).toEqual([]);
   });
 });
+
+describe("DocumentChunkRepository vector boundary and cosine arithmetic", () => {
+  it.each(BOUNDARY_INVALID_VECTOR_FIXTURES)(
+    "rejects R4-1 boundary vector $name without modifying the table",
+    async ({ vector }) => {
+      const source = "corpus/music-saas/boundary.md";
+      await repository.replaceSource(source, [chunk({ chunkId: "existing", source })]);
+      const embedding = vector();
+
+      const replaceError = await rejectedError(() =>
+        repository.replaceSource(source, [chunk({ chunkId: "would-replace", source, embedding })]),
+      );
+      expectInvalidEmbeddingError(replaceError);
+      const searchError = await rejectedError(() => repository.searchByEmbedding(embedding, 5));
+      expectInvalidEmbeddingError(searchError);
+      expect(await listChunkIds()).toEqual(["existing"]);
+    },
+  );
+
+  it("returns finite non-null SQL cosine distances for accepted representative vectors and pairs", async () => {
+    interface DistanceRow {
+      readonly chunkId: string;
+      readonly distance: number | null;
+      readonly distanceText: string | null;
+    }
+
+    const representatives = acceptedRepresentativeVectors();
+    await repository.replaceSource(
+      "corpus/music-saas/cosine-representatives.md",
+      representatives.map((entry) =>
+        chunk({
+          chunkId: `rep-${entry.name}`,
+          source: "corpus/music-saas/cosine-representatives.md",
+          heading: entry.name,
+          embedding: entry.vector,
+        }),
+      ),
+    );
+
+    for (const query of representatives) {
+      const literal = vectorLiteral(query.vector);
+      const rows = await prisma.getClient().$queryRaw<DistanceRow[]>`
+        SELECT
+          "chunkId",
+          ("embedding" <=> ${literal}::vector)::float8 AS "distance",
+          (("embedding" <=> ${literal}::vector)::float8)::text AS "distanceText"
+        FROM "DocumentChunk"
+        WHERE "source" = ${"corpus/music-saas/cosine-representatives.md"}
+        ORDER BY "chunkId" ASC
+      `;
+      expect(rows).toHaveLength(representatives.length);
+      for (const row of rows) {
+        expect(row.distanceText).not.toBeNull();
+        expect(row.distanceText).not.toBe("NaN");
+        expect(row.distanceText).not.toBe("Infinity");
+        expect(typeof row.distance).toBe("number");
+        expect(Number.isFinite(row.distance)).toBe(true);
+      }
+    }
+  });
+
+  it("serializes Math.fround components so pgvector stores the validated float32 vector", async () => {
+    const embedding = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+      index === 0 ? 1.0000000596046448 : 0,
+    );
+    const source = "corpus/music-saas/fround.md";
+    await repository.replaceSource(source, [chunk({ chunkId: "fround", source, embedding })]);
+    const expectedText = `[1${",0".repeat(EMBEDDING_DIMENSION - 1)}]`;
+    const doubleRoundedText = `[1.0000001${",0".repeat(EMBEDDING_DIMENSION - 1)}]`;
+    const rows = await prisma.getClient().$queryRaw<
+      Array<{
+        readonly equalsExpected: boolean;
+        readonly equalsDoubleRounded: boolean;
+        readonly storedText: string;
+      }>
+    >`
+      SELECT
+        "embedding" = ${expectedText}::vector AS "equalsExpected",
+        "embedding" = ${doubleRoundedText}::vector AS "equalsDoubleRounded",
+        "embedding"::text AS "storedText"
+      FROM "DocumentChunk"
+      WHERE "chunkId" = ${"fround"}
+    `;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.equalsExpected).toBe(true);
+    expect(rows[0]?.equalsDoubleRounded).toBe(false);
+    expect(rows[0]?.storedText).toBe(expectedText);
+  });
+});
+
+function denseVector(count: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) => (index < count ? 1 : 0));
+}
+
+function singleValueVector(value: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[0] = value;
+  return vector;
+}
+
+function pairValueVector(first: number, second: number): readonly number[] {
+  const vector = Array.from({ length: EMBEDDING_DIMENSION }, () => 0);
+  vector[0] = first;
+  vector[1] = second;
+  return vector;
+}
+
+function graniteLikeVector(): readonly number[] {
+  const raw = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+    Math.sin((index + 1) * 0.37),
+  );
+  const norm = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0));
+  return raw.map((value) => value / norm);
+}
+
+function acceptedRepresentativeVectors(): readonly {
+  readonly name: string;
+  readonly vector: readonly number[];
+}[] {
+  return [
+    { name: "unit", vector: unitVector(0) },
+    { name: "granite-like", vector: graniteLikeVector() },
+    { name: "dense-6", vector: denseVector(6) },
+    { name: "dense-8", vector: denseVector(8) },
+    { name: "dense-20", vector: denseVector(20) },
+    { name: "single-1e-5", vector: singleValueVector(1e-5) },
+    { name: "single-1e8", vector: singleValueVector(1e8) },
+    { name: "pair-1e-5", vector: pairValueVector(1e-5, 1e-5) },
+    { name: "pair-1e8", vector: pairValueVector(1e8, 1e8) },
+    { name: "pair-1e8-mixed", vector: pairValueVector(1e8, -1e8) },
+    { name: "pair-min-max", vector: pairValueVector(1e-5, 1e8) },
+  ];
+}
+
+function vectorLiteral(vector: readonly number[]): string {
+  return `[${vector.map((value) => String(Math.fround(value))).join(",")}]`;
+}
 
 describe("DocumentChunkRepository.replaceCorpus", () => {
   it("removes rows for an empty final source group and prunes stale sources", async () => {

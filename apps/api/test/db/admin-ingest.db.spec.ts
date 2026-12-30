@@ -24,6 +24,7 @@ import {
   type ChunkerOptions,
 } from "../../src/ingestion/index.js";
 import { runIngestCli } from "../../src/ingestion/ingest-cli.js";
+import { BOUNDARY_INVALID_VECTOR_FIXTURES } from "../helpers/embedding-vector-fixtures.js";
 import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
 import { DocumentChunkRepository } from "../../src/retrieval/index.js";
@@ -123,6 +124,7 @@ const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
   },
   { name: "sparse vector with holes", vector: () => sparseVector() },
   { name: "zero vector", vector: () => filledVector(0) },
+  ...BOUNDARY_INVALID_VECTOR_FIXTURES,
 ];
 
 const apps: INestApplication[] = [];

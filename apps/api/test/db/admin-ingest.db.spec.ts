@@ -842,6 +842,179 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]);
   }, 60_000);
 
+  it("rejects unframed non-identity Content-Encoding across content types and framing modes with static 400 and no rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const nonIdentityEncodings = [
+      "compress",
+      "gzip",
+      "deflate",
+      "br",
+      "x-gzip",
+      "x-compress",
+      "GZIP",
+      "gzip, identity",
+    ] as const;
+    const contentTypes: readonly (string | undefined)[] = [
+      "application/json",
+      "application/json; charset=utf-8",
+      "application/json\u00a0; charset=utf-8",
+      "application/json; charset=latin1",
+      undefined,
+    ];
+    const encodingModes = [
+      { name: "unframed", omitContentLength: true, body: undefined },
+      { name: "content-length-0", omitContentLength: false, body: undefined },
+      { name: "body", omitContentLength: false, body: "{}" },
+    ] as const;
+    const forbidden = [
+      "encoding",
+      "unsupported",
+      "compress",
+      "gzip",
+      "deflate",
+      "x-gzip",
+      "x-compress",
+      "charset",
+      "latin1",
+      "utf-8",
+      "SyntaxError",
+      "entity.parse.failed",
+      "stack",
+      " at ",
+    ];
+    let requests = 0;
+    expect(await listRows()).toEqual([]);
+
+    for (const encoding of nonIdentityEncodings) {
+      for (const contentType of contentTypes) {
+        for (const mode of encodingModes) {
+          now += ADMIN_RATE_LIMIT_WINDOW_MS;
+          const headers: (readonly [string, string])[] = [
+            ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+            ["Content-Encoding", encoding],
+          ];
+          if (contentType !== undefined) {
+            headers.push(["Content-Type", contentType]);
+          }
+          const response = await rawHttpRequest(port, {
+            headers,
+            ...(mode.omitContentLength ? { omitContentLength: true } : {}),
+            ...(mode.body === undefined ? {} : { body: mode.body }),
+          });
+          const label = `${encoding} | ${contentType ?? "<none>"} | ${mode.name}`;
+          expect(response.status, label).toBe(400);
+          expect(JSON.parse(response.body)).toEqual({
+            error: { code: "BAD_REQUEST", message: "Bad request" },
+          });
+          expectNoLeaks(response.body, forbidden);
+          expect(embedDocumentsCalls, label).toBe(0);
+          expect(await listRows(), label).toEqual([]);
+          requests += 1;
+        }
+      }
+    }
+
+    expect(requests).toBe(nonIdentityEncodings.length * contentTypes.length * encodingModes.length);
+    await waitAndAssertSafeLogsWithStatus(lines, requests, 400, forbidden);
+  }, 120_000);
+
+  it("accepts unframed absent, empty and identity Content-Encoding across valid content types with 200, expected rows and idempotent state", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const expected = await pureChunking(config.ingestion);
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const validContentTypes: readonly (string | undefined)[] = [
+      "application/json",
+      "application/json; charset=utf-8",
+      "application/json\u00a0; charset=utf-8",
+      undefined,
+    ];
+    const encodingCases: readonly {
+      readonly label: string;
+      readonly headers: readonly (readonly [string, string])[];
+    }[] = [
+      { label: "absent", headers: [] },
+      { label: "empty", headers: [["Content-Encoding", ""]] },
+      { label: "identity", headers: [["Content-Encoding", "identity"]] },
+    ];
+    let requests = 0;
+    let firstRows: readonly StoredRow[] | undefined;
+
+    for (const encodingCase of encodingCases) {
+      for (const contentType of validContentTypes) {
+        now += ADMIN_RATE_LIMIT_WINDOW_MS;
+        const callsBefore = embedDocumentsCalls;
+        const headers: (readonly [string, string])[] = [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ...encodingCase.headers,
+        ];
+        if (contentType !== undefined) {
+          headers.push(["Content-Type", contentType]);
+        }
+        const response = await rawHttpRequest(port, {
+          headers,
+          omitContentLength: true,
+        });
+        const label = `${encodingCase.label} | ${contentType ?? "<none>"}`;
+        expect(response.status, label).toBe(200);
+        expect(ingestSummarySchema.parse(JSON.parse(response.body)), label).toEqual(
+          expected.summary,
+        );
+        expect(embedDocumentsCalls, label).toBeGreaterThan(callsBefore);
+        expectNoLeaks(response.body, ["encoding", "identity", "charset", "utf-8", "ProviderError"]);
+        const rows = await listRows();
+        expect(rows, label).toEqual(expected.rows);
+        expect([...new Set(rows.map((row) => row.chunkId))].length, label).toBe(rows.length);
+        if (firstRows === undefined) {
+          firstRows = rows;
+        }
+        expect(rows, label).toEqual(firstRows);
+        requests += 1;
+      }
+    }
+
+    expect(firstRows).toEqual(expected.rows);
+    await waitAndAssertSafeLogsWithStatus(lines, requests, 200, [
+      "encoding",
+      "identity",
+      "charset",
+      "utf-8",
+      "ProviderError",
+      "RangeError",
+      "Prisma",
+    ]);
+  }, 120_000);
+
   it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {
     const expected = await pureChunking(config.ingestion);
     const lateChunk = expected.rows.find((row) => row.source === "corpus/music-saas/schema.prisma");

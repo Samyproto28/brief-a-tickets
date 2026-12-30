@@ -185,6 +185,25 @@ function hasBodyFraming(request: Request): boolean {
   );
 }
 
+function isIdentityContentEncoding(header: string | readonly string[] | undefined): boolean {
+  if (header === undefined) {
+    return true;
+  }
+  const values = typeof header === "string" ? [header] : header;
+  for (const value of values) {
+    const trimmed = trimOws(value);
+    if (trimmed.length === 0) {
+      continue;
+    }
+    for (const part of trimmed.split(",")) {
+      if (trimOws(part).toLowerCase() !== "identity") {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function validateUnframedJsonContentType(): (
   request: Request,
   _response: Response,
@@ -193,6 +212,11 @@ export function validateUnframedJsonContentType(): (
   return function validateUnframedJsonContentTypeMiddleware(request, _response, next): void {
     if (hasBodyFraming(request)) {
       next();
+      return;
+    }
+
+    if (!isIdentityContentEncoding(request.headers["content-encoding"])) {
+      next(bodyParserError(415, "encoding.unsupported"));
       return;
     }
 

@@ -1273,6 +1273,184 @@ describe("unframed JSON content-type validation", () => {
   }, 30_000);
 });
 
+describe("unframed Content-Encoding validation", () => {
+  const nonIdentityEncodings = [
+    "compress",
+    "gzip",
+    "deflate",
+    "br",
+    "x-gzip",
+    "x-compress",
+    "GZIP",
+    "gzip, identity",
+  ] as const;
+  const contentTypes: readonly (string | undefined)[] = [
+    "application/json",
+    "application/json; charset=utf-8",
+    "application/json\u00a0; charset=utf-8",
+    "application/json; charset=latin1",
+    undefined,
+  ];
+  const encodingModes = [
+    { name: "unframed", omitContentLength: true, body: undefined },
+    { name: "content-length-0", omitContentLength: false, body: undefined },
+    { name: "body", omitContentLength: false, body: "{}" },
+  ] as const;
+  const forbiddenHeaderLeaks = [
+    "encoding",
+    "unsupported",
+    "compress",
+    "gzip",
+    "deflate",
+    "x-gzip",
+    "x-compress",
+    "charset",
+    "latin1",
+    "utf-8",
+    "SyntaxError",
+    "entity.parse.failed",
+    "stack",
+    " at ",
+  ];
+
+  it("rejects non-identity Content-Encoding across content types and framing modes with static 400 and no embeddings", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    let requests = 0;
+
+    for (const encoding of nonIdentityEncodings) {
+      for (const contentType of contentTypes) {
+        for (const mode of encodingModes) {
+          now += ADMIN_RATE_LIMIT_WINDOW_MS;
+          const headers: (readonly [string, string])[] = [
+            ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+            ["Content-Encoding", encoding],
+          ];
+          if (contentType !== undefined) {
+            headers.push(["Content-Type", contentType]);
+          }
+          const response = await rawHttpRequest(port, {
+            headers,
+            ...(mode.omitContentLength ? { omitContentLength: true } : {}),
+            ...(mode.body === undefined ? {} : { body: mode.body }),
+          });
+          const label = `${encoding} | ${contentType ?? "<none>"} | ${mode.name}`;
+          expect(response.status, label).toBe(400);
+          assertStaticError(JSON.parse(response.body) as unknown, "BAD_REQUEST", "Bad request");
+          expectNoLeaks(response.body, forbiddenHeaderLeaks);
+          expect(embedCalls, label).toBe(0);
+          requests += 1;
+        }
+      }
+    }
+
+    expect(requests).toBe(nonIdentityEncodings.length * contentTypes.length * encodingModes.length);
+    await waitForLogLines(lines, requests);
+    assertSafeLogs(lines, forbiddenHeaderLeaks);
+  }, 120_000);
+
+  it("accepts unframed absent, empty and identity Content-Encoding and keeps charset validation", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    const validContentTypes: readonly (string | undefined)[] = [
+      "application/json",
+      "application/json; charset=utf-8",
+      "application/json\u00a0; charset=utf-8",
+      undefined,
+    ];
+    const encodingCases: readonly {
+      readonly label: string;
+      readonly headers: readonly (readonly [string, string])[];
+    }[] = [
+      { label: "absent", headers: [] },
+      { label: "empty", headers: [["Content-Encoding", ""]] },
+      { label: "identity", headers: [["Content-Encoding", "identity"]] },
+    ];
+    let requests = 0;
+
+    for (const encodingCase of encodingCases) {
+      for (const contentType of validContentTypes) {
+        now += ADMIN_RATE_LIMIT_WINDOW_MS;
+        const callsBefore = embedCalls;
+        const headers: (readonly [string, string])[] = [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ...encodingCase.headers,
+        ];
+        if (contentType !== undefined) {
+          headers.push(["Content-Type", contentType]);
+        }
+        const response = await rawHttpRequest(port, {
+          headers,
+          omitContentLength: true,
+        });
+        const label = `${encodingCase.label} | ${contentType ?? "<none>"}`;
+        expect(response.status, label).toBe(502);
+        assertStaticError(JSON.parse(response.body) as unknown, "PROVIDER_ERROR", "Provider error");
+        expect(embedCalls, label).toBe(callsBefore + 1);
+        expectNoLeaks(response.body, [
+          "ProviderError",
+          "invalid_vector",
+          "encoding",
+          "identity",
+          "charset",
+          "utf-8",
+          "stack",
+        ]);
+        requests += 1;
+      }
+    }
+
+    now += ADMIN_RATE_LIMIT_WINDOW_MS;
+    const callsBeforeInvalidCharset = embedCalls;
+    const invalidCharset = await rawHttpRequest(port, {
+      headers: [
+        ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+        ["Content-Encoding", "identity"],
+        ["Content-Type", "application/json; charset=latin1"],
+      ],
+      omitContentLength: true,
+    });
+    expect(invalidCharset.status).toBe(400);
+    assertStaticError(JSON.parse(invalidCharset.body) as unknown, "BAD_REQUEST", "Bad request");
+    expectNoLeaks(invalidCharset.body, forbiddenHeaderLeaks);
+    expect(embedCalls).toBe(callsBeforeInvalidCharset);
+    requests += 1;
+
+    await waitForLogLines(lines, requests);
+    assertSafeLogs(lines, forbiddenHeaderLeaks);
+  }, 60_000);
+});
+
 describe("body parser client error mapping", () => {
   it("maps malformed gzip, unsupported charset and unsupported content-encoding to static 400 BAD_REQUEST", async () => {
     let now = 1_000_000;

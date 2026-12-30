@@ -79,8 +79,24 @@ interface InvalidVectorVariant {
   readonly vector: () => readonly number[];
 }
 
+const FLOAT32_MAX = 3.4028234663852886e38;
+
 function filledVector(value: number): readonly number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function singleComponentVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, (_component, index) =>
+    index === 0 ? value : 0,
+  );
+}
+
+function normalizedVector(): readonly number[] {
+  const raw = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+    Math.sin((index + 1) * 0.37),
+  );
+  const norm = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0));
+  return raw.map((value) => value / norm);
 }
 
 function sparseVector(): readonly number[] {
@@ -94,6 +110,17 @@ const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
   { name: "float32 overflow 1e308", vector: () => filledVector(1e308) },
   { name: "float32 underflow 1e-50", vector: () => filledVector(1e-50) },
   { name: "float32 underflow Number.MIN_VALUE", vector: () => filledVector(Number.MIN_VALUE) },
+  { name: "cosine norm underflow 1e-45 filled", vector: () => filledVector(1e-45) },
+  { name: "cosine norm underflow 1e-45 single", vector: () => singleComponentVector(1e-45) },
+  { name: "cosine norm underflow 1e-25 filled", vector: () => filledVector(1e-25) },
+  { name: "cosine norm underflow 1e-25 single", vector: () => singleComponentVector(1e-25) },
+  { name: "cosine norm overflow 1e20 filled", vector: () => filledVector(1e20) },
+  { name: "cosine norm overflow 1e20 single", vector: () => singleComponentVector(1e20) },
+  { name: "cosine norm overflow float32 max filled", vector: () => filledVector(FLOAT32_MAX) },
+  {
+    name: "cosine norm overflow float32 max single",
+    vector: () => singleComponentVector(FLOAT32_MAX),
+  },
   { name: "sparse vector with holes", vector: () => sparseVector() },
   { name: "zero vector", vector: () => filledVector(0) },
 ];
@@ -405,6 +432,7 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     "maps a $name local embeddings vector to 502 PROVIDER_ERROR without writing rows",
     async ({ vector }) => {
       const rowsBefore = await listRows();
+      expect(rowsBefore).toEqual([]);
       const embeddingsProvider = new LocalEmbeddingsProvider({
         getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector()) }),
       });
@@ -427,12 +455,33 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
         "stack",
         CORPUS_CONTENT_SENTINEL,
       ]);
-      expect(await listRows()).toEqual(rowsBefore);
+      const rowsAfter = await listRows();
+      expect(rowsAfter).toEqual(rowsBefore);
+      expect(rowsAfter).toEqual([]);
 
       await waitAndAssertSafeLogsWithStatus(lines, 1, 502);
     },
     30_000,
   );
+
+  it("ingests with a normal LocalEmbeddingsProvider vector and returns 200 with expected rows", async () => {
+    const embeddingsProvider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async (texts) => texts.map(() => normalizedVector()) }),
+    });
+    const { app, lines } = await bootApp({ embeddingsProvider });
+
+    const response = await postIngest(app);
+    expect(response.status).toBe(200);
+    const summary = ingestSummarySchema.parse(response.body);
+    const expected = await pureChunking(config.ingestion);
+    expect(summary).toEqual(expected.summary);
+
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect(rows).toHaveLength(expected.summary.chunks);
+
+    await waitAndAssertSafeLogs(lines, 1);
+  }, 30_000);
 
   it("converges on one complete snapshot when Admin and CLI ingest distinct corpora concurrently", async () => {
     const cliDir = makeTempDir();
@@ -597,6 +646,73 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]) {
       expect(serialized).not.toContain(forbidden);
     }
+  }, 30_000);
+
+  it("rejects unsupported or masked obs-text JSON charsets with 400 without rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const rowsBefore = await listRows();
+    expect(rowsBefore).toEqual([]);
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0; charset=utf-foo",
+      "application/json\u00a0; charset=utf-16",
+      'application/json\u00a0; foo="a; charset=utf-8"; charset=latin1',
+    ];
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const response = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: "{}",
+      });
+      expect(response.status).toBe(400);
+      expect(JSON.parse(response.body)).toEqual({
+        error: { code: "BAD_REQUEST", message: "Bad request" },
+      });
+      expect(embedDocumentsCalls).toBe(0);
+      expect(await listRows()).toEqual(rowsBefore);
+      expectNoLeaks(response.body, [
+        "charset",
+        "utf-foo",
+        "utf-16",
+        "latin1",
+        "utf-8",
+        "foo",
+        "SyntaxError",
+        "stack",
+        "entity.parse.failed",
+        " at ",
+      ]);
+    }
+
+    await waitAndAssertSafeLogsWithStatus(lines, contentTypes.length, 400, [
+      "charset",
+      "utf-foo",
+      "utf-16",
+      "latin1",
+      "utf-8",
+      "SyntaxError",
+      "stack",
+      " at ",
+    ]);
   }, 30_000);
 
   it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {

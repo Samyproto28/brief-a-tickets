@@ -36,12 +36,28 @@ function sha256(value: Buffer | string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+const FLOAT32_MAX = 3.4028234663852886e38;
+
 function unitVector(): number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) => (index === 0 ? 1 : 0));
 }
 
 function filledVector(value: number): number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function singleComponentVector(value: number): number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, (_component, index) =>
+    index === 0 ? value : 0,
+  );
+}
+
+function graniteLikeVector(): number[] {
+  const raw = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+    Math.sin((index + 1) * 0.37),
+  );
+  const norm = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0));
+  return raw.map((value) => value / norm);
 }
 
 function sparseVector(): number[] {
@@ -531,6 +547,47 @@ describe("LocalEmbeddingsProvider", () => {
         reason: "invalid_vector",
         message: "Provider error",
       });
+    }
+  });
+
+  it("rejects float32 cosine-degenerate norm vectors for queries and documents", async () => {
+    const invalidVectors: readonly (readonly number[])[] = [
+      filledVector(1e-45),
+      filledVector(1e-25),
+      filledVector(1e20),
+      filledVector(FLOAT32_MAX),
+      singleComponentVector(1e-45),
+      singleComponentVector(1e-25),
+      singleComponentVector(1e20),
+      singleComponentVector(FLOAT32_MAX),
+    ];
+    for (const vector of invalidVectors) {
+      const provider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector) }),
+      });
+      await expect(provider.embedQuery("consulta")).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+      await expect(provider.embedDocuments(["documento"])).rejects.toMatchObject({
+        name: "ProviderError",
+        reason: "invalid_vector",
+        message: "Provider error",
+      });
+    }
+  });
+
+  it("accepts unit and normalized Granite-like vectors for queries and documents", async () => {
+    for (const vector of [unitVector(), graniteLikeVector()]) {
+      const provider = new LocalEmbeddingsProvider({
+        getRuntime: async () => ({ embed: async (texts) => texts.map(() => vector) }),
+      });
+      await expect(provider.embedQuery("consulta")).resolves.toEqual(vector);
+      await expect(provider.embedDocuments(["documento uno", "documento dos"])).resolves.toEqual([
+        vector,
+        vector,
+      ]);
     }
   });
 

@@ -376,8 +376,24 @@ interface InvalidVectorVariant {
   readonly vector: () => readonly number[];
 }
 
+const FLOAT32_MAX = 3.4028234663852886e38;
+
 function filledVector(value: number): readonly number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, () => value);
+}
+
+function singleComponentVector(value: number): readonly number[] {
+  return Array.from({ length: EMBEDDING_DIMENSION }, (_component, index) =>
+    index === 0 ? value : 0,
+  );
+}
+
+function normalizedVector(): readonly number[] {
+  const raw = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+    Math.sin((index + 1) * 0.37),
+  );
+  const norm = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0));
+  return raw.map((value) => value / norm);
 }
 
 function sparseVector(): readonly number[] {
@@ -391,6 +407,17 @@ const INVALID_VECTOR_VARIANTS: readonly InvalidVectorVariant[] = [
   { name: "float32 overflow 1e308", vector: () => filledVector(1e308) },
   { name: "float32 underflow 1e-50", vector: () => filledVector(1e-50) },
   { name: "float32 underflow Number.MIN_VALUE", vector: () => filledVector(Number.MIN_VALUE) },
+  { name: "cosine norm underflow 1e-45 filled", vector: () => filledVector(1e-45) },
+  { name: "cosine norm underflow 1e-45 single", vector: () => singleComponentVector(1e-45) },
+  { name: "cosine norm underflow 1e-25 filled", vector: () => filledVector(1e-25) },
+  { name: "cosine norm underflow 1e-25 single", vector: () => singleComponentVector(1e-25) },
+  { name: "cosine norm overflow 1e20 filled", vector: () => filledVector(1e20) },
+  { name: "cosine norm overflow 1e20 single", vector: () => singleComponentVector(1e20) },
+  { name: "cosine norm overflow float32 max filled", vector: () => filledVector(FLOAT32_MAX) },
+  {
+    name: "cosine norm overflow float32 max single",
+    vector: () => singleComponentVector(FLOAT32_MAX),
+  },
   { name: "sparse vector with holes", vector: () => sparseVector() },
   { name: "zero vector", vector: () => filledVector(0) },
 ];
@@ -1371,6 +1398,34 @@ describe("POST /api/generations failure mapping", () => {
     },
     30_000,
   );
+
+  it("returns 200 with one LLM call and valid citations for a normal LocalEmbeddingsProvider vector", async () => {
+    await seedCorpus();
+    const embeddingsProvider = new LocalEmbeddingsProvider({
+      getRuntime: async () => ({ embed: async (texts) => texts.map(() => normalizedVector()) }),
+    });
+    const scripted = createScriptedLlm((llmRequest) => {
+      const c0 = requireChunk(llmRequest.retrieval.chunks, 0);
+      return JSON.stringify({ tickets: [makeTicket([citationFor(c0)], "local-embeddings-ok")] });
+    });
+    const { app, lines } = await bootApp({ llmProvider: scripted.llm, embeddingsProvider });
+
+    const response = await postGeneration(app, { brief: BRIEF_SENTINEL });
+    expect(response.status).toBe(200);
+    const body = generationResponseSchema.parse(response.body);
+    expect(body).toEqual(response.body);
+    expect(scripted.requests).toHaveLength(1);
+    expect(body.meta.retrievedChunkCount).toBe(3);
+    expect(body.tickets).toHaveLength(1);
+    expect(body.sources).toHaveLength(1);
+
+    const citedChunk = requireChunk(requireRequest(scripted.requests, 0).retrieval.chunks, 0);
+    expect(body.tickets[0]?.citations).toEqual([citationFor(citedChunk)]);
+    expect(body.sources).toEqual([sourceForChunk(citedChunk)]);
+
+    await waitForLogs(lines, 1);
+    assertSafeLogs(lines, [quoteForChunk(citedChunk), contentFragment(citedChunk)]);
+  }, 30_000);
 
   it("returns 503 SERVICE_UNAVAILABLE without calling the LLM when retrieval finds no chunks", async () => {
     expect(await snapshotChunkRows()).toEqual([]);

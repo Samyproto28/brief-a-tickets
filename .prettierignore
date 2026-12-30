@@ -21,3 +21,4 @@ verification/evidence/fundaciones/health-staging-log.json
 # Read-only local interrogate reports excluded from formatting.
 verification/evidence/nucleo-rag/interrogate.md
 verification/evidence/nucleo-rag/interrogate-round1.md
+verification/evidence/nucleo-rag/interrogate-round2.md

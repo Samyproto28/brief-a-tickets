@@ -308,6 +308,29 @@ describe("IngestionService idempotency and source lifecycle", () => {
     expect(summary).toEqual({ documents: 2, chunks: rows.length });
   });
 
+  it("ingests 32768 sources where only one has content without prune bind failures", async () => {
+    const dir = makeTempDir();
+    for (let index = 0; index < 32_767; index += 1) {
+      const fileName = `doc-${String(index).padStart(5, "0")}.md`;
+      writeFileSync(path.join(dir, fileName), "", "utf8");
+    }
+    writeFileSync(
+      path.join(dir, "zzz-nonempty.md"),
+      "# Contenido\nTexto sintético de prueba no vacío.\n",
+      "utf8",
+    );
+    await seedChunk("obsolete-old.md", "obsolete-1");
+
+    const summary = await createService().ingestCorpus(dir);
+    const rows = await listChunks();
+
+    expect(summary.documents).toBe(32_768);
+    expect(summary.chunks).toBeGreaterThan(0);
+    expect(summary.chunks).toBe(rows.length);
+    expect([...new Set(rows.map((row) => row.source))]).toEqual(["zzz-nonempty.md"]);
+    expect(rows.some((row) => row.chunkId === "obsolete-1")).toBe(false);
+  }, 120_000);
+
   it("converges on one complete snapshot when two distinct corpora are ingested concurrently", async () => {
     const dirA = makeTempDir();
     const dirB = makeTempDir();

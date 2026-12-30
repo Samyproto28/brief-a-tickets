@@ -1024,6 +1024,129 @@ describe("admin body limit independent of content type", () => {
     await waitForLogLines(lines, contentTypes.length * 2);
     assertSafeLogs(lines, ["SENTINEL_N3_OVERSIZED", "SENTINEL_N3_MALFORMED"]);
   }, 30_000);
+
+  it("rejects unsupported or masked obs-text charsets with static 400 while accepting valid obs-text headers", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    const invalidObsTextHeaders = [
+      "application/json\u00a0; charset=utf-foo",
+      "application/json\u00a0; charset=utf-16",
+      'application/json\u00a0; foo="a; charset=utf-8"; charset=latin1',
+    ];
+    const canonicalHeaders = [
+      "application/json; charset=utf-foo",
+      "application/json; charset=utf-16",
+      'application/json; foo="a; charset=utf-8"; charset=latin1',
+    ];
+    const positiveObsTextHeaders = [
+      "application/json\u00a0",
+      "application/json\u00a0; charset=utf-8",
+      'application/json\u00a0; foo="a; charset=utf-8"',
+    ];
+    const send = (contentType: string, body: string) => {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      return rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body,
+      });
+    };
+
+    for (const contentType of [...invalidObsTextHeaders, ...canonicalHeaders]) {
+      const response = await send(contentType, "{}");
+      expect(response.status).toBe(400);
+      assertStaticError(JSON.parse(response.body) as unknown, "BAD_REQUEST", "Bad request");
+      expect(embedCalls).toBe(0);
+      expectNoLeaks(response.body, [
+        "charset",
+        "utf-foo",
+        "utf-16",
+        "latin1",
+        "utf-8",
+        "foo",
+        "SyntaxError",
+        "stack",
+        " at ",
+      ]);
+    }
+
+    for (const contentType of positiveObsTextHeaders) {
+      const callsBefore = embedCalls;
+      const response = await send(contentType, "{}");
+      expect(response.status).toBe(502);
+      assertStaticError(JSON.parse(response.body) as unknown, "PROVIDER_ERROR", "Provider error");
+      expect(embedCalls).toBe(callsBefore + 1);
+      expectNoLeaks(response.body, [
+        "charset",
+        "utf-8",
+        "foo",
+        "ProviderError",
+        "invalid_vector",
+        "stack",
+        " at ",
+      ]);
+    }
+
+    const callsBeforeOversized = embedCalls;
+    const oversized = await send(
+      "application/json\u00a0; charset=utf-foo",
+      JSON.stringify({
+        payload: `SENTINEL_R32_OVERSIZED_${"x".repeat(JSON_BODY_LIMIT_BYTES)}`,
+      }),
+    );
+    expect(oversized.status).toBe(413);
+    assertStaticError(
+      JSON.parse(oversized.body) as unknown,
+      "PAYLOAD_TOO_LARGE",
+      "Payload too large",
+    );
+    expect(embedCalls).toBe(callsBeforeOversized);
+    expectNoLeaks(oversized.body, [
+      "SENTINEL_R32_OVERSIZED",
+      "charset",
+      "utf-foo",
+      "SyntaxError",
+      "stack",
+      "entity.too.large",
+      " at ",
+    ]);
+
+    await waitForLogLines(
+      lines,
+      invalidObsTextHeaders.length + canonicalHeaders.length + positiveObsTextHeaders.length + 1,
+    );
+    assertSafeLogs(lines, [
+      "charset",
+      "utf-foo",
+      "utf-16",
+      "latin1",
+      "utf-8",
+      "SENTINEL_R32_OVERSIZED",
+      "ProviderError",
+      "invalid_vector",
+      "entity.too.large",
+      "SyntaxError",
+      "stack",
+      " at ",
+    ]);
+  }, 30_000);
 });
 
 describe("body parser client error mapping", () => {

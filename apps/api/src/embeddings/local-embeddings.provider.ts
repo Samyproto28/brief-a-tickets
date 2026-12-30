@@ -1,6 +1,6 @@
 import { ProviderError } from "../providers/provider-error.js";
+import { isValidEmbeddingVector } from "./embedding-vector.js";
 import type { EmbeddingsProvider } from "./embeddings.provider.js";
-import { EMBEDDING_DIMENSION } from "./local-model-manifest.js";
 import type { LocalEmbeddingModelLoader, LocalModelRuntime } from "./local-model-loader.js";
 
 const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10_000;
@@ -88,30 +88,8 @@ export class LocalEmbeddingsProvider implements EmbeddingsProvider {
 }
 
 function validateVector(vector: unknown): readonly number[] {
-  if (!Array.isArray(vector) || vector.length !== EMBEDDING_DIMENSION) {
+  if (!isValidEmbeddingVector(vector)) {
     throw new ProviderError("invalid_vector");
   }
-
-  let hasNonZeroFloat32Component = false;
-  for (let index = 0; index < EMBEDDING_DIMENSION; index += 1) {
-    if (!Object.hasOwn(vector, index)) {
-      throw new ProviderError("invalid_vector");
-    }
-    const value: unknown = vector[index];
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new ProviderError("invalid_vector");
-    }
-    const float32Value = Math.fround(value);
-    if (!Number.isFinite(float32Value)) {
-      throw new ProviderError("invalid_vector");
-    }
-    if (float32Value !== 0) {
-      hasNonZeroFloat32Component = true;
-    }
-  }
-
-  if (!hasNonZeroFloat32Component) {
-    throw new ProviderError("invalid_vector");
-  }
-  return vector as readonly number[];
+  return vector;
 }

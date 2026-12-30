@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { LazyPrisma } from "../database/index.js";
-import { EMBEDDING_DIMENSION } from "../embeddings/local-model-manifest.js";
+import { isValidEmbeddingVector } from "../embeddings/embedding-vector.js";
 import type { ChunkDraft } from "../ingestion/chunker.js";
 
 export interface PersistableChunk extends ChunkDraft {
@@ -61,17 +61,25 @@ export class DocumentChunkRepository {
       source: group.source,
       chunks: group.chunks.map((chunk) => prepareChunk(chunk)),
     }));
+    const finalGroupsBySource = new Map<string, PreparedGroup>();
+    for (const group of preparedGroups) {
+      finalGroupsBySource.set(group.source, group);
+    }
+    const finalGroups = [...finalGroupsBySource.values()];
+    const retainedSources = finalGroups
+      .filter((group) => group.chunks.length > 0)
+      .map((group) => group.source);
 
     return this.database.getClient().$transaction(async (transaction) => {
       await acquireCorpusReplacementLock(transaction);
       let inserted = 0;
-      for (const group of preparedGroups) {
+      for (const group of finalGroups) {
+        if (group.chunks.length === 0) {
+          continue;
+        }
         inserted += await replaceSourceInTransaction(transaction, group.source, group.chunks);
       }
-      await deleteSourcesNotInTransaction(
-        transaction,
-        preparedGroups.map((group) => group.source),
-      );
+      await deleteSourcesNotInTransaction(transaction, retainedSources);
       return inserted;
     }, CORPUS_TRANSACTION_OPTIONS);
   }
@@ -168,7 +176,7 @@ async function deleteSourcesNotInTransaction(
 
   return transaction.$executeRaw`
     DELETE FROM "DocumentChunk"
-    WHERE "source" NOT IN (${Prisma.join(sources)})
+    WHERE "source" <> ALL(${sources}::text[])
   `;
 }
 
@@ -224,35 +232,11 @@ function prepareChunk(chunk: PersistableChunk): PreparedChunk {
 }
 
 function serializeVector(embedding: readonly number[]): string {
-  if (!Array.isArray(embedding) || embedding.length !== EMBEDDING_DIMENSION) {
+  if (!isValidEmbeddingVector(embedding)) {
     throw new RangeError(INVALID_EMBEDDING_ERROR);
   }
 
-  const components: string[] = [];
-  let hasNonZeroFloat32Component = false;
-  for (let index = 0; index < EMBEDDING_DIMENSION; index += 1) {
-    if (!Object.hasOwn(embedding, index)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    const value: unknown = embedding[index];
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    const float32Value = Math.fround(value);
-    if (!Number.isFinite(float32Value)) {
-      throw new RangeError(INVALID_EMBEDDING_ERROR);
-    }
-    if (float32Value !== 0) {
-      hasNonZeroFloat32Component = true;
-    }
-    components.push(String(value));
-  }
-
-  if (!hasNonZeroFloat32Component) {
-    throw new RangeError(INVALID_EMBEDDING_ERROR);
-  }
-
-  return `[${components.join(",")}]`;
+  return `[${embedding.join(",")}]`;
 }
 
 function validateTopK(topK: number): void {

@@ -1,0 +1,301 @@
+Fixes de la ronda 3 de @pstack-interrogate de nucleo-rag — salidas reales de checks
+Fecha: 2026-12-30
+Rama: fix/nucleo-rag-interrogate-r3
+Base: origin/main en 35ac82af56285d8aade77bf831a12a7b55b09820
+Head de código verificado (pre-commit de esta evidencia): 3c052369cb5dcb1ffc41d87fa7a143a08aa7f980 (commits aaad354, 63b1afb, 532721a, 3c05236)
+Alcance: resolución de R3-1, R3-2 y R3-3 y regresión de N1–N5/F1–F11 de verification/evidence/nucleo-rag/interrogate.md (ronda 3).
+
+Nota sobre captura y secretos:
+- Los checks se capturaron por el lead en /tmp/opencode/r3-checks/ sobre el head de código 3c052369cb5dcb1ffc41d87fa7a143a08aa7f980 antes de crear esta evidencia. El lead re-confirma los checks finales de git y gitleaks después de commitear los archivos de evidencia y el tablero.
+- No se leyeron ni imprimieron archivos .env*. Para los checks de DB se exportaron explícitamente DATABASE_URL y DIRECT_URL apuntando a bases descartables locales.
+- Los checks herméticos se ejecutaron sin variables de proveedor ni de DB.
+- No se ejecutaron deploy, sync con Render, smoke HTTP, embeddings:fetch, embeddings:bench, benchmark real, evals ni llamadas reales a OpenRouter/red.
+- Se omiten líneas JSON de requests de los tests herméticos; se conservan conteos, duraciones y resultados reales.
+
+## 0. Metadatos de git y entorno
+
+$ git branch --show-current
+fix/nucleo-rag-interrogate-r3
+
+$ git rev-parse HEAD
+3c052369cb5dcb1ffc41d87fa7a143a08aa7f980
+
+$ git rev-parse origin/main
+35ac82af56285d8aade77bf831a12a7b55b09820
+
+$ git log --oneline origin/main..HEAD
+3c05236 chore(prettier): ignore local round-2 interrogate report
+532721a fix(api): prune corpus sources without bind list overflow
+63b1afb fix(api): reject unsupported obs-text content type charsets
+aaad354 fix(api): reject cosine-degenerate embedding vectors
+
+## 1. Instalación limpia de dependencias y lockfile
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+exit code: 0
+Salida relevante (npm-ci.log):
+  npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+  npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+  added 622 packages, and audited 632 packages in 38s
+  223 packages are looking for funding
+  found 0 vulnerabilities
+  npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+    @prisma/client@6.19.3 (postinstall: node scripts/postinstall.js)
+    @prisma/engines@6.19.3 (postinstall: node scripts/postinstall.js)
+    esbuild@0.28.2 (postinstall: node install.js)
+    onnxruntime-node@1.21.0 (postinstall: node ./script/install)
+    prisma@6.19.3 (preinstall: node scripts/preinstall-entry.js)
+    protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+
+$ git diff --exit-code -- package-lock.json
+exit code: 0 (sin salida; lockfile-diff.log vacío; package-lock.json sin cambios)
+
+## 2. Checks herméticos
+
+$ npm run typecheck
+exit code: 0
+  > brief-a-tickets@0.1.0 typecheck
+  > npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+  contracts: tsc -p tsconfig.json OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit OK
+  web: NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit OK (Types generated successfully)
+  contracts: tsc -p tsconfig.json --noEmit OK
+
+$ npm run lint
+exit code: 0
+  > brief-a-tickets@0.1.0 lint
+  > eslint . && npm run format:check
+  > brief-a-tickets@0.1.0 format:check
+  > prettier --check .
+  Checking formatting...
+  All matched files use Prettier code style!
+
+$ npm run boundaries
+exit code: 0
+  > brief-a-tickets@0.1.0 boundaries
+  > depcruise apps packages --config .dependency-cruiser.cjs
+  ✔ no dependency violations found (135 modules, 463 dependencies cruised)
+
+$ npm run deadcode
+exit code: 0
+  > brief-a-tickets@0.1.0 deadcode
+  > KNIP_DISABLE_RAW_TRANSFER=1 knip
+  Configuration hints (2)
+  .agents/**  Remove from knip.json → ignore (no matches)
+  .prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+  (solo los 2 configuration hints preexistentes; sin hallazgos de código muerto)
+
+$ npm test
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test
+  > node ../../scripts/prisma.mjs generate && vitest run
+  Test Files  26 passed (26)
+       Tests  249 passed (249)
+    Start at  05:10:11
+    Duration  10.93s (import 41%, tests 35%, transform 17%, setup 7%, worker 1%)
+  ... (se omiten las líneas JSON de requests de los tests herméticos) ...
+
+  > @brief-a-tickets/web@0.1.0 test
+  > vitest run
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+    Start at  05:10:22
+    Duration  315ms (transform 63%, import 27%, tests 7%, worker 3%)
+
+  > @brief-a-tickets/contracts@0.1.0 test
+  > vitest run --passWithNoTests
+  No test files found, exiting with code 0
+
+$ npm run build
+exit code: 0
+  contracts: tsc -p tsconfig.json OK
+  api: node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json OK
+  web: NEXT_TELEMETRY_DISABLED=1 next build OK
+    ▲ Next.js 16.5.3 (Turbopack)
+    ✓ Running next.config.ts took 45ms
+    ✓ Compiled successfully in 365ms
+    Finished TypeScript in 1765ms ...
+    ✓ Generating static pages using 4 workers (3/3) in 137ms
+    Route (app): / y /_not-found
+
+## 3. Caché local de embeddings
+
+$ test -e apps/api/.cache/embeddings (antes de los checks)
+exit code: 1 (ausente)
+$ test -e apps/api/.cache/embeddings (después de tests y build)
+exit code: 1 (ausente)
+apps/api/.cache/embeddings ausente antes y después de los checks y del build (git-checks.log: absent, cache_exit=1 en el head).
+
+## 4. Checks de base de datos (PostgreSQL + pgvector)
+
+Entorno DB:
+  PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432
+  Binarios: /tmp/pgroot/usr/lib/postgresql/18/bin
+  LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu
+  DATABASE_URL y DIRECT_URL exportados en el entorno para la base descartable fresca brief_a_tickets_interrogate_r3_fixes.
+  Sin lectura ni impresión de .env*.
+
+Conteo de bases descartables:
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r3_fixes'"
+0   (db-before-count.txt)
+$ createdb brief_a_tickets_interrogate_r3_fixes
+createdb_exit=0
+$ psql ... "SELECT count(*) FROM pg_database WHERE datname='brief_a_tickets_interrogate_r3_fixes'"
+1   (db-after-create-count.txt)
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (primera corrida)
+exit code: 0
+Salida relevante (db-deploy-1.log):
+  > node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+  Datasource "db": PostgreSQL database "brief_a_tickets_interrogate_r3_fixes", schema "public" at "127.0.0.1:55432"
+  2 migrations found in prisma/migrations
+  Applying migration `20261228000000_enable_pgvector`
+  Applying migration `20261229000000_add_document_chunks`
+  All migrations have been successfully applied.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run db:deploy (segunda corrida)
+exit code: 0
+Salida relevante (db-deploy-2.log):
+  2 migrations found in prisma/migrations
+  No pending migrations to apply.
+
+$ DATABASE_URL=... DIRECT_URL=... npm run test:db
+exit code: 0
+  > @brief-a-tickets/api@0.1.0 test:db
+  > node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+  Test Files  7 passed (7)
+       Tests  105 passed (105)
+    Start at  05:10:47
+    Duration  46.68s (tests 93%, import 5%, transform 1%)
+
+$ psql ... consulta de contrato de esquema sobre brief_a_tickets_interrogate_r3_fixes
+vector=0.8.1
+embedding_type=vector(384) notnull=true
+DocumentChunk_embedding_hnsw_cosine_idx CREATE INDEX "DocumentChunk_embedding_hnsw_cosine_idx" ON public."DocumentChunk" USING hnsw (embedding vector_cosine_ops)
+DocumentChunk_pkey CREATE UNIQUE INDEX "DocumentChunk_pkey" ON public."DocumentChunk" USING btree ("chunkId")
+DocumentChunk_source_idx CREATE INDEX "DocumentChunk_source_idx" ON public."DocumentChunk" USING btree (source)
+
+$ dropdb brief_a_tickets_interrogate_r3_fixes
+dropdb_exit=0
+$ psql ... conteo final
+db_r3_fixes_final=0
+db_r3_exp_final=0
+(brief_a_tickets_r3_repros quedó con conteo final 0 según el lead; sin restos)
+
+## 5. Repros focalizados (extractos reales de /tmp/opencode/r3-checks/)
+
+Para los repros se migró la base descartable brief_a_tickets_r3_repros con `npm run db:deploy` (exit 0; 2 migraciones aplicadas; repro-deploy.log) y se eliminó al terminar con conteo final 0.
+
+N1/F11 estándar (repro-n1-standard.log):
+{"variants":11,"providerRejectedAll":true,"adminPass":11,"generationPass":11}
+
+N1/F11 residual de magnitud (repro-n1-magnitude.log):
+BRIEF length=63 (valid=true)
+{"variant":"float32-min-subnormal-1e-45","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+{"variant":"tiny-1e-25","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+{"variant":"tiny-single-1e-25","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+{"variant":"large-1e20","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+{"variant":"large-single-1e20","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+{"variant":"float32-max","provider":"REJECTED Provider error","directCosineDistance":"null","adminStatus":502,"adminBody":{"error":{"code":"PROVIDER_ERROR","message":"Provider error"}},"rowsAfter":0,"searchDistances":[],"generationStatus":"skipped-no-rows","llmCalls":0,"generationSummary":null}
+
+R3-2 obs-text charset (repro-obs-charset.log):
+{"label":"control-canonical-unsupported-utf-foo","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+{"label":"obs-unsupported-utf-foo","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+{"label":"control-canonical-quoted-mask-latin1","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+{"label":"obs-quoted-mask-latin1","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+{"label":"control-canonical-utf16-with-utf8-body","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+{"label":"obs-utf16-with-utf8-body","status":400,"expected":400,"body":"{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"Bad request\"}}","rows":0}
+
+N5/R3-3 prune de 32768 fuentes (repro-n5-sources.log):
+{"stage":"files-written","count":32768,"filesMs":190}
+{"stage":"ingest-result","summary":{"documents":32768,"chunks":1},"ms":11744}
+{"stage":"after-failure","rowsBefore":1,"rowsAfter":1,"rollbackIntact":true}
+
+N5 lotes y rollback (repro-n5-batches.log):
+{"case":"replaceSource-5462","inserted":5462,"rowCount":5462,"hasFirst":true,"hasLast":true}
+{"case":"replaceCorpus-rollback-after-5462","failed":true,"failure":"P2010: \nInvalid `prisma.$executeRaw()` invocation:\n\n\nRaw query failed. Code: `22021`. Message: `ERROR: invalid byte sequence fo","rowsBefore":["seed-00000"],"rowsAfter":["seed-00000"],"rollbackIntact":true}
+{"case":"boundaries","insertedCounts":[5461,5462],"remainingRows":10923}
+
+N2 concurrencia (repro-n2.log):
+{"case":"snapshots","aRows":20,"bRows":16}
+{"case":"concurrent-distinct-corpora","iterations":20,"bad":0,"empty":0,"winnersA":2,"winnersB":18}
+
+N3 60 casos (repro-n3.log):
+{"label":"canonical","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"canonical-upper","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"canonical-spaces","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"canonical-tab","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"canonical-params","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"canonical-param-weird","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-trailing-a0","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-leading-a0","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-both-a0","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-trailing-80","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-leading-ff","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-before-params","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-params-a0","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-param-obs","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"label":"obs-multiple-edges","kind":"valid","status":502,"expected":[502],"embedDelta":1,"body":"{\"error\":{\"code\":\"PROVIDER_ERROR\",\"message\":\"Provider error\"}}","pass":true}
+{"cases":60,"failures":0}
+
+N4 rate limit y guardas (repro-n4.log):
+{"stage":"flag-disabled-8x","statuses":[404,404,404,404,404,404,404,404],"embedCalls":0}
+{"stage":"missing-token-burst","statuses":[401,401,401,401,401,429],"sixthBody":{"error":{"code":"RATE_LIMITED","message":"Rate limited"}},"retryAfter":"60","embedCalls":0}
+{"stage":"invalid-token-burst","withinQuotaOversized":{"status":401,"body":{"error":{"code":"UNAUTHORIZED","message":"Unauthorized"}}},"firstFiveInvalidStatuses":[401,401,401,401,401],"sixthInvalid":{"status":429,"body":{"error":{"code":"RATE_LIMITED","message":"Rate limited"}},"retryAfter":"60"},"validAfterExhausted":{"status":429,"body":{"error":{"code":"RATE_LIMITED","message":"Rate limited"}}},"embedCalls":0}
+{"stage":"valid-token-windows","firstWindow":[400,400,400,400,400,429],"secondWindow":[413,413,413,413,413,429],"embedCalls":0}
+
+## 6. Escaneo de secretos
+
+$ /tmp/opencode/gitleaks-8.24.3/gitleaks git --no-banner --redact --log-opts="origin/main..HEAD" .
+exit code: 0
+Salida (gitleaks.log):
+5:11AM INF 4 commits scanned.
+5:11AM INF scanned ~21842 bytes (21.84 KB) in 203ms
+5:11AM INF no leaks found
+
+Nota: capturado sobre el code head 3c05236 antes de crear esta evidencia; 4 commits de código/checks sobre origin/main. El lead re-confirma gitleaks sobre el rango completo incluyendo el commit de evidencia.
+
+## 7. Checks de git y estado
+
+$ git log --oneline origin/main..HEAD
+3c05236 chore(prettier): ignore local round-2 interrogate report
+532721a fix(api): prune corpus sources without bind list overflow
+63b1afb fix(api): reject unsupported obs-text content type charsets
+aaad354 fix(api): reject cosine-degenerate embedding vectors
+
+$ git show --check --oneline HEAD
+3c05236 chore(prettier): ignore local round-2 interrogate report
+git_show_check_exit=0
+
+$ git diff --check origin/main..HEAD
+git_diff_range_check_exit=0
+
+$ git diff --check
+git_diff_check_exit=0
+
+$ git status --short (capturado en el code head antes de crear esta evidencia y actualizar el tablero)
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate-round2.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+$ test -e apps/api/.cache/embeddings
+absent
+cache_exit=1
+
+$ git diff --exit-code -- package-lock.json
+lockfile_diff_exit=0
+
+## 8. Estado final esperado tras commitear la evidencia
+
+Los checks se capturaron sobre el head de código 3c052369cb5dcb1ffc41d87fa7a143a08aa7f980 antes de crear esta evidencia. Al crear los dos archivos de evidencia y actualizar .scratch/SPRINT.md, el commit de evidencia lo crea el lead; después del commit, git status --short debe quedar solo con los cinco untracked permitidos:
+
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/nucleo-rag/interrogate-round1.md
+?? verification/evidence/nucleo-rag/interrogate-round2.md
+?? verification/evidence/nucleo-rag/interrogate.md
+
+El lead re-confirma los checks finales de git (git show --check / git diff --check / git status) y el gitleaks del rango completo incluyendo el commit de evidencia después de commitear.

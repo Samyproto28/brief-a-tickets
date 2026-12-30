@@ -16,6 +16,7 @@ import {
   FixedWindowRateLimiter,
 } from "../../src/ingestion/admin-rate-limit.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
+import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 
 const UNREACHABLE_DATABASE_URL =
   "postgresql://brief_a_tickets:brief_a_tickets@127.0.0.1:1/brief_a_tickets";
@@ -843,6 +844,82 @@ describe("admin body limit independent of content type", () => {
     await waitForLogLines(lines, 5);
     assertSafeLogs(lines, ["SENTINEL_F6_OVERSIZED"]);
   });
+
+  it("rejects oversized and malformed raw bodies for obs-text JSON content types without running ingestion", async () => {
+    let now = 1_000_000;
+    let embedCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(): Promise<readonly number[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+      async embedDocuments(): Promise<readonly (readonly number[])[]> {
+        embedCalls += 1;
+        throw new ProviderError("invalid_vector");
+      },
+    };
+    const { app, lines } = await boot(adminConfig(), {
+      now: () => now,
+      embeddingsProvider,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0",
+      "\u00a0application/json",
+      "application/json\u00a0; charset=utf-8",
+      "application/json\u0080",
+    ];
+    const oversizedBody = JSON.stringify({
+      payload: `SENTINEL_N3_OVERSIZED_${"x".repeat(JSON_BODY_LIMIT_BYTES)}`,
+    });
+    const malformedBody = "{broken SENTINEL_N3_MALFORMED";
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const oversized = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: oversizedBody,
+      });
+      expect(oversized.status).toBe(413);
+      assertStaticError(
+        JSON.parse(oversized.body) as unknown,
+        "PAYLOAD_TOO_LARGE",
+        "Payload too large",
+      );
+      expectNoLeaks(oversized.body, [
+        "SENTINEL_N3_OVERSIZED",
+        "SyntaxError",
+        "stack",
+        "entity.too.large",
+        " at ",
+      ]);
+
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const malformed = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: malformedBody,
+      });
+      expect(malformed.status).toBe(400);
+      assertStaticError(JSON.parse(malformed.body) as unknown, "BAD_REQUEST", "Bad request");
+      expectNoLeaks(malformed.body, [
+        "SENTINEL_N3_MALFORMED",
+        "SyntaxError",
+        "stack",
+        "entity.parse.failed",
+        " at ",
+      ]);
+    }
+    expect(embedCalls).toBe(0);
+
+    await waitForLogLines(lines, contentTypes.length * 2);
+    assertSafeLogs(lines, ["SENTINEL_N3_OVERSIZED", "SENTINEL_N3_MALFORMED"]);
+  }, 30_000);
 });
 
 describe("body parser client error mapping", () => {

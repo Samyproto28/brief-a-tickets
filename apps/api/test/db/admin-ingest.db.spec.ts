@@ -11,9 +11,12 @@ import { parseConfig, type AppConfig } from "../../src/config/index.js";
 import { LazyPrisma } from "../../src/database/index.js";
 import {
   EMBEDDING_DIMENSION,
+  FakeEmbeddingsProvider,
   LocalEmbeddingsProvider,
   type EmbeddingsProvider,
 } from "../../src/embeddings/index.js";
+import { JSON_BODY_LIMIT_BYTES } from "../../src/http/json-body.js";
+import { ADMIN_RATE_LIMIT_WINDOW_MS } from "../../src/ingestion/admin-rate-limit.js";
 import {
   chunkDocument,
   defaultCorpusSourceDir,
@@ -21,6 +24,7 @@ import {
   type ChunkerOptions,
 } from "../../src/ingestion/index.js";
 import { runIngestCli } from "../../src/ingestion/ingest-cli.js";
+import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
 
 interface StoredRow {
@@ -452,6 +456,112 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
 
     await waitAndAssertSafeLogsWithStatus(lines, iterations, 200);
   }, 120_000);
+
+  it("rejects oversized and malformed raw obs-text JSON content types with 413/400 without rows or embeddings", async () => {
+    let now = 1_000_000;
+    const inner = new FakeEmbeddingsProvider();
+    let embedDocumentsCalls = 0;
+    const embeddingsProvider: EmbeddingsProvider = {
+      async embedQuery(text: string): Promise<readonly number[]> {
+        return inner.embedQuery(text);
+      },
+      async embedDocuments(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
+        embedDocumentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+    };
+    const rowsBefore = await listRows();
+    const { app, lines } = await bootApp({
+      embeddingsProvider,
+      now: () => now,
+    });
+    const port = await listenApp(app);
+    const contentTypes = [
+      "application/json\u00a0",
+      "\u00a0application/json",
+      "application/json\u00a0; charset=utf-8",
+      "application/json\u0080",
+    ];
+    const oversizedBody = JSON.stringify({
+      payload: `SENTINEL_N3_OVERSIZED_${"x".repeat(JSON_BODY_LIMIT_BYTES)}`,
+    });
+    const malformedBody = "{broken SENTINEL_N3_MALFORMED";
+
+    for (const contentType of contentTypes) {
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const oversized = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: oversizedBody,
+      });
+      expect(oversized.status).toBe(413);
+      expect(JSON.parse(oversized.body)).toEqual({
+        error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large" },
+      });
+      expectNoLeaks(oversized.body, [
+        "SENTINEL_N3_OVERSIZED",
+        "P2010",
+        "RangeError",
+        "Prisma",
+        "entity.too.large",
+        "stack",
+        " at ",
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
+      expect(embedDocumentsCalls).toBe(0);
+
+      now += ADMIN_RATE_LIMIT_WINDOW_MS;
+      const malformed = await rawHttpRequest(port, {
+        headers: [
+          ["Authorization", `Bearer ${ADMIN_TOKEN}`],
+          ["Content-Type", contentType],
+        ],
+        body: malformedBody,
+      });
+      expect(malformed.status).toBe(400);
+      expect(JSON.parse(malformed.body)).toEqual({
+        error: { code: "BAD_REQUEST", message: "Bad request" },
+      });
+      expectNoLeaks(malformed.body, [
+        "SENTINEL_N3_MALFORMED",
+        "P2010",
+        "RangeError",
+        "Prisma",
+        "entity.parse.failed",
+        "stack",
+        " at ",
+      ]);
+      expect(await listRows()).toEqual(rowsBefore);
+      expect(embedDocumentsCalls).toBe(0);
+    }
+
+    await vi.waitFor(() => {
+      expect(lines).toHaveLength(contentTypes.length * 2);
+    });
+    for (const line of lines) {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      for (const key of Object.keys(parsed)) {
+        expect(ALLOWED_LOG_KEYS.has(key)).toBe(true);
+      }
+      expect(parsed).toMatchObject({
+        level: "info",
+        event: "http_request",
+        method: "POST",
+        path: "/api/admin/ingest",
+      });
+      expect([413, 400]).toContain(parsed.statusCode);
+    }
+    const serialized = lines.join("");
+    for (const forbidden of [
+      ...BASE_LOG_SECRETS,
+      "SENTINEL_N3_OVERSIZED",
+      "SENTINEL_N3_MALFORMED",
+    ]) {
+      expect(serialized).not.toContain(forbidden);
+    }
+  }, 30_000);
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {
     const { app, lines } = await bootApp();

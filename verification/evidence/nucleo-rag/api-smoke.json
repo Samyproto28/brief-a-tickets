@@ -1,0 +1,305 @@
+{
+  "target": "staging",
+  "checkedAt": "2026-12-30T20:35:27.640Z",
+  "health": {
+    "path": "/health",
+    "httpStatus": 200,
+    "attempts": 1,
+    "elapsedMs": 542,
+    "response": {
+      "db": "ok",
+      "pgvector": true
+    },
+    "valid": true
+  },
+  "status": {
+    "path": "/api/status",
+    "httpStatus": 200,
+    "response": {
+      "generationEnabled": true,
+      "demoKeyEnabled": true,
+      "byokEnabled": false
+    },
+    "valid": true
+  },
+  "ingestion": {
+    "command": "npm run ingest -w apps/api -- --source corpus/music-saas",
+    "runs": [
+      {
+        "run": 1,
+        "exitCode": 0,
+        "summary": {
+          "documents": 4,
+          "chunks": 108
+        },
+        "documentChunkCount": 108,
+        "distinctChunkIds": 108,
+        "sourceCounts": {
+          "corpus/music-saas/arquitectura.md": 27,
+          "corpus/music-saas/flujos.md": 22,
+          "corpus/music-saas/reglas-de-negocio.md": 31,
+          "corpus/music-saas/schema.prisma": 28
+        },
+        "stdout": "\n> @brief-a-tickets/api@0.1.0 ingest\n> node --env-file-if-exists=../../.env --import tsx src/ingestion/ingest-cli.ts --source corpus/music-saas\n\n{\"documents\":4,\"chunks\":108}\n",
+        "stderr": ""
+      },
+      {
+        "run": 2,
+        "exitCode": 0,
+        "summary": {
+          "documents": 4,
+          "chunks": 108
+        },
+        "documentChunkCount": 108,
+        "distinctChunkIds": 108,
+        "sourceCounts": {
+          "corpus/music-saas/arquitectura.md": 27,
+          "corpus/music-saas/flujos.md": 22,
+          "corpus/music-saas/reglas-de-negocio.md": 31,
+          "corpus/music-saas/schema.prisma": 28
+        },
+        "stdout": "\n> @brief-a-tickets/api@0.1.0 ingest\n> node --env-file-if-exists=../../.env --import tsx src/ingestion/ingest-cli.ts --source corpus/music-saas\n\n{\"documents\":4,\"chunks\":108}\n",
+        "stderr": ""
+      }
+    ],
+    "idempotency": {
+      "countAfterRun1": 108,
+      "countAfterRun2": 108,
+      "countsEqual": true,
+      "summariesMatchExpected": true,
+      "valid": true
+    }
+  },
+  "generation": {
+    "path": "/api/generations",
+    "method": "POST",
+    "brief": "Necesito implementar la liquidación de regalías de un lanzamiento musical por artista y plataforma, calcular montos y generar el reporte.",
+    "httpStatus": 200,
+    "schemaValid": true,
+    "ticketCount": 5,
+    "citationCount": 5,
+    "sourceCount": 5,
+    "ticketCountWithin1To8": true,
+    "allCitationChunkIdsInSources": true,
+    "allCitationQuotesExactSourceSubstrings": true,
+    "allSourcesMatchStagingDocumentChunkRows": true,
+    "citationChecks": [
+      {
+        "citationIndex": 0,
+        "ticketIndex": 0,
+        "ticketCitationIndex": 0,
+        "chunkId": "2c62868641a7dc7bf7571b995ef2d42f5b4e7f07df0780250fd2d8739325810f",
+        "chunkIdInSources": true,
+        "quoteExactSourceSubstring": true,
+        "sourceRowMatchesDocumentChunk": true
+      },
+      {
+        "citationIndex": 1,
+        "ticketIndex": 1,
+        "ticketCitationIndex": 0,
+        "chunkId": "49d744dc2e56b45bd1eabe01d0b7d5b60c7e6846154918f6e6fca12c9040b413",
+        "chunkIdInSources": true,
+        "quoteExactSourceSubstring": true,
+        "sourceRowMatchesDocumentChunk": true
+      },
+      {
+        "citationIndex": 2,
+        "ticketIndex": 2,
+        "ticketCitationIndex": 0,
+        "chunkId": "a23b271ec687e60424d1614de55171a3dbf2df941d618554818af3bd506dd2d6",
+        "chunkIdInSources": true,
+        "quoteExactSourceSubstring": true,
+        "sourceRowMatchesDocumentChunk": true
+      },
+      {
+        "citationIndex": 3,
+        "ticketIndex": 3,
+        "ticketCitationIndex": 0,
+        "chunkId": "abb1bf0cc322ec8cc59f213890e31492f4fc4275fc82af7d72d5669702a025b8",
+        "chunkIdInSources": true,
+        "quoteExactSourceSubstring": true,
+        "sourceRowMatchesDocumentChunk": true
+      },
+      {
+        "citationIndex": 4,
+        "ticketIndex": 4,
+        "ticketCitationIndex": 0,
+        "chunkId": "9a8a4a987fc69f00dd8dbe855fd6da51b44521eb6f329c5b7cc0afe804f22be7",
+        "chunkIdInSources": true,
+        "quoteExactSourceSubstring": true,
+        "sourceRowMatchesDocumentChunk": true
+      }
+    ],
+    "sourceChecks": [
+      {
+        "chunkId": "2c62868641a7dc7bf7571b995ef2d42f5b4e7f07df0780250fd2d8739325810f",
+        "source": "corpus/music-saas/arquitectura.md",
+        "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación",
+        "matchesDocumentChunkRow": true
+      },
+      {
+        "chunkId": "49d744dc2e56b45bd1eabe01d0b7d5b60c7e6846154918f6e6fca12c9040b413",
+        "source": "corpus/music-saas/arquitectura.md",
+        "heading": "Arquitectura — SaaS musical sintético",
+        "matchesDocumentChunkRow": true
+      },
+      {
+        "chunkId": "a23b271ec687e60424d1614de55171a3dbf2df941d618554818af3bd506dd2d6",
+        "source": "corpus/music-saas/arquitectura.md",
+        "heading": "Arquitectura — SaaS musical sintético > Integraciones externas simuladas",
+        "matchesDocumentChunkRow": true
+      },
+      {
+        "chunkId": "abb1bf0cc322ec8cc59f213890e31492f4fc4275fc82af7d72d5669702a025b8",
+        "source": "corpus/music-saas/flujos.md",
+        "heading": "Flujos — SaaS musical sintético > Flujo de carga de lanzamientos",
+        "matchesDocumentChunkRow": true
+      },
+      {
+        "chunkId": "9a8a4a987fc69f00dd8dbe855fd6da51b44521eb6f329c5b7cc0afe804f22be7",
+        "source": "corpus/music-saas/arquitectura.md",
+        "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios",
+        "matchesDocumentChunkRow": true
+      }
+    ],
+    "response": {
+      "tickets": [
+        {
+          "title": "Implementar Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación",
+          "description": "Implementar el cambio documentado en Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación con trazabilidad a la fuente citada.",
+          "acceptanceCriteria": [
+            "El comportamiento cumple lo descrito en Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación.",
+            "Las pruebas cubren el camino feliz y los casos de borde."
+          ],
+          "edgeCases": ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+          "priority": "medium",
+          "suggestedSchema": "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+          "citations": [
+            {
+              "chunkId": "2c62868641a7dc7bf7571b995ef2d42f5b4e7f07df0780250fd2d8739325810f",
+              "quote": "El servicio de liquidación es dueño de `Contract`, `RoyaltyStatement` y `Royalty"
+            }
+          ]
+        },
+        {
+          "title": "Implementar Arquitectura — SaaS musical sintético",
+          "description": "Implementar el cambio documentado en Arquitectura — SaaS musical sintético con trazabilidad a la fuente citada.",
+          "acceptanceCriteria": [
+            "El comportamiento cumple lo descrito en Arquitectura — SaaS musical sintético.",
+            "Las pruebas cubren el camino feliz y los casos de borde."
+          ],
+          "edgeCases": ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+          "priority": "medium",
+          "suggestedSchema": "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+          "citations": [
+            {
+              "chunkId": "49d744dc2e56b45bd1eabe01d0b7d5b60c7e6846154918f6e6fca12c9040b413",
+              "quote": "Documentación sintética de prueba de la arquitectura de referencia de un SaaS mu"
+            }
+          ]
+        },
+        {
+          "title": "Implementar Arquitectura — SaaS musical sintético > Integraciones externas simuladas",
+          "description": "Implementar el cambio documentado en Arquitectura — SaaS musical sintético > Integraciones externas simuladas con trazabilidad a la fuente citada.",
+          "acceptanceCriteria": [
+            "El comportamiento cumple lo descrito en Arquitectura — SaaS musical sintético > Integraciones externas simuladas.",
+            "Las pruebas cubren el camino feliz y los casos de borde."
+          ],
+          "edgeCases": ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+          "priority": "medium",
+          "suggestedSchema": "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+          "citations": [
+            {
+              "chunkId": "a23b271ec687e60424d1614de55171a3dbf2df941d618554818af3bd506dd2d6",
+              "quote": "Las integraciones de demostración representan un feed de consumo, un feed de dis"
+            }
+          ]
+        },
+        {
+          "title": "Implementar Flujos — SaaS musical sintético > Flujo de carga de lanzamientos",
+          "description": "Implementar el cambio documentado en Flujos — SaaS musical sintético > Flujo de carga de lanzamientos con trazabilidad a la fuente citada.",
+          "acceptanceCriteria": [
+            "El comportamiento cumple lo descrito en Flujos — SaaS musical sintético > Flujo de carga de lanzamientos.",
+            "Las pruebas cubren el camino feliz y los casos de borde."
+          ],
+          "edgeCases": ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+          "priority": "medium",
+          "suggestedSchema": "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+          "citations": [
+            {
+              "chunkId": "abb1bf0cc322ec8cc59f213890e31492f4fc4275fc82af7d72d5669702a025b8",
+              "quote": "el artista esté `active` o redirige una referencia fusionada a su artista destin"
+            }
+          ]
+        },
+        {
+          "title": "Implementar Arquitectura — SaaS musical sintético > Visión general de servicios",
+          "description": "Implementar el cambio documentado en Arquitectura — SaaS musical sintético > Visión general de servicios con trazabilidad a la fuente citada.",
+          "acceptanceCriteria": [
+            "El comportamiento cumple lo descrito en Arquitectura — SaaS musical sintético > Visión general de servicios.",
+            "Las pruebas cubren el camino feliz y los casos de borde."
+          ],
+          "edgeCases": ["Entradas incompletas o inválidas deben manejarse sin romper el flujo."],
+          "priority": "medium",
+          "suggestedSchema": "Agregar validación de entrada, pruebas de regresión y manejo explícito de errores.",
+          "citations": [
+            {
+              "chunkId": "9a8a4a987fc69f00dd8dbe855fd6da51b44521eb6f329c5b7cc0afe804f22be7",
+              "quote": "La plataforma se organiza en servicios de dominio con límites explícitos: catálo"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "chunkId": "2c62868641a7dc7bf7571b995ef2d42f5b4e7f07df0780250fd2d8739325810f",
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación",
+          "content": "El servicio de liquidación es dueño de `Contract`, `RoyaltyStatement` y `RoyaltyLine`. Consume eventos de consumo validados y eventos de publicación de lanzamientos, resuelve el artista mediante alias y fusiones, elige el contrato vigente en la fecha UTC del evento y calcula las líneas con precisión decimal.\n\nAplica redondeo half-up una vez por línea, suma totales desde líneas redondeadas y gestiona el arrastre negativo por artista y moneda. Controla la máquina de estados del estado de cuenta: `"
+        },
+        {
+          "chunkId": "49d744dc2e56b45bd1eabe01d0b7d5b60c7e6846154918f6e6fca12c9040b413",
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético",
+          "content": "Documentación sintética de prueba de la arquitectura de referencia de un SaaS musical ficticio. Describe servicios, datos, consistencia, integraciones y observabilidad para los dominios de liquidación de regalías, carga de lanzamientos y catálogo de artistas. Todos los identificadores, nombres y ejemplos son inventados y no corresponden a personas ni empresas reales."
+        },
+        {
+          "chunkId": "a23b271ec687e60424d1614de55171a3dbf2df941d618554818af3bd506dd2d6",
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Integraciones externas simuladas",
+          "content": "Las integraciones de demostración representan un feed de consumo, un feed de distribución de lanzamientos, un almacenamiento de archivos y una pasarela de pagos simulada. Cada integración tiene un adaptador en el borde que valida la forma del mensaje, aplica un tiempo máximo de espera y traduce la respuesta a tipos de dominio.\n\nLos adaptadores no confían en la entrada externa: rechazan campos desconocidos, validan tamaños y normalizan fechas a UTC. La configuración sensible se inyecta por variab"
+        },
+        {
+          "chunkId": "abb1bf0cc322ec8cc59f213890e31492f4fc4275fc82af7d72d5669702a025b8",
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de carga de lanzamientos",
+          "content": "el artista esté `active` o redirige una referencia fusionada a su artista destino; un artista `archived` se rechaza.\n5. Crea `ReleaseUpload` y `Release` en `draft`, y encola un `IngestionJob`.\n6. El procesador toma el lanzamiento y lo pasa de `draft` a `validated`.\n7. El lanzamiento pasa de `validated` a `queued` y luego de `queued` a `processing` cuando el procesador lo toma.\n8. El procesador valida fechas, títulos, duraciones, orden de pistas, duplicados y checksums de archivos. Si algo falla,"
+        },
+        {
+          "chunkId": "9a8a4a987fc69f00dd8dbe855fd6da51b44521eb6f329c5b7cc0afe804f22be7",
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios",
+          "content": "La plataforma se organiza en servicios de dominio con límites explícitos: catálogo, lanzamientos, liquidación, pagos, ingesta y notificaciones simuladas. Cada servicio es dueño de sus tablas y expone operaciones internas; ningún servicio lee directamente las tablas de otro. La comunicación asíncrona usa eventos de dominio versionados y un patrón outbox transaccional.\n\nLos servicios comparten un modelo de identificadores sintéticos estables y un contrato común de errores estáticos. Las operacione"
+        }
+      ],
+      "meta": {
+        "promptVersion": "nucleo-rag-v1",
+        "model": "google/gemma-4-26b-a4b-it:free",
+        "retrievedChunkCount": 5,
+        "repairAttempts": 0
+      }
+    }
+  },
+  "adminIngest": {
+    "path": "/api/admin/ingest",
+    "method": "POST",
+    "httpStatus": 404,
+    "response": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      }
+    },
+    "valid": true
+  }
+}

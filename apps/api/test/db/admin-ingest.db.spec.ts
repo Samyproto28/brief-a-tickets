@@ -26,6 +26,7 @@ import {
 import { runIngestCli } from "../../src/ingestion/ingest-cli.js";
 import { listenApp, rawHttpRequest } from "../helpers/raw-http.js";
 import { createJsonLogger, type LogSink } from "../../src/logging/index.js";
+import { DocumentChunkRepository } from "../../src/retrieval/index.js";
 
 interface StoredRow {
   readonly chunkId: string;
@@ -178,6 +179,7 @@ async function bootApp(
   options: {
     readonly embeddingsProvider?: EmbeddingsProvider;
     readonly now?: () => number;
+    readonly config?: AppConfig;
   } = {},
 ): Promise<{ app: INestApplication; lines: string[] }> {
   const lines: string[] = [];
@@ -186,7 +188,7 @@ async function bootApp(
       lines.push(line);
     },
   };
-  const app = await createApp(config, {
+  const app = await createApp(options.config ?? config, {
     logger: createJsonLogger({ sink, now: () => FIXED_LOG_NOW }),
     now: options.now ?? (() => 1_000_000),
     embeddingsProvider: options.embeddingsProvider,
@@ -316,6 +318,40 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]);
     await waitAndAssertSafeLogs(lines, 1);
   }, 30_000);
+
+  it("ingests the full fixed Corpus when CHUNK_SIZE=2 produces more than 5462 chunks", async () => {
+    const denseConfig = parseConfig({
+      APP_ENV: "test",
+      LLM_PROVIDER: "fake",
+      EMBEDDINGS_PROVIDER: "fake",
+      ADMIN_INGEST_ENABLED: "true",
+      ADMIN_INGEST_TOKEN: ADMIN_TOKEN,
+      CHUNK_SIZE: "2",
+      CHUNK_OVERLAP: "0",
+      WEB_ORIGIN: "http://localhost:3000",
+      ...databaseEnvironment(),
+    });
+    const { app, lines } = await bootApp({ config: denseConfig });
+    const response = await postIngest(app);
+
+    expect(response.status).toBe(200);
+    const summary = ingestSummarySchema.parse(response.body);
+    const expected = await pureChunking(denseConfig.ingestion);
+    expect(summary).toEqual(expected.summary);
+    expect(summary.chunks).toBeGreaterThan(5462);
+
+    const rows = await listRows();
+    expect(rows).toEqual(expected.rows);
+    expect(rows).toHaveLength(summary.chunks);
+    expect([...new Set(rows.map((row) => row.source))].sort()).toEqual(FIXED_CORPUS_SOURCES);
+    expectNoLeaks(response.text, [
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      CLIENT_PATH_SENTINEL,
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    await waitAndAssertSafeLogs(lines, 1);
+  }, 180_000);
 
   it("repeats ingestion idempotently with the same summary, sorted chunkIds and rows", async () => {
     const { app, lines } = await bootApp();
@@ -561,6 +597,57 @@ describe("POST /api/admin/ingest with PostgreSQL", () => {
     ]) {
       expect(serialized).not.toContain(forbidden);
     }
+  }, 30_000);
+
+  it("rolls back ingested sources when a seeded chunkId conflicts mid-transaction", async () => {
+    const expected = await pureChunking(config.ingestion);
+    const lateChunk = expected.rows.find((row) => row.source === "corpus/music-saas/schema.prisma");
+    expect(lateChunk).toBeDefined();
+    if (lateChunk === undefined) {
+      throw new Error("Expected a schema.prisma chunk");
+    }
+    const embedding = Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) =>
+      index === 0 ? 1 : 0,
+    );
+    const seedRepository = new DocumentChunkRepository(prisma);
+    await seedRepository.replaceSource("foreign-conflict.md", [
+      {
+        chunkId: lateChunk.chunkId,
+        source: "foreign-conflict.md",
+        heading: lateChunk.heading,
+        content: lateChunk.content,
+        contentHash: lateChunk.contentHash,
+        embedding,
+      },
+    ]);
+    const rowsBefore = await listRows();
+    expect(rowsBefore).toHaveLength(1);
+    expect(rowsBefore[0]?.source).toBe("foreign-conflict.md");
+
+    const { app, lines } = await bootApp();
+    const response = await postIngest(app);
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({
+      error: { code: "INTERNAL_ERROR", message: "Internal server error" },
+    });
+    expectNoLeaks(response.text, [
+      ADMIN_TOKEN,
+      FORWARDED_IP_SENTINEL,
+      "Prisma",
+      "P2002",
+      "P2010",
+      "DocumentChunk",
+      "foreign-conflict.md",
+      lateChunk.chunkId,
+      "stack",
+      CORPUS_CONTENT_SENTINEL,
+    ]);
+    expect(await listRows()).toEqual(rowsBefore);
+
+    await waitAndAssertSafeLogsWithStatus(lines, 1, 500, [
+      "foreign-conflict.md",
+      lateChunk.chunkId,
+    ]);
   }, 30_000);
 
   it("ignores client source and path fields in the body and ingests only the fixed Corpus", async () => {

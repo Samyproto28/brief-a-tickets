@@ -23,6 +23,7 @@ export interface RetrievedChunk {
 const INVALID_EMBEDDING_ERROR = "Invalid embedding vector";
 const INVALID_TOP_K_ERROR = "Invalid top K";
 const CORPUS_REPLACEMENT_LOCK_KEY = "DocumentChunk:corpus-replacement";
+const INSERT_BATCH_SIZE = 1000;
 const TRANSACTION_MAX_WAIT_MS = 30_000;
 const TRANSACTION_TIMEOUT_MS = 120_000;
 const CORPUS_TRANSACTION_OPTIONS = {
@@ -49,13 +50,10 @@ export class DocumentChunkRepository {
   async replaceSource(source: string, chunks: readonly PersistableChunk[]): Promise<number> {
     const prepared = chunks.map((chunk) => prepareChunk(chunk));
 
-    return this.database.getClient().$transaction(
-      async (transaction) => {
-        await acquireCorpusReplacementLock(transaction);
-        return replaceSourceInTransaction(transaction, source, prepared);
-      },
-      CORPUS_TRANSACTION_OPTIONS,
-    );
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      return replaceSourceInTransaction(transaction, source, prepared);
+    }, CORPUS_TRANSACTION_OPTIONS);
   }
 
   async replaceCorpus(groups: readonly SourceChunkGroup[]): Promise<number> {
@@ -64,31 +62,25 @@ export class DocumentChunkRepository {
       chunks: group.chunks.map((chunk) => prepareChunk(chunk)),
     }));
 
-    return this.database.getClient().$transaction(
-      async (transaction) => {
-        await acquireCorpusReplacementLock(transaction);
-        let inserted = 0;
-        for (const group of preparedGroups) {
-          inserted += await replaceSourceInTransaction(transaction, group.source, group.chunks);
-        }
-        await deleteSourcesNotInTransaction(
-          transaction,
-          preparedGroups.map((group) => group.source),
-        );
-        return inserted;
-      },
-      CORPUS_TRANSACTION_OPTIONS,
-    );
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      let inserted = 0;
+      for (const group of preparedGroups) {
+        inserted += await replaceSourceInTransaction(transaction, group.source, group.chunks);
+      }
+      await deleteSourcesNotInTransaction(
+        transaction,
+        preparedGroups.map((group) => group.source),
+      );
+      return inserted;
+    }, CORPUS_TRANSACTION_OPTIONS);
   }
 
   async deleteSourcesNotIn(sources: readonly string[]): Promise<number> {
-    return this.database.getClient().$transaction(
-      async (transaction) => {
-        await acquireCorpusReplacementLock(transaction);
-        return deleteSourcesNotInTransaction(transaction, sources);
-      },
-      CORPUS_TRANSACTION_OPTIONS,
-    );
+    return this.database.getClient().$transaction(async (transaction) => {
+      await acquireCorpusReplacementLock(transaction);
+      return deleteSourcesNotInTransaction(transaction, sources);
+    }, CORPUS_TRANSACTION_OPTIONS);
   }
 
   async searchByEmbedding(
@@ -143,8 +135,9 @@ async function replaceSourceInTransaction(
     WHERE "source" = ${source}
   `;
 
-  if (prepared.length > 0) {
-    const rows = prepared.map(
+  for (let offset = 0; offset < prepared.length; offset += INSERT_BATCH_SIZE) {
+    const batch = prepared.slice(offset, offset + INSERT_BATCH_SIZE);
+    const rows = batch.map(
       (chunk) => Prisma.sql`(
         ${chunk.chunkId},
         ${source},

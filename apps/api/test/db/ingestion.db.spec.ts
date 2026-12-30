@@ -457,6 +457,29 @@ describe("IngestionService embeddings batching and failures", () => {
   });
 });
 
+describe("IngestionService transactional persistence", () => {
+  it("rolls back earlier sources when a later source fails to persist", async () => {
+    await seedChunk("seed.md", "seed-1");
+    const rowsBefore = await listChunks();
+    expect(rowsBefore).toHaveLength(1);
+
+    const dir = makeTempDir();
+    writeFileSync(path.join(dir, "a-valid.md"), "# Válido\nContenido válido de prueba.\n", "utf8");
+    writeFileSync(path.join(dir, "b-nul.md"), "# Nulo\nContenido con byte \0 nulo.\n", "utf8");
+
+    let caught: unknown;
+    try {
+      await createService().ingestCorpus(dir);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(CorpusLoadError);
+    expect(await listChunks()).toEqual(rowsBefore);
+  }, 30_000);
+});
+
 describe("IngestionService invalid sources", () => {
   it("rejects invalid, missing, and empty sources without touching existing chunks or calling embeddings", async () => {
     await seedChunk("keep.md", "keep-1");

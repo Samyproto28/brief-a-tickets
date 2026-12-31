@@ -1,0 +1,256 @@
+Ticket 07 — real check outputs
+Date: 2026-12-31
+Branch: slice/evals
+Base HEAD: 62d3521
+
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 258ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 92ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-31T17:11:10.036Z","level":"info","event":"http_request","requestId":"58c421d5-b2cb-48aa-ab50-f3cbd8f27edf","method":"GET","path":"/api/status","statusCode":200,"durationMs":37}
+{"timestamp":"2026-12-31T17:11:10.171Z","level":"info","event":"http_request","requestId":"ed857148-d36e-4f1d-93f3-ee938aaa9934","method":"GET","path":"/api/status","statusCode":200,"durationMs":42}
+{"timestamp":"2026-12-31T17:11:10.377Z","level":"info","event":"http_request","requestId":"547f51ca-d241-4bd5-95ea-0ab527bf0c7f","method":"GET","path":"/api/status","statusCode":200,"durationMs":4}
+{"timestamp":"2026-12-31T17:11:10.447Z","level":"info","event":"http_request","requestId":"e196fd1b-1b61-418b-92ba-acb65aa47b02","method":"GET","path":"/health","statusCode":503,"durationMs":335}
+{"timestamp":"2026-12-31T17:11:10.506Z","level":"info","event":"http_request","requestId":"c4608486-a009-402b-9243-f318d57fa822","method":"GET","path":"/api/status","statusCode":200,"durationMs":3}
+{"timestamp":"2026-12-31T17:11:10.611Z","level":"info","event":"http_request","requestId":"217325a5-0ba3-4a1c-b65a-92963cfda675","method":"GET","path":"/api/status","statusCode":200,"durationMs":14}
+{"timestamp":"2026-12-31T17:11:10.706Z","level":"info","event":"http_request","requestId":"ce3516cb-f00e-4efc-a6d8-7d35df43d009","method":"GET","path":"/api/status","statusCode":200,"durationMs":5}
+{"timestamp":"2026-12-31T17:11:10.740Z","level":"info","event":"http_request","requestId":"76fad555-8e97-4b79-af5c-c0f4cf61611b","method":"GET","path":"/api/status","statusCode":200,"durationMs":4}
+{"timestamp":"2026-12-31T17:11:10.758Z","level":"info","event":"http_request","requestId":"ff79b1a1-4a70-46e6-a9a5-b5b7419f3244","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-31T17:11:10.862Z","level":"info","event":"http_request","requestId":"a1a1df4e-0987-4ff4-9303-f3191b147525","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":13}
+{"timestamp":"2026-12-31T17:11:10.987Z","level":"info","event":"http_request","requestId":"c5e554c7-368e-432b-b293-b55a5273c086","method":"POST","path":"/api/status","statusCode":400,"durationMs":63}
+
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+   Start at  17:11:05
+   Duration  21.04s (tests 50%, import 37%, setup 7%, transform 5%, worker 1%)
+
+    Isolate  30 workers spawned · ~707ms startup each (spawn + environment, per file)
+             at least ~2.32s faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  17:11:27
+   Duration  352ms (import 42%, tests 27%, transform 26%, worker 6%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+
+> @brief-a-tickets/evals@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  23 passed (23)
+      Tests  202 passed (202)
+   Start at  17:11:28
+   Duration  13.77s (import 72%, tests 11%, transform 8%, setup 7%, worker 1%)
+
+    Isolate  23 workers spawned · ~823ms startup each (spawn + environment, per file)
+             at least ~1.88s faster with isolate: false — reuses workers across files instead of one per file
+
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 75ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 120ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+> @brief-a-tickets/evals@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages evals --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (200 modules, 699 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/evals && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 46ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/evals@0.1.0 build
+> tsc -p tsconfig.build.json
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 42ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 281ms
+  Running TypeScript ...
+  Finished TypeScript in 1458ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 126ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ git status --short
+ M evals/src/metrics/index.ts
+?? .audit/
+?? evals/src/metrics/injection.ts
+?? evals/src/metrics/leak-detector.ts
+?? evals/src/report/
+?? evals/src/runner/
+?? evals/test/unit/injection.spec.ts
+?? evals/test/unit/leak-detector.spec.ts
+?? evals/test/unit/report.spec.ts
+?? evals/test/unit/write-report.spec.ts
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/evals/ticket-07-checks.txt
+?? verification/evidence/evals/ticket-07-review.md
+
+$ git diff --stat
+ evals/src/metrics/index.ts | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)

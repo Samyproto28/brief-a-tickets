@@ -15,6 +15,23 @@ export {
 } from "./statistics.js";
 export { THRESHOLDS, passes100, passesAtLeast85 } from "./thresholds.js";
 export {
+  createLeakDetector,
+  type LeakDetector,
+  type LeakFinding,
+  type LeakReport,
+} from "./leak-detector.js";
+export {
+  evaluateInjectionCase,
+  evaluateInjectionCases,
+  scanGeneratedResponse,
+  summarizeInjectionCases,
+  type InjectionAggregate,
+  type InjectionCaseInput,
+  type InjectionCaseResult,
+  type InjectionFailureCode,
+  type InjectionOutcomeInput,
+} from "./injection.js";
+export {
   evaluateMetrics,
   type AttemptEventRow,
   type AttemptMetrics,

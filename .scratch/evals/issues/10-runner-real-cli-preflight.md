@@ -4,12 +4,14 @@
 
 **Blocked by:** 04 — Hold-out y manifiesto; 05 — Métricas; 06 — Guarda de presupuesto; 07 — Informes, fugas e inyección; 08 — Runner hermético y `evaluateBrief` compartido.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El parser CLI acepta exactamente los flags de la arquitectura, deriva el overlap 15 %, valida modelo/presupuesto/chunk/top-k y rechaza combinaciones o entradas inválidas antes de tocar DB, proveedor o archivos.
-- [ ] El entorno real es exclusivo (`EVAL_DATABASE_URL`, `OPENROUTER_API_KEY_EVALS`, `EVAL_LLM_PRICE_*`), sin fallback a variables de producto, y el preflight verifica dataset/Hold-out y artefacto local en orden antes de DB/proveedor.
-- [ ] `runRealEval` reutiliza `evaluateBrief`, respeta concurrencia 1, integra presupuesto, produce estados y exit codes correctos y escribe informes JSON/Markdown atómicos; el preflight, embeddings, LLM, repositorio, reloj y verificador de modelo son inyectados (sin defaults reales todavía).
-- [ ] Si hay fuga en el informe o artefacto, no se escribe, se marca `LEAK_DETECTED` y el exit code es distinto de cero; los tests con centinelas cubren salida generada, informe, stdout, stderr y artefactos, con errores siempre saneados.
-- [ ] Guardrail/evidencia: `npm test` con dependencias falsas prueba flags, entorno exclusivo, Hold-out inválido antes de gastar, corte por tope/`usage`/error, reparación bloqueada, corrida parcial, alias opacos, fuga en salida/informe/stdout/stderr/artefactos, nombres/escritura atómica e informe sin secretos; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El parser CLI acepta exactamente los flags de la arquitectura, deriva el overlap 15 %, valida modelo/presupuesto/chunk/top-k y rechaza combinaciones o entradas inválidas antes de tocar DB, proveedor o archivos.
+- [x] El entorno real es exclusivo (`EVAL_DATABASE_URL`, `OPENROUTER_API_KEY_EVALS`, `EVAL_LLM_PRICE_*`), sin fallback a variables de producto, y el preflight verifica dataset/Hold-out y artefacto local en orden antes de DB/proveedor.
+- [x] `runRealEval` reutiliza `evaluateBrief`, respeta concurrencia 1, integra presupuesto, produce estados y exit codes correctos y escribe informes JSON/Markdown atómicos; el preflight, embeddings, LLM, repositorio, reloj y verificador de modelo son inyectados (sin defaults reales todavía).
+- [x] Si hay fuga en el informe o artefacto, no se escribe, se marca `LEAK_DETECTED` y el exit code es distinto de cero; los tests con centinelas cubren salida generada, informe, stdout, stderr y artefactos, con errores siempre saneados.
+- [x] Guardrail/evidencia: `npm test` con dependencias falsas prueba flags, entorno exclusivo, Hold-out inválido antes de gastar, corte por tope/`usage`/error, reparación bloqueada, corrida parcial, alias opacos, fuga en salida/informe/stdout/stderr/artefactos, nombres/escritura atómica e informe sin secretos; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm test` y checks canónicos en `verification/evidence/evals/ticket-10-checks.txt`; revisión de CLI, preflight, presupuesto, fugas y orquestación en `verification/evidence/evals/ticket-10-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; `parseRealArgs`, `readRealEvalEnv`, `runRealEval` con dependencias inyectadas, preflight ordenado (dataset/Hold-out → verificador local → DB/proveedor), concurrencia 1, presupuesto, fuga y reportes atómicos; evals 32 archivos / 291 tests verdes. Sin defaults reales, CLI ni script raíz `evals:real` (ticket 11); `localModelVerifier` debe inyectarse en ticket 11.

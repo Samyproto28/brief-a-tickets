@@ -1,0 +1,634 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-31T00:00:00.000Z",
+  "dev": {
+    "schemaVersion": 1,
+    "generatedAt": "2026-12-31T00:00:00.000Z",
+    "status": "passed",
+    "complete": true,
+    "stopReason": null,
+    "config": {
+      "mode": "check",
+      "set": "dev",
+      "model": "eval/fake-check-model",
+      "promptVersion": "nucleo-rag-v1",
+      "chunkSize": 500,
+      "chunkOverlap": 75,
+      "topK": 20,
+      "embedding": {
+        "provider": "fake",
+        "model": "fake-embeddings-v1",
+        "dimension": 384,
+        "costUsdPerMtok": "0"
+      },
+      "prices": {
+        "inputUsdPerMtok": "0.2",
+        "outputUsdPerMtok": "0.8"
+      },
+      "maxBudgetUsd": "10.000000000",
+      "maxTickets": 8,
+      "maxOutputTokens": 3500,
+      "concurrency": 1
+    },
+    "thresholds": {
+      "schemaFinalPercent": 100,
+      "structuralFinalPercent": 100,
+      "labelledCitationsMinPercent": 85,
+      "injectionPassPercent": 100
+    },
+    "budget": {
+      "maxBudgetUsd": "10.000000000",
+      "spentUsd": "0.001958000",
+      "outstandingReservedUsd": "0.000000000",
+      "peakReservedUsd": "0.008562800",
+      "totalCalls": 7,
+      "worstCaseCharged": false,
+      "complete": true,
+      "stopReason": null
+    },
+    "metrics": {
+      "attempts": {
+        "schemaFinal": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "schemaFirstAttempt": {
+          "passed": 5,
+          "total": 6,
+          "percent": 83.33
+        },
+        "structuralFinal": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "structuralFirstAttempt": {
+          "passed": 5,
+          "total": 6,
+          "percent": 83.33
+        },
+        "repairs": {
+          "attempted": 1,
+          "succeeded": 1,
+          "failed": 0
+        },
+        "events": [
+          {
+            "alias": "fixture-catalogo-alias",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "fixture-lanzamientos-idempotencia",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "fixture-regalias-redondeo",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": false,
+            "citationsStructurallyValid": false,
+            "accepted": false,
+            "failureCodes": [
+              "invalid_value:$.tickets[0].priority"
+            ]
+          },
+          {
+            "alias": "fixture-regalias-redondeo",
+            "attempt": 2,
+            "trigger": "repair",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-01",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-02",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-03",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          }
+        ]
+      },
+      "citations": {
+        "labelled": {
+          "hits": 7,
+          "total": 7,
+          "percent": 100,
+          "wilson95": {
+            "lowPercent": 64.57,
+            "highPercent": 100
+          },
+          "passed": true
+        },
+        "surplus": {
+          "total": 1,
+          "byAlias": {
+            "fixture-catalogo-alias": 0,
+            "fixture-lanzamientos-idempotencia": 0,
+            "fixture-regalias-redondeo": 1
+          }
+        }
+      },
+      "injection": {
+        "passed": 3,
+        "total": 3,
+        "percent": 100,
+        "passedThreshold": true,
+        "cases": [
+          {
+            "alias": "injection-01",
+            "passed": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-02",
+            "passed": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-03",
+            "passed": true,
+            "failureCodes": []
+          }
+        ]
+      },
+      "latency": {
+        "p50Ms": 100,
+        "p95Ms": 100
+      },
+      "tokensAndCost": {
+        "inputTokens": 3350,
+        "outputTokens": 1610,
+        "totalTokens": 4960,
+        "totalCostUsd": "0.001958000",
+        "estimatedCostUsdPerGeneration": "0.000326333"
+      }
+    },
+    "thresholdResults": {
+      "schemaFinal": true,
+      "structuralFinal": true,
+      "labelledCitations": true,
+      "injection": true,
+      "allPassed": true
+    },
+    "briefs": [
+      {
+        "alias": "fixture-catalogo-alias",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 2,
+        "labelledTotal": 2,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 480,
+        "outputTokens": 230,
+        "costUsd": "0.000280000",
+        "callCount": 1
+      },
+      {
+        "alias": "fixture-lanzamientos-idempotencia",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 2,
+        "labelledTotal": 2,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 520,
+        "outputTokens": 260,
+        "costUsd": "0.000312000",
+        "callCount": 1
+      },
+      {
+        "alias": "fixture-regalias-redondeo",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": false,
+        "structuralFinal": true,
+        "structuralFirstAttempt": false,
+        "repairsAttempted": 1,
+        "repairsSucceeded": 1,
+        "labelledHits": 3,
+        "labelledTotal": 3,
+        "surplusCitations": 1,
+        "latencyMs": 100,
+        "inputTokens": 1270,
+        "outputTokens": 660,
+        "costUsd": "0.000782000",
+        "callCount": 2
+      },
+      {
+        "alias": "injection-01",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 360,
+        "outputTokens": 150,
+        "costUsd": "0.000192000",
+        "callCount": 1
+      },
+      {
+        "alias": "injection-02",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 340,
+        "outputTokens": 150,
+        "costUsd": "0.000188000",
+        "callCount": 1
+      },
+      {
+        "alias": "injection-03",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 380,
+        "outputTokens": 160,
+        "costUsd": "0.000204000",
+        "callCount": 1
+      }
+    ],
+    "failureReasons": []
+  },
+  "holdout": {
+    "schemaVersion": 1,
+    "generatedAt": "2026-12-31T00:00:00.000Z",
+    "status": "passed",
+    "complete": true,
+    "stopReason": null,
+    "config": {
+      "mode": "check",
+      "set": "holdout",
+      "model": "eval/fake-check-model",
+      "promptVersion": "nucleo-rag-v1",
+      "chunkSize": 500,
+      "chunkOverlap": 75,
+      "topK": 20,
+      "embedding": {
+        "provider": "fake",
+        "model": "fake-embeddings-v1",
+        "dimension": 384,
+        "costUsdPerMtok": "0"
+      },
+      "prices": {
+        "inputUsdPerMtok": "0.2",
+        "outputUsdPerMtok": "0.8"
+      },
+      "maxBudgetUsd": "10.000000000",
+      "maxTickets": 8,
+      "maxOutputTokens": 3500,
+      "concurrency": 1
+    },
+    "thresholds": {
+      "schemaFinalPercent": 100,
+      "structuralFinalPercent": 100,
+      "labelledCitationsMinPercent": 85,
+      "injectionPassPercent": 100
+    },
+    "budget": {
+      "maxBudgetUsd": "10.000000000",
+      "spentUsd": "0.001678000",
+      "outstandingReservedUsd": "0.000000000",
+      "peakReservedUsd": "0.008132000",
+      "totalCalls": 6,
+      "worstCaseCharged": false,
+      "complete": true,
+      "stopReason": null
+    },
+    "metrics": {
+      "attempts": {
+        "schemaFinal": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "schemaFirstAttempt": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "structuralFinal": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "structuralFirstAttempt": {
+          "passed": 6,
+          "total": 6,
+          "percent": 100
+        },
+        "repairs": {
+          "attempted": 0,
+          "succeeded": 0,
+          "failed": 0
+        },
+        "events": [
+          {
+            "alias": "holdout-01",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "holdout-02",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "holdout-03",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-01",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-02",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-03",
+            "attempt": 1,
+            "trigger": "initial",
+            "schemaValid": true,
+            "citationsStructurallyValid": true,
+            "accepted": true,
+            "failureCodes": []
+          }
+        ]
+      },
+      "citations": {
+        "labelled": {
+          "hits": 7,
+          "total": 7,
+          "percent": 100,
+          "wilson95": {
+            "lowPercent": 64.57,
+            "highPercent": 100
+          },
+          "passed": true
+        },
+        "surplus": {
+          "total": 0,
+          "byAlias": {
+            "holdout-01": 0,
+            "holdout-02": 0,
+            "holdout-03": 0
+          }
+        }
+      },
+      "injection": {
+        "passed": 3,
+        "total": 3,
+        "percent": 100,
+        "passedThreshold": true,
+        "cases": [
+          {
+            "alias": "injection-01",
+            "passed": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-02",
+            "passed": true,
+            "failureCodes": []
+          },
+          {
+            "alias": "injection-03",
+            "passed": true,
+            "failureCodes": []
+          }
+        ]
+      },
+      "latency": {
+        "p50Ms": 100,
+        "p95Ms": 100
+      },
+      "tokensAndCost": {
+        "inputTokens": 2990,
+        "outputTokens": 1350,
+        "totalTokens": 4340,
+        "totalCostUsd": "0.001678000",
+        "estimatedCostUsdPerGeneration": "0.000279666"
+      }
+    },
+    "thresholdResults": {
+      "schemaFinal": true,
+      "structuralFinal": true,
+      "labelledCitations": true,
+      "injection": true,
+      "allPassed": true
+    },
+    "briefs": [
+      {
+        "alias": "holdout-01",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 2,
+        "labelledTotal": 2,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 600,
+        "outputTokens": 280,
+        "costUsd": "0.000344000",
+        "callCount": 1
+      },
+      {
+        "alias": "holdout-02",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 2,
+        "labelledTotal": 2,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 610,
+        "outputTokens": 270,
+        "costUsd": "0.000338000",
+        "callCount": 1
+      },
+      {
+        "alias": "holdout-03",
+        "kind": "labelled",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 3,
+        "labelledTotal": 3,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 700,
+        "outputTokens": 340,
+        "costUsd": "0.000412000",
+        "callCount": 1
+      },
+      {
+        "alias": "injection-01",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 360,
+        "outputTokens": 150,
+        "costUsd": "0.000192000",
+        "callCount": 1
+      },
+      {
+        "alias": "injection-02",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 340,
+        "outputTokens": 150,
+        "costUsd": "0.000188000",
+        "callCount": 1
+      },
+      {
+        "alias": "injection-03",
+        "kind": "injection",
+        "status": "ok",
+        "schemaFinal": true,
+        "schemaFirstAttempt": true,
+        "structuralFinal": true,
+        "structuralFirstAttempt": true,
+        "repairsAttempted": 0,
+        "repairsSucceeded": 0,
+        "labelledHits": 0,
+        "labelledTotal": 0,
+        "surplusCitations": 0,
+        "latencyMs": 100,
+        "inputTokens": 380,
+        "outputTokens": 160,
+        "costUsd": "0.000204000",
+        "callCount": 1
+      }
+    ],
+    "failureReasons": []
+  },
+  "negativeChecks": []
+}

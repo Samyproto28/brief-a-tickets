@@ -4,13 +4,15 @@
 
 **Blocked by:** 01 — Pipeline, puertos y superficie pública; 02 — Workspace y tooling; 03 — Datasets públicos; 04 — Hold-out y manifiesto; 05 — Métricas; 06 — Presupuesto; 07 — Informes, fugas e inyección; 08 — Runner hermético; 09 — Negativos y CI; 10 — Runner real CLI/preflight; 11 — Integración real y defaults; 12 — Workflow manual.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Matriz de cobertura spec → tickets/evidencia completa, sin obligaciones sin dueño y sin alcance ni umbrales cambiados; riesgos pendientes post-merge explícitos.
-- [ ] `CONSTRAINTS.md` activa los `Checked by` de los umbrales sin declararlos cubiertos/verdes ni prometer un veredicto que todavía no existe; los valores 100/100/≥85/100 permanecen intactos.
-- [ ] Evidencia local real de `npm ci`, `npm test`, `npm run test:db`, `npm run build`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode`, `npm run evals:check` y test estático del workflow en `verification/evidence/evals/`, sin capturas de `evals:check` como prueba de <30 s.
-- [ ] Checklist G3 separa lo local verificado de lo pendiente antes del merge (`@code-review` limpio antes del merge, PR y checks con tiempo de CI) y lo pendiente post-merge (calibración, ADR-0006, defaults, informes reales dev/hold-out, veredicto real, G3 y tablero); no se declara G3 ni `evals` cerrados.
-- [ ] No existen `.sealed/holdout.json`, manifiesto real placeholder ni informes reales simulados; los fixtures y golden están versionados sin secretos.
-- [ ] Guardrail/evidencia: salidas reales de todos los comandos canónicos aplicables en `verification/evidence/evals/` y checklist G3 enlazada desde el resumen de evidencia.
+- [x] Matriz de cobertura spec → tickets/evidencia completa, sin obligaciones sin dueño y sin alcance ni umbrales cambiados; riesgos pendientes post-merge explícitos.
+- [x] `CONSTRAINTS.md` activa los `Checked by` de los umbrales sin declararlos cubiertos/verdes ni prometer un veredicto que todavía no existe; los valores 100/100/≥85/100 permanecen intactos.
+- [x] Evidencia local real de `npm ci`, `npm test`, `npm run test:db`, `npm run build`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode`, `npm run evals:check` y test estático del workflow en `verification/evidence/evals/`, sin capturas de `evals:check` como prueba de <30 s.
+- [x] Checklist G3 separa lo local verificado de lo pendiente antes del merge (`@code-review` limpio antes del merge, PR y checks con tiempo de CI) y lo pendiente post-merge (calibración, ADR-0006, defaults, informes reales dev/hold-out, veredicto real, G3 y tablero); no se declara G3 ni `evals` cerrados.
+- [x] No existen `.sealed/holdout.json`, manifiesto real placeholder ni informes reales simulados; los fixtures y golden están versionados sin secretos.
+- [x] Guardrail/evidencia: salidas reales de todos los comandos canónicos aplicables en `verification/evidence/evals/` y checklist G3 enlazada desde el resumen de evidencia.
 
 **Evidencia de done:** Salida real de los checks canónicos en `verification/evidence/evals/ticket-13-checks.txt`, matriz de cobertura en `verification/evidence/evals/coverage.md`, checklist G3 con pendientes pre/post-merge en `verification/evidence/evals/g3-checklist.md` y revisión final en `verification/evidence/evals/ticket-13-review.md`; G3, calibración, ADR-0006, defaults, informes reales y cierre del tablero quedan explícitamente fuera de este ticket.
+
+**Nota de cierre local (2026-12-31):** cierre local del ticket 13 en `slice/evals`; `CONSTRAINTS.md` con umbrales 100/100/≥85/100 intactos y `Checked by` activos sin declarar veredicto real; matriz de cobertura con 72/72 User Stories y checklist G3 separando local, pre-merge y post-merge; evidencia real de `npm ci`, canónicos, `evals:check`, workflow estático y `db:deploy && test:db` sobre PostgreSQL 18.7 + pgvector 0.8.1. G3 y `evals` NO cerrados; calibración, ADR-0006, defaults, informes reales dev/hold-out, tiempo CI <30 s, revisión del dueño, merge y tablero quedan pendientes post-merge/pre-merge según `g3-checklist.md`. Sin `.sealed/holdout.json`, manifiesto real, informes reales inventados ni cambios de `.scratch/SPRINT.md`.

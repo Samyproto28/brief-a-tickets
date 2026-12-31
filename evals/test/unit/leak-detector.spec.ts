@@ -152,6 +152,18 @@ describe("leak detector generic patterns", () => {
       leaked: false,
       findings: [],
     });
+    expect(detector.scan("Bearer authentication.")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan("Bearer credentials.")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan(`Authorization: Bearer ${alphabeticToken}.`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
+    });
     expect(JSON.stringify(detector.scan(`Authorization: Bearer ${alphabeticToken}`))).not.toContain(
       alphabeticToken,
     );

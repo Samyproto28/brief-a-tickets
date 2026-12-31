@@ -1,11 +1,11 @@
-# Fixes de `@code-review` — slice `evals`
+# Hallazgos de revisión independiente — slice `evals` (`@code-review` no ejecutado)
 
 - **Fecha:** 2026-12-31
 - **Rama:** `slice/evals`
-- **Base:** cierre local commiteado en `3a8672a` (tickets 01–13 `Status: done`); fixes commiteados en `1f08327`, rama local 14 commits adelante de `origin/slice/evals`, sin push
-- **Estado del árbol:** ronda de fixes de `@code-review` aplicada sobre `3a8672a` y commiteada por el lead en `slice/evals` como corrección atómica de la revisión (`1f08327`); la re-revisión no encontró hallazgos serios y una ronda de seguimiento corrige 2 menores. **G3 y `evals` NO cerrados.**
-- **Alcance:** correcciones de los hallazgos de la revisión independiente de `@code-review` sobre el diff desde `evals-start`: 1 serio, 5 menores/nit y documentación/evidencia. No se tocaron `.env*`, `.audit/`, `scripts/w2-deploy-wizard.sh`, `.gitleaks*`, `.sealed/`, umbrales numéricos, flags de producto, migraciones, código de producto, contratos ni ADRs. No se ejecutó calibración, `evals:real`, workflow manual, `gh`, deploy, smoke, `embeddings:fetch`, bench ni llamada real a OpenRouter.
-- **Evidencia de ejecución:** `verification/evidence/evals/code-review-fixes-checks.txt` (salidas reales saneadas de todos los comandos).
+- **Base:** cierre local commiteado en `3a8672a` (tickets 01–13 `Status: done`); fixes de la revisión independiente commiteados en `1f08327`; seguimiento de 2 menores y guarda de puntuación Bearer commiteado en `5da8fdf`; verificación final del lead commiteada en `692f755`. Baseline `HEAD` `692f755`, 16 commits adelante de `origin/slice/evals`; esta ronda de verificación pre-push se commitea encima como commit 17 (17 commits adelante, sin push).
+- **Estado del árbol:** los fixes se commitearon sobre `3a8672a` en `1f08327`; la re-revisión independiente no encontró hallazgos serios, los 2 menores se corrigieron en `5da8fdf` y la verificación final del lead quedó en `692f755`. **G3 y `evals` NO cerrados.**
+- **Alcance:** `@code-review` no se ejecutó (la skill se movió a `ai-shipping` y no está instalada). Se hicieron lecturas independientes read-only con subagentes `pstack:poteto-agent` desde `evals-start`: 1 serio, 5 menores/nit y documentación/evidencia. No se tocaron `.env*`, `.audit/`, `scripts/w2-deploy-wizard.sh`, `.gitleaks*`, `.sealed/`, umbrales numéricos, flags de producto, migraciones, código de producto, contratos ni ADRs. No se ejecutó calibración, `evals:real`, workflow manual, `gh`, deploy, smoke, `embeddings:fetch`, bench ni llamada real a OpenRouter.
+- **Evidencia de ejecución:** `verification/evidence/evals/code-review-fixes-checks.txt` (salidas reales saneadas de los comandos, capturadas sobre `3a8672a`); la ronda pre-push está en `verification/evidence/evals/pre-push-verification.md` y `pre-push-verification-checks.txt`.
 - **Golden:** `evals/fixtures/golden/check-report.{json,md}` no cambió; `npm run evals:check` sigue en `match`.
 
 ## Hallazgos y correcciones
@@ -23,7 +23,7 @@
 
 ## Verificación real (resumen)
 
-Salidas completas y saneadas en `verification/evidence/evals/code-review-fixes-checks.txt`, capturadas sobre `3a8672a` antes del commit de esta ronda (`1f08327`):
+Salidas completas y saneadas en `verification/evidence/evals/code-review-fixes-checks.txt`, capturadas sobre `3a8672a` antes del commit de la ronda de fixes (`1f08327`); el seguimiento de 2 menores se commiteó en `5da8fdf` y la verificación final del lead en `692f755`:
 
 - `npm run build` → exit 0 (contracts → API → evals → web).
 - `npm run evals:check` → exit 0; dev/holdout `passed`; golden JSON/Markdown `match`; negativos `8/8`; `result=passed`.
@@ -44,16 +44,20 @@ Salidas completas y saneadas en `verification/evidence/evals/code-review-fixes-c
 - La síntesis de eventos de reparación solo aplica a corridas planificadas con observación de intento 1 no aceptado, outcome no ok y sin intento 2; no cambia el observer del pipeline ni los informes golden.
 - La guarda de falsos positivos de Bearer excluye un conjunto corto de palabras de prosa comunes; cualquier token de 8+ caracteres que no sea una de esas palabras se detecta. El detector no retorna valores.
 - Una ruta explícita `--holdout` relativa sigue resolviéndose con `resolveRepoPath` (anclada al repo de la API) por contrato existente; las rutas por defecto (manifest, corpus, reportes y datasets dev) usan `deps.repoRoot`.
-- El tiempo real del job `checks` <30 s no se mide localmente; solo se evidencia en la corrida del PR en CI.
+- El requisito de <30 s se mide sobre el paso `npm run evals:check` dentro del job `checks` en CI, no sobre el job `checks` completo; no se mide localmente y queda pendiente de la corrida del PR en CI.
 
-## Ronda de seguimiento (re-revisión en `1f08327`)
+## Ronda de seguimiento (re-revisión independiente en `1f08327`)
 
-La re-revisión de `@code-review` sobre `1f08327` no reportó hallazgos serios. Sus 2 hallazgos menores se corrigieron en esta ronda de seguimiento: la guarda de prosa Bearer en `evals/src/metrics/leak-detector.ts` descarta puntuación final de oración (`[.,;:!?]+$`) antes de comparar contra `BEARER_PROSE_TOKENS`, con tests de regresión para `Bearer authentication.`/`Bearer credentials.` (no fuga) y token alfabético con puntuación final (fuga), sin eco del valor; y se actualizó la documentación/evidencia para reflejar los commits `3a8672a`/`1f08327` (rama local 14 commits adelante de `origin/slice/evals`, sin push) y el estado real de pendientes.
+La re-revisión independiente (subagente `pstack:poteto-agent`, read-only; `@code-review` no se ejecutó) sobre `1f08327` no reportó hallazgos serios. Sus 2 hallazgos menores se corrigieron y commitearon en `5da8fdf`: la guarda de prosa Bearer en `evals/src/metrics/leak-detector.ts` descarta puntuación final de oración (`[.,;:!?]+$`) antes de comparar contra `BEARER_PROSE_TOKENS`, con tests de regresión para `Bearer authentication.`/`Bearer credentials.` (no fuga) y token alfabético con puntuación final (fuga), sin eco del valor; y se actualizó la documentación/evidencia para reflejar el estado real de commits y pendientes. La verificación final del lead se commiteó en `692f755`.
+
+## Ronda pre-push (2026-12-31, sobre `692f755`)
+
+Solo tests y documentación/evidencia: `real-runner.fake.spec.ts` afirma la desviación aceptada de presupuesto vs DB (ingesta y retrieval del Brief actual ocurren antes de la primera reserva; cero llamadas al proveedor y sin más Briefs), `datasets-safety.spec.ts` escanea recursivamente todo `evals/fixtures` (incluidos `llm-script.json`, `golden/*` y `.json` de la raíz), se sincronizan tablero/documentación al baseline `692f755` (16 commits) más esta ronda (commit 17, sin push) y se aclara que <30 s se mide sobre el paso `npm run evals:check` dentro de `checks`. No cambian producto, contratos, umbrales, defaults, flags, migraciones, ADRs ni golden. Detalle en `pre-push-verification.md` y `pre-push-verification-checks.txt`.
 
 ## Estado de verificación y pendientes
 
-1. El commit de esta ronda ya está hecho: `1f08327` sobre `3a8672a` (la ronda de seguimiento queda en el árbol de trabajo hasta el commit del lead).
-2. La re-revisión de `@code-review` en `1f08327` no encontró hallazgos serios; los 2 menores se corrigieron en esta ronda de seguimiento.
-3. La corrida final de checks del lead se captura en la sección final de `verification/evidence/evals/ticket-13-checks.txt` (las salidas previas al commit están en `code-review-fixes-checks.txt`).
-4. Pushear/actualizar el PR #20 con CI verde, incluido `evals:check` dentro de `checks` y el tiempo medido del job `checks` <30 s; revisión del dueño; merge squash y sincronización de `staging`.
+1. Los fixes de la revisión independiente están commiteados en `1f08327` sobre `3a8672a`; el seguimiento en `5da8fdf` y la verificación final del lead en `692f755`. Baseline local: `692f755`, 16 commits adelante de `origin/slice/evals`, sin push; esta ronda pre-push se commitea encima como commit 17.
+2. La re-revisión independiente en `1f08327` no encontró hallazgos serios; los 2 menores se corrigieron en `5da8fdf`. `@code-review` no se ejecutó y queda pendiente antes del merge.
+3. La corrida final de checks del lead está en la sección final de `verification/evidence/evals/ticket-13-checks.txt` (commiteada en `692f755`); las salidas de la ronda de fixes están en `code-review-fixes-checks.txt` y las pre-push en `pre-push-verification-checks.txt`.
+4. Pre-merge pendiente: ejecutar `@code-review` limpio desde `evals-start`; pushear/actualizar el PR #20 con CI verde y el tiempo medido del paso `npm run evals:check` dentro de `checks` <30 s (no del job completo); revisión del dueño; merge squash y sincronización de `staging`.
 5. Post-merge: Hold-out real/manifiesto, calibración con grilla y topes, ADR-0006, defaults, informes reales dev/hold-out con veredicto, evidencia del workflow manual, cierre G3/tablero, `@retro` y `/new`.

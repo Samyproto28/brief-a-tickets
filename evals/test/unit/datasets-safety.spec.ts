@@ -17,10 +17,7 @@ interface PatternViolation {
 const SYNTHETIC_DATA_DIRECTORIES = [
   briefsDirPath(),
   promptInjectionDirPath(),
-  path.join(fixturesDirPath(), "corpus"),
-  path.join(fixturesDirPath(), "briefs"),
-  path.join(fixturesDirPath(), "prompt-injection"),
-  path.join(fixturesDirPath(), "holdout"),
+  fixturesDirPath(),
   defaultCorpusSourceDir(),
 ] as const;
 
@@ -72,6 +69,29 @@ describe("synthetic data safety", () => {
   it("contains no secret patterns, emails or URLs in briefs, labels, corpus and fixtures", async () => {
     const files = await collectSyntheticDataFiles();
     expect(files.length).toBeGreaterThan(0);
+
+    const filePaths = files.map((file) => file.path);
+    for (const expectedPath of [
+      "evals/fixtures/llm-script.json",
+      "evals/fixtures/golden/check-report.json",
+      "evals/fixtures/golden/check-report.md",
+    ]) {
+      expect(filePaths).toContain(expectedPath);
+    }
+    const fixturesRoot = fixturesDirPath();
+    const rootJsonFiles = (await readdir(fixturesRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+      .map((entry) =>
+        path
+          .relative(repoRootPath(), path.join(fixturesRoot, entry.name))
+          .split(path.sep)
+          .join("/"),
+      )
+      .sort();
+    expect(rootJsonFiles).toContain("evals/fixtures/llm-script.json");
+    for (const rootJsonFile of rootJsonFiles) {
+      expect(filePaths).toContain(rootJsonFile);
+    }
 
     const violations: PatternViolation[] = [];
     for (const file of files) {

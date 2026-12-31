@@ -1201,7 +1201,12 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(result.report.budget.spentUsd).toBe("0.000000000");
     expect(result.report.failureReasons).toContain("BUDGET_EXCEEDED");
     expect(result.report.briefs).toHaveLength(6);
+    expect(result.report.briefs[0]?.status).toBe("failed");
+    expect(result.report.briefs.slice(1).every((brief) => brief.status === "partial")).toBe(true);
     expect(result.report.metrics.injection.total).toBe(3);
+    expect(harness.repo.replaceCorpusCalls).toHaveLength(1);
+    expect(harness.repo.searchCalls).toHaveLength(1);
+    expect(harness.embeddings.stats.queryCalls).toBe(1);
     expect(harness.llm.requests).toHaveLength(0);
     expect(harness.repo.closeCalls).toBe(1);
     expect(harness.stdout.text()).toContain("evals:real set=holdout status=partial");

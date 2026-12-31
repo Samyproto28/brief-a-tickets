@@ -4,12 +4,14 @@
 
 **Blocked by:** 10 — Runner real `evals:real`: CLI, entorno exclusivo, preflight y orquestación con dependencias inyectadas.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El runner real cablea por defecto repositorio de evaluación con `EVAL_DATABASE_URL`, embeddings locales verificados contra el manifiesto y OpenRouter envuelto por la guarda de presupuesto; el script raíz `evals:real` existe y usa esos defaults.
-- [ ] La ingesta re-embebe el corpus con el chunk y overlap derivados del flag efectivo y el retrieval usa el `topK` pedido; un artefacto local faltante/corrupto falla cerrado antes de DB/proveedor.
-- [ ] El test de integración PostgreSQL/pgvector con proveedores/embeddings falsos cubre dos tamaños de chunk, reemplazo/re-embedding, top-k y propagación de parámetros; el script `test:db` raíz es el único punto que suma el test de base de evaluación.
-- [ ] Los tests no usan red, claves reales ni proveedores reales y el cierre del repositorio se verifica aun ante error.
-- [ ] Guardrail/evidencia: `npm run db:deploy && npm run test:db`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El runner real cablea por defecto repositorio de evaluación con `EVAL_DATABASE_URL`, embeddings locales verificados contra el manifiesto y OpenRouter envuelto por la guarda de presupuesto; el script raíz `evals:real` existe y usa esos defaults.
+- [x] La ingesta re-embebe el corpus con el chunk y overlap derivados del flag efectivo y el retrieval usa el `topK` pedido; un artefacto local faltante/corrupto falla cerrado antes de DB/proveedor.
+- [x] El test de integración PostgreSQL/pgvector con proveedores/embeddings falsos cubre dos tamaños de chunk, reemplazo/re-embedding, top-k y propagación de parámetros; el script `test:db` raíz es el único punto que suma el test de base de evaluación.
+- [x] Los tests no usan red, claves reales ni proveedores reales y el cierre del repositorio se verifica aun ante error.
+- [x] Guardrail/evidencia: `npm run db:deploy && npm run test:db`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm run db:deploy && npm run test:db`, `npm test` y checks canónicos en `verification/evidence/evals/ticket-11-checks.txt`; revisión del cableado, reingesta y propagación de parámetros en `verification/evidence/evals/ticket-11-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; CLI `runRealCli` cablea `createEvaluationRepository`, `verifyLocalModelCache`, `LocalEmbeddingsProvider`/`LazyLocalModelLoader`/`createTransformersRuntimeFactory` y `OpenRouterLlmProvider`; script raíz `evals:real`; test DB PostgreSQL/pgvector real con embeddings/LLM falsos (300/45 → 22 chunks, 500/75 → 18 chunks, topK 3/7, reemplazo/re-embedding, cierre ante error, preflight de modelo local faltante/corrupto sin gasto); `db:deploy && test:db` verde (API 8/130 + evals DB 1/3), `npm test` evals 33 archivos / 297 tests. Se declara `@prisma/client` como devDependency de `evals` (misma versión ya versionada) y `test:db` raíz construye API antes; base local queda con `DocumentChunk` count 0.

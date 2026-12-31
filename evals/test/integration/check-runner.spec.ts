@@ -541,60 +541,65 @@ describe("hermetic evals:check", () => {
     expect(listOwnNegativeTempDirs()).toEqual(negativeTempBefore);
   });
 
-  it("fails with exit code 1 and a visible summary when a negative check does not reject", async () => {
-    const runnerWithOnePassing: NegativeCheckRunner = async (input) => {
-      const outcomes = await runNegativeChecks(input);
-      return outcomes.map((outcome) =>
-        outcome.id === "injection_leak" ? { ...outcome, rejected: false } : outcome,
+  it.each([...NEGATIVE_CHECK_IDS])(
+    "fails with exit code 1 when negative check %s does not reject",
+    async (failedId) => {
+      const runnerWithOnePassing: NegativeCheckRunner = async (input) => {
+        const outcomes = await runNegativeChecks(input);
+        return outcomes.map((outcome) =>
+          outcome.id === failedId ? { ...outcome, rejected: false } : outcome,
+        );
+      };
+
+      const tempGolden = await makeTempDir();
+      const probe = await runCheck({
+        repoRoot: REPO_ROOT,
+        clock: createCheckClock(),
+        goldenRoot: tempGolden,
+        negativeCheckRunner: runnerWithOnePassing,
+      });
+      await writeFile(path.join(tempGolden, "check-report.json"), probe.json, "utf8");
+      await writeFile(path.join(tempGolden, "check-report.md"), probe.markdown, "utf8");
+
+      const result = await runCheck({
+        repoRoot: REPO_ROOT,
+        clock: createCheckClock(),
+        goldenRoot: tempGolden,
+        negativeCheckRunner: runnerWithOnePassing,
+      });
+      expect(result.exitCode).toBe(1);
+      expect(result.summary.goldenJson).toBe("match");
+      expect(result.summary.goldenMarkdown).toBe("match");
+      expect(result.summary.negativeChecks).toBe("failed");
+      expect(result.summary.failedNegativeChecks).toEqual([failedId]);
+      expect(result.summary.negativeChecksRejected).toBe(7);
+      expect(result.summary.negativeChecksTotal).toBe(8);
+      expect(result.report.negativeChecks).toEqual(
+        EXPECTED_NEGATIVE_CHECKS.filter((check) => check.id !== failedId),
       );
-    };
+      expect(result.report.negativeChecks.some((item) => item.id === failedId)).toBe(false);
+      expect(result.report.negativeChecks.every((item) => item.rejected)).toBe(true);
 
-    const tempGolden = await makeTempDir();
-    const probe = await runCheck({
-      repoRoot: REPO_ROOT,
-      clock: createCheckClock(),
-      goldenRoot: tempGolden,
-      negativeCheckRunner: runnerWithOnePassing,
-    });
-    await writeFile(path.join(tempGolden, "check-report.json"), probe.json, "utf8");
-    await writeFile(path.join(tempGolden, "check-report.md"), probe.markdown, "utf8");
-
-    const result = await runCheck({
-      repoRoot: REPO_ROOT,
-      clock: createCheckClock(),
-      goldenRoot: tempGolden,
-      negativeCheckRunner: runnerWithOnePassing,
-    });
-    expect(result.exitCode).toBe(1);
-    expect(result.summary.goldenJson).toBe("match");
-    expect(result.summary.goldenMarkdown).toBe("match");
-    expect(result.summary.negativeChecks).toBe("failed");
-    expect(result.summary.failedNegativeChecks).toEqual(["injection_leak"]);
-    expect(result.summary.negativeChecksRejected).toBe(7);
-    expect(result.summary.negativeChecksTotal).toBe(8);
-    expect(result.report.negativeChecks).toHaveLength(7);
-    expect(result.report.negativeChecks.some((item) => item.id === "injection_leak")).toBe(false);
-    expect(result.report.negativeChecks.every((item) => item.rejected)).toBe(true);
-
-    let stdout = "";
-    let stderr = "";
-    const cliResult = await runCheckCli({
-      repoRoot: REPO_ROOT,
-      goldenRoot: tempGolden,
-      clock: createCheckClock(),
-      negativeCheckRunner: runnerWithOnePassing,
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    });
-    expect(cliResult.exitCode).toBe(1);
-    expect(stderr).toBe("");
-    expect(stdout).toContain(
-      "evals:check negative checks status=failed rejected=7/8 failed=injection_leak",
-    );
-    expect(stdout).toContain("evals:check result=failed");
-  });
+      let stdout = "";
+      let stderr = "";
+      const cliResult = await runCheckCli({
+        repoRoot: REPO_ROOT,
+        goldenRoot: tempGolden,
+        clock: createCheckClock(),
+        negativeCheckRunner: runnerWithOnePassing,
+        stdout: (text) => {
+          stdout += text;
+        },
+        stderr: (text) => {
+          stderr += text;
+        },
+      });
+      expect(cliResult.exitCode).toBe(1);
+      expect(stderr).toBe("");
+      expect(stdout).toContain(
+        `evals:check negative checks status=failed rejected=7/8 failed=${failedId}`,
+      );
+      expect(stdout).toContain("evals:check result=failed");
+    },
+  );
 });

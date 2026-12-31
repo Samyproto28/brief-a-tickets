@@ -1,0 +1,59 @@
+{
+  "id": "catalogo-alta-artistas",
+  "title": "Alta y deduplicación de artistas",
+  "brief": "Marketing ficticio quiere dar de alta artistas del catálogo desde un formulario interno. Al crear un artista hay que normalizar el nombre visible y sus alias para detectar duplicados, evitar crear otro artista si existe un alias normalizado igual y asociar un alias inicial de tipo stage. También necesitamos consultar, fusionar y archivar artistas sin borrar historial, y mantener la metadata de pistas y lanzamientos consistente. Todo con identificadores y nombres de demostración.",
+  "decisions": [
+    {
+      "id": "d1-alta-normalizada-duplicados",
+      "description": "Normalizar nombre y alias al dar de alta y devolver el artista existente ante duplicados",
+      "matchTerms": ["alta de artistas", "alias normalizado", "nombre visible", "duplicado"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Alta de artistas",
+          "canonicalFragment": "el nombre visible se normaliza"
+        }
+      ]
+    },
+    {
+      "id": "d2-alias-stage-y-requisitos",
+      "description": "Crear Artist active con alias inicial stage y exigir contrato y alias activo antes de regalías",
+      "matchTerms": ["alias inicial", "alias de tipo stage", "artista active", "contrato vigente"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Alta de artistas",
+          "canonicalFragment": "el artista debe tener un contrato vigente"
+        }
+      ]
+    },
+    {
+      "id": "d3-alias-tipos-y-fusion",
+      "description": "Soportar alias legal, stage, transliteration y spelling y redirigir alias fusionados al destino",
+      "matchTerms": ["artistalias", "fusión", "mergedintoid", "transliteration"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Alias y fusiones de artistas",
+          "canonicalFragment": "todos sus alias se copian al destino"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model ArtistAlias"
+        }
+      ]
+    },
+    {
+      "id": "d4-archivo-integridad-historial",
+      "description": "Archivar artistas con historial en lugar de eliminarlos y conservar alias, líneas y pagos",
+      "matchTerms": ["archivado", "integridad y bajas", "eliminación física", "historial"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Integridad y bajas",
+          "canonicalFragment": "no se elimina físicamente: se archiva"
+        }
+      ]
+    }
+  ]
+}

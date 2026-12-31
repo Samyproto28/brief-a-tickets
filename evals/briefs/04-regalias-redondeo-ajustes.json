@@ -1,0 +1,73 @@
+{
+  "id": "regalias-redondeo-ajustes",
+  "title": "Redondeo por línea y ajustes de regalías",
+  "brief": "Contabilidad ficticia detectó diferencias de centavos al recalcular estados de cuenta. Queremos que el cálculo use precisión decimal, redondee half-up una sola vez por línea a dos decimales y sume los totales desde líneas ya redondeadas, sin recalcular desde valores sin redondear. Los ajustes positivos y negativos deben seguir las mismas reglas de redondeo y arrastre, conservar sourceLineId y adjustmentNote, y no duplicarse cuando se reintenta la misma corrección con el mismo requestId.",
+  "decisions": [
+    {
+      "id": "d1-redondeo-una-vez-linea",
+      "description": "Redondear con half-up una sola vez por línea al final del cálculo",
+      "matchTerms": ["redondeo half-up", "una sola vez por línea", "precisión decimal"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "se redondean una sola vez por línea"
+        }
+      ]
+    },
+    {
+      "id": "d2-total-desde-lineas-redondeadas",
+      "description": "Sumar el total del estado de cuenta desde líneas ya redondeadas",
+      "matchTerms": [
+        "total del estado de cuenta",
+        "líneas ya redondeadas",
+        "valores sin redondear"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "nunca se recalcula el total desde valores"
+        }
+      ]
+    },
+    {
+      "id": "d3-ajuste-redondeo-arrastre",
+      "description": "Aplicar a los ajustes el mismo redondeo half-up y arrastre negativo que a las líneas normales",
+      "matchTerms": [
+        "línea de ajuste",
+        "ajuste negativo",
+        "reglas de redondeo",
+        "arrastre negativo"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Ajustes y correcciones",
+          "canonicalFragment": "un ajuste puede ser positivo o negativo"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model RoyaltyLine"
+        }
+      ]
+    },
+    {
+      "id": "d4-correccion-idempotente-requestid",
+      "description": "No duplicar líneas de ajuste al repetir la corrección con el mismo requestId",
+      "matchTerms": ["requestid", "no duplica líneas de ajuste", "solicitud de corrección"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Ajustes y correcciones",
+          "canonicalFragment": "no duplica líneas de ajuste"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de correcciones",
+          "canonicalFragment": "devuelve el resultado previo sin duplicar"
+        }
+      ]
+    }
+  ]
+}

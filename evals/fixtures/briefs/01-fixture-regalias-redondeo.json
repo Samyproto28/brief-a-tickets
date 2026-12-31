@@ -1,0 +1,42 @@
+{
+  "id": "fixture-regalias-redondeo",
+  "title": "Liquidación de fixture con redondeo y arrastre",
+  "brief": "Un sello ficticio del fixture necesita cerrar la liquidación de regalías con redondeo half-up por línea a dos decimales y sumar totales desde líneas ya redondeadas. El saldo negativo debe arrastrarse al periodo siguiente por artista y moneda, sin compensar entre artistas distintos. El estado de cuenta del fixture debe soportar los estados draft, approved y paid.",
+  "decisions": [
+    {
+      "id": "d1-redondeo-por-linea",
+      "description": "Redondear cada línea con half-up a dos decimales y sumar desde líneas redondeadas",
+      "matchTerms": ["redondeo half-up", "dos decimales", "líneas redondeadas"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/reglas.md",
+          "heading": "Reglas de fixture — SaaS musical sintético > Liquidación de fixture > Redondeo de fixture",
+          "canonicalFragment": "se redondea con half-up a dos decimales"
+        }
+      ]
+    },
+    {
+      "id": "d2-arrastre-por-artista",
+      "description": "Arrastrar saldo negativo al periodo siguiente por artista y moneda",
+      "matchTerms": ["arrastre", "saldo negativo", "periodo siguiente"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/reglas.md",
+          "heading": "Reglas de fixture — SaaS musical sintético > Liquidación de fixture > Arrastre de fixture",
+          "canonicalFragment": "el saldo negativo se arrastra"
+        }
+      ]
+    },
+    {
+      "id": "d3-estado-aprobado-esquema",
+      "description": "Representar los estados draft, approved y paid del estado de cuenta de fixture en el esquema",
+      "matchTerms": ["fixturestatementstatus", "estado approved", "estado draft"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/schema.prisma",
+          "heading": "enum FixtureStatementStatus"
+        }
+      ]
+    }
+  ]
+}

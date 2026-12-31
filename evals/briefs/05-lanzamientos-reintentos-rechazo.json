@@ -1,0 +1,73 @@
+{
+  "id": "lanzamientos-reintentos-rechazo",
+  "title": "Reintentos y reproceso de cargas fallidas",
+  "brief": "Operaciones ficticias necesita recuperar cargas de lanzamientos que fallan por problemas técnicos sin duplicar lanzamientos ni tareas. Los fallos transitorios de ingesta deben reintentarse hasta tres veces con esperas de uno, cinco y veinticinco minutos, incrementando el intento en la misma tarea de IngestionJob. Los errores de validación no se reintentan y dejan el lanzamiento rechazado. El reproceso manual debe reutilizar la misma carga y verificar que el lanzamiento no se haya publicado ya.",
+  "decisions": [
+    {
+      "id": "d1-reintentos-tecnicos-exponenciales",
+      "description": "Reintentar fallos técnicos de ingesta hasta tres veces con esperas exponenciales",
+      "matchTerms": ["reintento", "esperas exponenciales", "tres veces", "mismo payloadhash"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Reprocesos y reintentos",
+          "canonicalFragment": "se reintentan hasta tres veces"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Integraciones externas simuladas > Reintentos y circuitos",
+          "canonicalFragment": "hasta tres intentos con espera exponencial"
+        }
+      ]
+    },
+    {
+      "id": "d2-validacion-no-reintenta",
+      "description": "No reintentar errores de validación: lanzamiento rejected y tarea IngestionJob failed",
+      "matchTerms": [
+        "errores de validación",
+        "error de validación",
+        "lanzamiento rejected",
+        "estado failed"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de reintentos y recuperación",
+          "canonicalFragment": "los errores de validación no se reintentan"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model IngestionJob"
+        }
+      ]
+    },
+    {
+      "id": "d3-reproceso-misma-carga",
+      "description": "Reutilizar ReleaseUpload en reproceso y verificar que el lanzamiento no esté ya publicado",
+      "matchTerms": ["reproceso", "releaseupload", "no haya sido publicado", "mismo identificador"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Reprocesos y reintentos",
+          "canonicalFragment": "un reproceso posterior debe usar el mismo"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de reintentos y recuperación",
+          "canonicalFragment": "devuelve el resultado existente sin crear"
+        }
+      ]
+    },
+    {
+      "id": "d4-circuitos-cola-fallidos",
+      "description": "Abrir circuito tras fallos consecutivos y mandar mensajes agotados a cola de fallidos",
+      "matchTerms": ["circuito", "cola de mensajes fallidos", "reproceso manual"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "canonicalFragment": "una cola de mensajes fallidos"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "id": "pagos-reversos-conciliacion",
+  "title": "Reversos de pagos y conciliación del lote",
+  "brief": "Tesorería ficticia necesita manejar pagos aprobados que luego se revierten y conciliar cada pago contra su estado de cuenta. El pago se crea desde un estado approved con una idempotencyKey derivada de forma determinista; un pago paid no se edita y una reversión genera un registro compensatorio que marca el original como reversed. El reverso debe generar un ajuste negativo en el siguiente periodo abierto y actualizar el arrastre. Ninguna diferencia entre estado de cuenta y pago puede cerrar el lote.",
+  "decisions": [
+    {
+      "id": "d1-pago-idempotente-desde-aprobado",
+      "description": "Crear un Payout por artista, moneda y estado approved con idempotencyKey determinista",
+      "matchTerms": ["payout", "idempotencykey", "estado approved", "artista y moneda"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de pagos",
+          "canonicalFragment": "derivado de forma determinista para que"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de pago y reverso",
+          "canonicalFragment": "el pago se crea solo desde un estado"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model Payout"
+        }
+      ]
+    },
+    {
+      "id": "d2-reversion-compensatoria",
+      "description": "No editar un pago paid; marcar reversed y conservar un registro compensatorio",
+      "matchTerms": ["reversión", "reversed", "registro compensatorio", "no se edita"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de pagos",
+          "canonicalFragment": "una reversión genera un registro"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de pago y reverso",
+          "canonicalFragment": "no edita el pago original"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "enum PayoutStatus"
+        }
+      ]
+    },
+    {
+      "id": "d3-reverso-ajuste-y-arrastre",
+      "description": "Generar ajuste negativo en el siguiente periodo abierto y actualizar el arrastre del artista",
+      "matchTerms": ["ajuste negativo", "siguiente periodo abierto", "arrastre del artista"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de pago y reverso",
+          "canonicalFragment": "genera un ajuste negativo en el siguiente"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de liquidación",
+          "canonicalFragment": "se corrige en el periodo siguiente"
+        }
+      ]
+    },
+    {
+      "id": "d4-conciliacion-bloquea-cierre",
+      "description": "Conciliar estado de cuenta y pagos; cualquier diferencia bloquea el cierre del lote",
+      "matchTerms": ["conciliación", "estado de cuenta", "cierre del lote", "diferencia"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de pago y reverso",
+          "canonicalFragment": "diferencia bloquea el cierre del lote"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de pagos",
+          "canonicalFragment": "reconcilian contra el estado de cuenta"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de cierre mensual",
+          "canonicalFragment": "cierra el periodo sin reabrir estados"
+        }
+      ]
+    }
+  ]
+}

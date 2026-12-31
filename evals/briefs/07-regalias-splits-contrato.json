@@ -1,0 +1,79 @@
+{
+  "id": "regalias-splits-contrato",
+  "title": "Split de regalías por contrato vigente",
+  "brief": "Un sello ficticio reparte las regalías entre artistas según el contrato vigente. Necesitamos calcular el split de regalías por línea usando la tarifa porcentual del contrato cuya vigencia cubre la fecha de consumo en UTC; si dos contratos se solapan, debe ganar el de validFrom más reciente y conservar el otro como historial. El artista debe tener contrato vigente y alias activo antes de recibir líneas. Los arrastres negativos no se compensan entre artistas distintos ni entre monedas distintas.",
+  "decisions": [
+    {
+      "id": "d1-split-tarifa-contrato",
+      "description": "Calcular el split de regalías multiplicando unidades por la tarifa del contrato vigente",
+      "matchTerms": [
+        "split de regalías",
+        "tarifa del contrato",
+        "tarifa porcentual",
+        "ratepercent"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "por la tarifa del contrato vigente"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model Contract",
+          "canonicalFragment": "ratepercent decimal"
+        }
+      ]
+    },
+    {
+      "id": "d2-contratos-solapados-vigente",
+      "description": "Resolver contratos solapados por validFrom más reciente y conservar el anterior como historial",
+      "matchTerms": ["contratos se solapan", "validfrom más reciente", "historial"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "el otro se conserva solo como historial"
+        }
+      ]
+    },
+    {
+      "id": "d3-contrato-y-alias-requeridos",
+      "description": "Exigir contrato vigente y alias activo antes de recibir líneas de regalía",
+      "matchTerms": ["contrato vigente", "alias activo", "líneas de regalía"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Alta de artistas",
+          "canonicalFragment": "el artista debe tener un contrato vigente"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model Artist"
+        }
+      ]
+    },
+    {
+      "id": "d4-arrastre-por-artista-moneda",
+      "description": "Mantener el arrastre negativo por artista y moneda sin compensación cruzada",
+      "matchTerms": [
+        "arrastre negativo",
+        "entre artistas distintos",
+        "entre monedas distintas",
+        "artistcarryforward"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Arrastre negativo y pago mínimo",
+          "canonicalFragment": "nunca se compensa entre artistas distintos"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model ArtistCarryForward",
+          "canonicalFragment": "se mantiene por artista y moneda"
+        }
+      ]
+    }
+  ]
+}

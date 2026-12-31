@@ -1,0 +1,96 @@
+{
+  "id": "catalogo-metadata-pistas",
+  "title": "Metadata de pistas y lanzamientos publicados",
+  "brief": "El catálogo ficticio necesita ordenar la metadata de pistas y lanzamientos. Cada Track debe tener título, duración en milisegundos mayor que cero y referenciarse por identificador, no por título. Un lanzamiento agrupa pistas mediante ReleaseTrack con orden único por disco y no puede repetir una pista. Cuando un lanzamiento está published, su metadata de pistas no se modifica: hay que retirarlo y publicar una versión nueva. Las búsquedas deben resolver alias activos y redirigir artistas fusionados.",
+  "decisions": [
+    {
+      "id": "d1-track-duracion-ms",
+      "description": "Exigir título y duración en milisegundos mayor que cero para cada Track",
+      "matchTerms": ["duración en milisegundos", "milisegundos", "mayor que cero"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Catálogo y metadata",
+          "canonicalFragment": "la duración se guarda en milisegundos"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model Track",
+          "canonicalFragment": "durationms int"
+        }
+      ]
+    },
+    {
+      "id": "d2-referencia-por-id",
+      "description": "Referenciar pistas por identificador y no por título para evitar ambigüedad",
+      "matchTerms": ["referencian por identificador", "no por título", "ambigüedad"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Catálogo y metadata",
+          "canonicalFragment": "no por título para evitar ambigüedad"
+        }
+      ]
+    },
+    {
+      "id": "d3-release-track-orden-unico",
+      "description": "Validar orden único por disco y evitar pistas duplicadas en un lanzamiento",
+      "matchTerms": [
+        "releasetrack",
+        "orden dentro de cada disco",
+        "posiciones duplicadas",
+        "pista no puede aparecer dos veces"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Validación de lanzamientos",
+          "canonicalFragment": "el orden dentro de cada disco"
+        },
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Catálogo y metadata",
+          "canonicalFragment": "una pista no puede aparecer dos veces"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model ReleaseTrack"
+        }
+      ]
+    },
+    {
+      "id": "d4-publicado-metadata-inmutable",
+      "description": "No modificar metadata de pistas en lanzamientos published; retirar y publicar versión nueva",
+      "matchTerms": ["metadata de pistas", "lanzamiento published", "versión nueva", "withdrawn"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Estados de lanzamiento",
+          "canonicalFragment": "no se modifica en su metadata de pistas"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de carga de lanzamientos",
+          "canonicalFragment": "su metadata de pistas no se modifica"
+        }
+      ]
+    },
+    {
+      "id": "d5-busqueda-resuelve-alias",
+      "description": "Resolver alias activos y redirigir identificadores fusionados en búsquedas de catálogo",
+      "matchTerms": ["búsquedas de catálogo", "alias activos", "artistas fusionados"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Catálogo de artistas > Catálogo y metadata",
+          "canonicalFragment": "las búsquedas de catálogo resuelven primero"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de catálogo",
+          "canonicalFragment": "aplicar la resolución de alias"
+        }
+      ]
+    }
+  ]
+}

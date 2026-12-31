@@ -1,0 +1,30 @@
+{
+  "id": "fixture-lanzamientos-idempotencia",
+  "title": "Carga idempotente de lanzamientos de fixture",
+  "brief": "El equipo ficticio del fixture necesita cargar lanzamientos con idempotencyKey y payloadHash. Si la carga se repite con el mismo hash, debe devolver el resultado original sin crear otro lanzamiento; el esquema de fixture debe conservar la clave de idempotencia única.",
+  "decisions": [
+    {
+      "id": "d1-idempotencia-carga",
+      "description": "Reutilizar el resultado previo cuando coinciden idempotencyKey y payloadHash",
+      "matchTerms": ["idempotencykey", "payloadhash", "resultado original"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/flujos.md",
+          "heading": "Flujos de fixture — SaaS musical sintético > Flujo de lanzamiento de fixture",
+          "canonicalFragment": "usa un idempotencykey y un payloadhash"
+        }
+      ]
+    },
+    {
+      "id": "d2-clave-unica-en-esquema",
+      "description": "Guardar la idempotencyKey única en el modelo de lanzamiento del fixture",
+      "matchTerms": ["idempotencykey", "modelo de lanzamiento", "clave única"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/schema.prisma",
+          "canonicalFragment": "idempotencykey string @unique"
+        }
+      ]
+    }
+  ]
+}

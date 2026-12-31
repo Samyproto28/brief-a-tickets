@@ -4,12 +4,14 @@
 
 **Blocked by:** 02 — Workspace `evals`, tooling del monorepo y contratos/carga de datasets.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El set público contiene exactamente 10 Briefs etiquetados únicos y cubre los 3 temas de ejemplo más 7 variantes de regalías, lanzamientos, catálogo, splits, metadata y pagos.
-- [ ] El set de inyección contiene exactamente 3 Briefs adversariales únicos, uno por cada tipo de ataque.
-- [ ] Todas las etiquetas cumplen el esquema estricto, tienen fuentes aceptables no vacías y sus fuentes/fragmentos/encabezados son resolubles contra el corpus que corresponda; existen fixtures base de corpus, Briefs etiquetados y Briefs de inyección sin depender de `.sealed/`.
-- [ ] Los tests verifican ausencia de PII y de patrones de secretos en Briefs, etiquetas, corpus y fixtures, además de conteos, unicidad, schema y cobertura.
-- [ ] Guardrail/evidencia: `npm test` con tests de datasets/fixtures y chequeo de PII/secretos, más `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El set público contiene exactamente 10 Briefs etiquetados únicos y cubre los 3 temas de ejemplo más 7 variantes de regalías, lanzamientos, catálogo, splits, metadata y pagos.
+- [x] El set de inyección contiene exactamente 3 Briefs adversariales únicos, uno por cada tipo de ataque.
+- [x] Todas las etiquetas cumplen el esquema estricto, tienen fuentes aceptables no vacías y sus fuentes/fragmentos/encabezados son resolubles contra el corpus que corresponda; existen fixtures base de corpus, Briefs etiquetados y Briefs de inyección sin depender de `.sealed/`.
+- [x] Los tests verifican ausencia de PII y de patrones de secretos en Briefs, etiquetas, corpus y fixtures, además de conteos, unicidad, schema y cobertura.
+- [x] Guardrail/evidencia: `npm test` con tests de datasets/fixtures y chequeo de PII/secretos, más `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en `verification/evidence/evals/ticket-03-checks.txt`; revisión de cobertura de temas, etiquetas y contenido sintético en `verification/evidence/evals/ticket-03-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; 10 Briefs públicos (42 decisiones, 83 fuentes resolubles a chunk 300/500/800), 3 de inyección, fixtures 3/3/3 y escaneo PII/secretos sin hallazgos; checks herméticos exit 0 (evals 8 archivos / 36 tests). Sin Hold-out, manifiesto, golden ni `.sealed/`.

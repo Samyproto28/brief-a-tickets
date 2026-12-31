@@ -1,0 +1,79 @@
+{
+  "id": "lanzamientos-carga-idempotente",
+  "title": "Carga idempotente de lanzamientos",
+  "brief": "El equipo de un sello ficticio necesita cargar lanzamientos por API sin duplicar registros cuando el cliente reintenta. Cada solicitud trae un idempotencyKey y un payloadHash; si se repite con el mismo hash debe devolver el resultado original y, si el hash cambia, rechazar con conflicto. Validá artista activo, fecha de publicación dentro del rango permitido, pistas, duraciones, orden por disco y checksums antes de publicar. El lanzamiento debe avanzar por sus estados y los fallos técnicos de ingesta reintentarse con espera exponencial sin crear duplicados.",
+  "decisions": [
+    {
+      "id": "d1-idempotencia-mismo-hash",
+      "description": "Devolver el resultado original cuando se repite idempotencyKey con el mismo payloadHash y rechazar conflicto con hash distinto",
+      "matchTerms": ["idempotencykey", "payloadhash", "idempotency_conflict", "resultado original"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Identificador de idempotencia",
+          "canonicalFragment": "se devuelve el resultado original"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model ReleaseUpload"
+        }
+      ]
+    },
+    {
+      "id": "d2-validacion-artista-fecha-pistas",
+      "description": "Validar artista activo, rango de fecha de publicación, pistas con duración positiva y checksums",
+      "matchTerms": [
+        "validación de lanzamientos",
+        "release_date_range",
+        "fecha de publicación",
+        "checksum"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Validación de lanzamientos",
+          "canonicalFragment": "fuera de ese rango se rechaza con el código"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de carga de lanzamientos"
+        }
+      ]
+    },
+    {
+      "id": "d3-estados-lanzamiento",
+      "description": "Modelar los estados de lanzamiento y sus transiciones permitidas hasta published, rejected o withdrawn",
+      "matchTerms": ["estados de lanzamiento", "estado published", "withdrawn", "rejected"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Estados de lanzamiento"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "enum ReleaseStatus"
+        }
+      ]
+    },
+    {
+      "id": "d4-reintentos-exponenciales",
+      "description": "Reintentar fallos técnicos de ingesta hasta tres veces con esperas exponenciales y no reintentar errores de validación",
+      "matchTerms": ["reintento", "esperas exponenciales", "error de validación", "ingestionjob"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Carga de lanzamientos > Reprocesos y reintentos",
+          "canonicalFragment": "se reintentan hasta tres veces"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de reintentos y recuperación"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model IngestionJob"
+        }
+      ]
+    }
+  ]
+}

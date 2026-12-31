@@ -4,12 +4,14 @@
 
 **Blocked by:** 01 — Pipeline de generación observable y superficie pública de la API; 02 — Workspace `evals`, tooling del monorepo y contratos de datasets.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Parseo/formato de nano-USD y costos por componente son exactos con BigInt y cubren 9 decimales y fronteras de 1 nano-USD sin floats.
-- [ ] `:free` vale cero; modelo no free sin precios o con precios inválidos falla cerrado antes de llamar al proveedor; no se leen variables de precios de producto.
-- [ ] La guarda reserva el peor caso de dos intentos HTTP antes de cada llamada, reconcilia `usage`, consume peor caso y detiene ante `usage` faltante/parcial o error de proveedor, bloquea reparaciones por tope, marca violación de presupuesto y detecta concurrencia.
-- [ ] El decorador implementa `LlmProvider`, expone ledger/snapshot con `BudgetCallRecord` y no llama al proveedor si la reserva no alcanza.
-- [ ] Guardrail/evidencia: `npm test` con proveedor falso, precios falsos, reloj falso y fetch simulado 429→200 que prueba tope exacto permitido, tope 1 nano-USD menor bloqueado sin fetch, reconciliación, `usage` faltante/parcial, reparación bloqueada, violación y concurrencia; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Parseo/formato de nano-USD y costos por componente son exactos con BigInt y cubren 9 decimales y fronteras de 1 nano-USD sin floats.
+- [x] `:free` vale cero; modelo no free sin precios o con precios inválidos falla cerrado antes de llamar al proveedor; no se leen variables de precios de producto.
+- [x] La guarda reserva el peor caso de dos intentos HTTP antes de cada llamada, reconcilia `usage`, consume peor caso y detiene ante `usage` faltante/parcial o error de proveedor, bloquea reparaciones por tope, marca violación de presupuesto y detecta concurrencia.
+- [x] El decorador implementa `LlmProvider`, expone ledger/snapshot con `BudgetCallRecord` y no llama al proveedor si la reserva no alcanza.
+- [x] Guardrail/evidencia: `npm test` con proveedor falso, precios falsos, reloj falso y fetch simulado 429→200 que prueba tope exacto permitido, tope 1 nano-USD menor bloqueado sin fetch, reconciliación, `usage` faltante/parcial, reparación bloqueada, violación y concurrencia; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en `verification/evidence/evals/ticket-06-checks.txt`; revisión de aritmética, precios y corte de presupuesto en `verification/evidence/evals/ticket-06-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; `money.ts`, `pricing.ts`, `budget-guard.ts` y `budgeted-llm.provider.ts` con BigInt nano-USD, reserva de 2 intentos, peor caso, violación y concurrencia; evals 14 archivos / 102 tests verdes, incluido OpenRouter 429→200 con fetch falso (tope exacto permitido, 1 nano-USD menor bloqueado sin fetch).

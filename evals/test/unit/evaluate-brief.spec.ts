@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   BudgetGuard,
   BudgetedLlmProvider,
+  formatNanoUsd,
   resolvePricing,
   type BudgetCallRecord,
 } from "../../src/budget/index.js";
@@ -292,6 +293,85 @@ describe("evaluateBrief", () => {
     expect(result.attempts.every((attempt) => !attempt.accepted)).toBe(true);
     expect(result.calls).toHaveLength(2);
     expect(guard.snapshot()).toMatchObject({ complete: true, stopReason: null, totalCalls: 2 });
+  });
+
+  it("blocks a repair by budget after an invalid first candidate without another provider call", async () => {
+    const invalidText = JSON.stringify({ tickets: [] });
+    const probe = await runWithProvider(
+      new FakeLlmProvider({
+        respond: () => ({ text: invalidText, usage: { inputTokens: 5, outputTokens: 2 } }),
+      }),
+      { guard: makeGuard(), alias: "probe" },
+    );
+    const firstReservation = probe.calls[0]?.reservedBytes;
+    if (firstReservation === undefined) {
+      throw new Error("Expected first call reservation");
+    }
+
+    let providerCalls = 0;
+    const provider: LlmProvider = {
+      async generate(): Promise<LlmResult> {
+        providerCalls += 1;
+        return { text: invalidText, usage: { inputTokens: 5, outputTokens: 2 } };
+      },
+    };
+    const guard = new BudgetGuard({
+      maxBudgetUsd: formatNanoUsd(firstReservation),
+      pricing: makePricing(),
+      model: MODEL,
+    });
+    const result = await runWithProvider(provider, { guard, clock: makeClock(0, 30) });
+
+    expect(result.outcome).toEqual({ ok: false, errorCode: "BUDGET_EXCEEDED" });
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0]).toMatchObject({
+      attempt: 1,
+      trigger: "initial",
+      accepted: false,
+    });
+    expect(result.calls).toHaveLength(1);
+    expect(providerCalls).toBe(1);
+    expect(guard.snapshot()).toMatchObject({
+      complete: false,
+      stopReason: "budget_exceeded",
+    });
+  });
+
+  it("maps a provider error during repair after an invalid first candidate", async () => {
+    const sentinel = ["sentinel", "repair", "provider"].join("_");
+    const invalidText = JSON.stringify({ tickets: [] });
+    const guard = makeGuard();
+    let providerCalls = 0;
+    const provider: LlmProvider = {
+      async generate(): Promise<LlmResult> {
+        providerCalls += 1;
+        if (providerCalls === 1) {
+          return { text: invalidText, usage: { inputTokens: 10, outputTokens: 5 } };
+        }
+        throw new Error(sentinel);
+      },
+    };
+
+    const result = await runWithProvider(provider, { guard, clock: makeClock(0, 40) });
+
+    expect(result.outcome).toEqual({ ok: false, errorCode: "PROVIDER_ERROR" });
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0]).toMatchObject({
+      attempt: 1,
+      trigger: "initial",
+      accepted: false,
+    });
+    expect(result.calls).toHaveLength(2);
+    expect(result.calls[1]).toMatchObject({
+      callIndex: 2,
+      worstCaseCharged: true,
+      usageComplete: false,
+    });
+    expect(serializeForScan(result)).not.toContain(sentinel);
+    expect(guard.snapshot()).toMatchObject({
+      complete: false,
+      stopReason: "provider_error",
+    });
   });
 
   it("maps SERVICE_UNAVAILABLE without calling the provider", async () => {

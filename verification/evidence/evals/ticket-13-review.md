@@ -1,10 +1,10 @@
 # Ticket 13 — documentación, cobertura spec→tickets, checklist G3 y cierre local
 
-- **Fecha:** 2026-12-31
+- **Fecha:** 2026-12-31 (actualizado en la ronda de fixes de `@code-review`)
 - **Rama:** `slice/evals`
-- **Base HEAD:** `5f463c7` (tickets 01–12 cerrados)
-- **Estado del árbol:** cierre local commiteado por el lead tras revisar y re-ejecutar los checks; ticket 13 marcado `Status: done` con checkboxes completos. G3 y `evals` siguen NO cerrados.
-- **Alcance:** solo documentación y evidencia del cierre local: `CONSTRAINTS.md`, `verification/evidence/evals/coverage.md`, `verification/evidence/evals/g3-checklist.md`, `verification/evidence/evals/ticket-13-checks.txt` y este `ticket-13-review.md`. No se tocaron `.env*`, `.audit/`, `scripts/w2-deploy-wizard.sh`, `.gitleaks*`, `.scratch/SPRINT.md`, `.sealed/`, umbrales numéricos, flags, migraciones, código de producto, contratos, ADRs, defaults ni otros tickets. No se commiteó, no se pusheó, no se ejecutó `@code-review` ni merge.
+- **Base HEAD:** `5f463c7` al capturar el cierre local del ticket 13; el cierre local se commiteó en `3a8672a` (tickets 01–13 `Status: done`). La ronda de fixes de `@code-review` se aplica sobre `3a8672a` sin commit (la commitea el lead).
+- **Estado del árbol:** cierre local commiteado en `3a8672a`; ronda de fixes de `@code-review` aplicada sobre ese base, con evidencia en `verification/evidence/evals/code-review-fixes.md` y `code-review-fixes-checks.txt`. G3 y `evals` siguen NO cerrados.
+- **Alcance del cierre local:** documentación y evidencia del cierre: `CONSTRAINTS.md`, `verification/evidence/evals/coverage.md`, `verification/evidence/evals/g3-checklist.md`, `verification/evidence/evals/ticket-13-checks.txt` y este `ticket-13-review.md`. La ronda de fixes de `@code-review` actualiza además código de `evals`, tests, `.github/workflows/evals-real.yml`, `knip.json` y documentación/evidencia (incluido `.scratch/SPRINT.md`). No se tocaron `.env*`, `.audit/`, `scripts/w2-deploy-wizard.sh`, `.gitleaks*`, `.sealed/`, umbrales numéricos, flags, migraciones, código de producto, contratos ni ADRs. No se pusheó ni se mergeó; la ronda de fixes de review aún no tiene commit.
 - **No ejecutado:** calibración, `evals:real`, workflow manual, `gh`, deploy, smoke, `embeddings:fetch`, bench ni llamada real a OpenRouter; no se creó `.sealed/holdout.json`, ni `evals/holdout.manifest.json` real, ni informes reales en `evals/reports/`, ni `docs/adr/0006-chunk-size-top-k.md`. **G3 y `evals` no están cerrados.**
 
 ## 1. Cambios realizados
@@ -28,7 +28,7 @@
   - Riesgo → control: 10/10 filas de la spec con control, tests, evidencia y estado real/pendiente.
   - Out of Scope: 8/8 exclusiones de la spec y 13/13 invariantes de arquitectura con estado y evidencia.
   - Obligaciones post-merge con dueño explícito; se repite que no existen `.sealed/holdout.json`, `evals/holdout.manifest.json` real, `evals/reports/` ni informes reales.
-  - Desviaciones de arquitectura documentadas: resolución de `RateMetric & { passed: boolean }` vía `thresholdResults`; Hold-out de fixture del check incluye los 3 casos de inyección para aplicar el umbral de inyección a ambos informes; nombres reales de tests separados por módulo (34 archivos/301 tests) frente a la lista ilustrativa; `localModelVerifier` requerido en runtime e inyectado por CLI; `@prisma/client` devDependency para el test DB (misma versión, root `test:db` construye API); `declaration: true` en API para `dist/eval.d.ts`; seams de test opcionales y firma `{model, env}` de `readRealEvalEnv`; `writeReport` con `link` atómico y sufijos; `set=holdout` en Actions falla cerrado por ausencia de `.sealed`.
+  - Desviaciones de arquitectura documentadas: resolución de `RateMetric & { passed: boolean }` vía `thresholdResults`; Hold-out de fixture del check incluye los 3 casos de inyección para aplicar el umbral de inyección a ambos informes; nombres reales de tests separados por módulo (al cierre local: `npm test` en `evals` 34 archivos/301 tests —unit/integration/tooling, sin DB— y `npm run test:db` 1 archivo/3 tests DB, total 35 archivos/304 specs; tras fixes de review: `npm test` 35 archivos/321 tests + DB 1/3 = 36/324 specs) frente a la lista ilustrativa; `localModelVerifier` requerido en runtime e inyectado por CLI; `@prisma/client` devDependency para el test DB (misma versión, root `test:db` construye API; bloque del workspace `evals` en `package-lock.json` creado en ticket 02 y esta ronda agrega una línea); `declaration: true` en API para `dist/eval.d.ts`; seams de test opcionales y firma `{model, env}` de `readRealEvalEnv`; `writeReport` con `link` atómico y sufijos; `set=holdout` en Actions falla cerrado en el paso de preflight antes de fetch/DB/modelo/proveedor por ausencia de `.sealed`.
 - Conteos de cobertura: 72/72 user stories, 10/10 riesgos, 9/9 subsecciones, 4/4 seams, 6/6 áreas, 8/8 out-of-scope, 13/13 invariantes.
 
 ### `verification/evidence/evals/g3-checklist.md`
@@ -38,17 +38,17 @@
 
 ## 2. Resumen de evidencia y verificación real
 
-Salidas reales completas en `verification/evidence/evals/ticket-13-checks.txt`, capturadas sobre el árbol con estos cambios documentales (`CONSTRAINTS.md` y los tres markdown nuevos) y sin commitear.
+Salidas reales completas del cierre local en `verification/evidence/evals/ticket-13-checks.txt`, capturadas sobre el árbol con estos cambios documentales (`CONSTRAINTS.md` y los tres markdown nuevos) sobre base `5f463c7` (pre-commit; el cierre local se commiteó luego en `3a8672a`). La ronda de fixes de `@code-review` se verificó sobre `3a8672a` con salidas reales en `verification/evidence/evals/code-review-fixes-checks.txt` (sin commit de esta ronda; el lead re-ejecutará los checks finales tras commitear).
 
 - `ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci` → exit 0; 624 paquetes, 0 vulnerabilidades; lockfile sin cambios.
 - `npm run typecheck` → exit 0.
 - `npm run lint` → exit 0 (ESLint + Prettier; markdown nuevos formateados).
 - `npm run boundaries` → exit 0; 0 violaciones (224 módulos, 853 dependencias).
 - `npm run deadcode` → exit 0; sin exports muertos; 2 hints preexistentes (`.agents/**`, `.prisma`).
-- `npm test` → exit 0; API 30 archivos / 292 tests, web 1 archivo / 2 tests, evals 34 archivos / 301 tests.
+- `npm test` → exit 0; API 30 archivos / 292 tests, web 1 archivo / 2 tests, evals 34 archivos / 301 tests (cierre local; tras fixes de review `npm test` en `evals` es 35 archivos / 321 tests; `npm run test:db` suma 1 archivo / 3 tests DB).
 - `npm run build` → exit 0 (contracts → API → evals → web).
 - `npm run evals:check` → exit 0; dev/holdout `status=passed`, 4 umbrales `pass`, golden JSON/Markdown `match`, negativos `rejected=8/8`, `result=passed` (fixtures herméticos; no es veredicto real).
-- `npm run test -w @brief-a-tickets/evals -- test/tooling/evals-real-workflow.spec.ts` → exit 0; 1 archivo / 4 tests.
+- `npm run test -w @brief-a-tickets/evals -- test/tooling/evals-real-workflow.spec.ts` → exit 0; 1 archivo / 4 tests (actualizado en la ronda de review para 9 pasos con preflight).
 - `npm run db:deploy && npm run test:db` con `DATABASE_URL`/`DIRECT_URL`/`EVAL_DATABASE_URL` exportadas al PostgreSQL local de test (base `brief_a_tickets_evals` en `127.0.0.1:55432`, credenciales locales de test no transcritas; PostgreSQL 18.7 + pgvector 0.8.1): exit 0; `No pending migrations to apply.`; API 8 archivos / 130 tests; evals DB 1 archivo / 3 tests; conteo final `DocumentChunk` = `0`.
 
 ### Ausencias e integridad verificadas
@@ -57,14 +57,14 @@ Salidas reales completas en `verification/evidence/evals/ticket-13-checks.txt`, 
 - `.sealed/` ausente (sin `.sealed/holdout.json`).
 - `evals/reports/` ausente; sin informes reales.
 - `apps/api/.cache/embeddings` ausente.
-- `git status` solo con untracked preexistentes `.audit/` y `scripts/w2-deploy-wizard.sh` (intactos) más archivos de este ticket (`CONSTRAINTS.md` modificado y los cuatro archivos nuevos de `verification/evidence/evals/`).
+- `git status` en el cierre local: solo untracked preexistentes `.audit/` y `scripts/w2-deploy-wizard.sh` (intactos) más los archivos del ticket 13 (`CONSTRAINTS.md` y los cuatro archivos nuevos de `verification/evidence/evals/`); luego el cierre se commiteó en `3a8672a`. En la ronda de fixes de review el árbol contiene los cambios de `evals/`, workflow, `knip.json`, `.scratch/SPRINT.md` y evidencia sobre `3a8672a` (sin commit de esta ronda).
 - Diff de `CONSTRAINTS.md`: solo cambios de encabezado, intro, notas, `Checked by`, estado, fecha y nota de revisión; valores 100/100/≥85/100 sin cambios; sin otras filas/reglas tocadas.
 - Escaneo local de secretos/patrones en `evals/briefs`, `evals/prompt-injection`, `evals/fixtures` y `verification/evidence/evals` sin hallazgos (gitleaks no está instalado en local; `secret-scan` de CI queda para el PR).
 - Checklist del ticket 13 verificada: entregables creados y enlazados, estados/links de tickets 01–12 presentes.
 
 ## 3. Pendientes pre-merge y post-merge
 
-- **Antes del merge (lead/dueño):** `@code-review` limpio con fixed point `evals-start`; PR #20 actualizado/pusheado con CI verde (`checks` con `evals:check` debajo de `build`, `db-tests`, `secret-scan`, `dependency-review`) y tiempo real del job/paso `checks` <30 s; revisión del dueño de `CONSTRAINTS.md` y evidencia; merge squash a `main` y sincronización de `staging` según WORKFLOW. No se ejecutó en este build.
+- **Antes del merge (lead/dueño):** re-ejecutar `@code-review` limpio con fixed point `evals-start` (la primera pasada reportó hallazgos; los fixes de esta ronda están en `code-review-fixes.md`, pendientes de commit); commitear y pushear la ronda de fixes, actualizar PR #20 con CI verde (`checks` con `evals:check` debajo de `build`, `db-tests`, `secret-scan`, `dependency-review`) y tiempo real del job/paso `checks` <30 s; revisión del dueño de `CONSTRAINTS.md` y evidencia; merge squash a `main` y sincronización de `staging` según WORKFLOW.
 - **Después del merge (dueño/lead):** `.sealed/holdout.json` y generación/verificación de `evals/holdout.manifest.json` real; calibración de la grilla `chunk {300,500,800} × top-k {3,5,8}` con overlap 15 % sobre dev, tope USD 2 por corrida y tope total de calibración USD 2; `docs/adr/0006-chunk-size-top-k.md`; defaults `CHUNK_SIZE`/`CHUNK_OVERLAP`/`TOP_K` en código y `.env.example`; informes reales dev y hold-out en `evals/reports/` con veredicto de umbrales; workflow manual probado y evidencia `gh`/tiempo/artefacto; cierre de G3, actualización de `.scratch/SPRINT.md`, `@retro`, `/new` y planificación de `flujo-demo`.
 - **G3 y `evals` NO cerrados.** No hay informe real, calibración, ADR-0006 ni defaults actualizados; este ticket no declara umbrales cubiertos ni verdes.
 
@@ -73,11 +73,11 @@ Salidas reales completas en `verification/evidence/evals/ticket-13-checks.txt`, 
 - Estado de los umbrales en `CONSTRAINTS.md`: se eligió `PENDIENTE DE VEREDICTO REAL` en las cuatro filas para distinguir comandos activos de veredicto inexistente; los valores numéricos no cambiaron. Si el lead prefiere otro texto de estado, es un ajuste documental sin cambio de valores.
 - No se afirma revisión del dueño en `CONSTRAINTS.md` más allá de dejarla pendiente en el PR; si el dueño ya aprobó en el PR, actualizar la nota.
 - `coverage.md` cita los nombres reales de tests y la evidencia local; cualquier cambio posterior en tests o archivos debe reflejarse en la matriz.
-- Ticket 13 marcado `Status: done` por el lead tras verificar el diff, `CONSTRAINTS.md` y la evidencia local. No se actualizó `.scratch/SPRINT.md`, no se cerró G3 y no se hizo merge.
-- El lead debe verificar además en CI/PR: correr `@code-review` desde `evals-start`; pushear/actualizar PR #20, leer tiempo real de `checks` en CI, obtener revisión del dueño y recién entonces mergear y coordinar la calibración/evals reales post-merge.
+- Ticket 13 marcado `Status: done` por el lead tras verificar el diff, `CONSTRAINTS.md` y la evidencia local; el cierre local no actualizó `.scratch/SPRINT.md` ni cerró G3 ni hizo merge. La ronda de fixes de `@code-review` actualiza `.scratch/SPRINT.md` con el estado local y los pendientes; G3 sigue abierto y no hubo merge.
+- El lead debe verificar además en CI/PR: re-ejecutar `@code-review` desde `evals-start` y confirmar reporte limpio; commitear/pushear los fixes y actualizar PR #20, leer tiempo real de `checks` en CI, obtener revisión del dueño y recién entonces mergear y coordinar la calibración/evals reales post-merge.
 
-## 5. Verificación del lead (2026-12-31)
+## 5. Verificación del lead (cierre local y ronda de review)
 
-- Revisados `CONSTRAINTS.md`, `coverage.md` (72/72 User Stories, 9/9 subsecciones, 4/4 seams, 10/10 riesgos, 13/13 invariantes), `g3-checklist.md` y `ticket-13-checks.txt`: los valores de umbral siguen exactamente 100/100/≥85/100 y no se declara ningún veredicto real ni cierre de G3/`evals`; el checklist separa local, pre-merge y post-merge correctamente.
-- Re-ejecutados por el lead sobre el árbol final los checks canónicos (valores reales en la salida final de la sesión): `npm ci` (CI env), `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode`, `npm run build`, `npm run evals:check`, test estático del workflow y `npm run db:deploy && npm run test:db` con PostgreSQL/pgvector local; todo en verde. `evals/holdout.manifest.json`, `.sealed/`, `evals/reports/` y `apps/api/.cache/embeddings` ausentes.
-- **Pendiente explícito:** `@code-review` desde `evals-start`, push/PR #20 con CI verde y tiempo real del job `checks` <30 s, revisión del dueño, merge squash; post-merge: Hold-out real/manifiesto, calibración 9 combinaciones con topes, ADR-0006, defaults, informes reales dev/hold-out con veredicto, workflow manual, cierre G3/tablero, `@retro`, `/new`. No se ejecutó `evals:real`, calibración, deploy, smoke, fetch/bench ni llamada real a OpenRouter.
+- En el cierre local (commiteado en `3a8672a`), el lead revisó `CONSTRAINTS.md`, `coverage.md` (72/72 User Stories, 9/9 subsecciones, 4/4 seams, 10/10 riesgos, 13/13 invariantes), `g3-checklist.md` y `ticket-13-checks.txt`: los valores de umbral siguen exactamente 100/100/≥85/100 y no se declara ningún veredicto real ni cierre de G3/`evals`; el checklist separa local, pre-merge y post-merge correctamente. Las salidas originales de los checks del cierre local están en `ticket-13-checks.txt`.
+- En la ronda de fixes de `@code-review` sobre `3a8672a` (sin commit de esta ronda), las salidas locales reales están en `verification/evidence/evals/code-review-fixes-checks.txt` (typecheck, lint, boundaries, deadcode, build, tests, `evals:check` con golden sin cambios, workflow estático, preflight CLI y `db:deploy && test:db` con PostgreSQL/pgvector local, `DocumentChunk` final 0). **El lead re-ejecutará los checks canónicos y `npm run db:deploy && npm run test:db` después del commit final** para confirmar el árbol integrado; esta revisión no declara ejecutados esos checks por el lead en esta ronda.
+- **Pendiente explícito:** `@code-review` limpio desde `evals-start` (los hallazgos de la primera pasada están corregidos en `code-review-fixes.md`), commit/push de la ronda de fixes y actualización de PR #20 con CI verde y tiempo real del job `checks` <30 s, revisión del dueño, merge squash; post-merge: Hold-out real/manifiesto, calibración 9 combinaciones con topes, ADR-0006, defaults, informes reales dev/hold-out con veredicto, workflow manual, cierre G3/tablero, `@retro`, `/new`. No se ejecutó `evals:real`, calibración, deploy, smoke, fetch/bench ni llamada real a OpenRouter.

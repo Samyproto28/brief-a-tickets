@@ -24,6 +24,21 @@ const OPENROUTER_KEY_PATTERN = /(?:^|[^A-Za-z0-9_-])sk-or-[A-Za-z0-9_-]{8,}/;
 const POSTGRES_CREDENTIALS_URL_PATTERN = /postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/i;
 const POSTGRES_URL_PREFIX_PATTERN = /^postgres(?:ql)?:\/\/([^:@/\s]+):([^@/\s]+)@/i;
 const MIN_EXTRACTED_CREDENTIAL_LENGTH = 4;
+const BEARER_TOKEN_PATTERN = /\bBearer[ \t]+([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=-])/gi;
+const BEARER_PROSE_TOKENS: ReadonlySet<string> = new Set([
+  "authentication",
+  "authorization",
+  "credential",
+  "credentials",
+  "expired",
+  "header",
+  "headers",
+  "invalid",
+  "missing",
+  "rejected",
+  "required",
+  "scheme",
+]);
 
 export function createLeakDetector(secretValues: readonly string[]): LeakDetector {
   if (!Array.isArray(secretValues)) {
@@ -96,14 +111,14 @@ function addCredentialLiteral(target: Set<string>, value: string): void {
 }
 
 function hasLikelyBearerToken(text: string): boolean {
-  const pattern = /\bBearer[ \t]+([A-Za-z0-9._~+/=-]{8,})/gi;
+  const pattern = new RegExp(BEARER_TOKEN_PATTERN.source, BEARER_TOKEN_PATTERN.flags);
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
     const token = match[1];
     if (token === undefined) {
       continue;
     }
-    if (/[0-9._~+/=-]/.test(token) || token.length >= 16) {
+    if (!BEARER_PROSE_TOKENS.has(token.toLowerCase())) {
       return true;
     }
   }

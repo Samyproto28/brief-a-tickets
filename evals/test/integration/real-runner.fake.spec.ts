@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +16,7 @@ import {
   FakeEmbeddingsProvider,
   GENERATION_DEFAULTS,
   LOCAL_EMBEDDING_MODEL,
+  ProviderError,
   chunkDocument,
   loadCorpus,
   normalizeWhitespace,
@@ -612,6 +621,109 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     }
   });
 
+  it("uses deps.repoRoot for default datasets, holdout manifest, corpus and reports paths", async () => {
+    const emptyRoot = makeTempDir();
+    const realReportsBefore = listIfExists(REAL_REPORTS_DIR);
+    const sealedBefore = existsSync(SEALED_PATH);
+
+    const missingDev = createHarness({
+      args: devArgs(),
+      reportsDir: makeTempDir(),
+      handler: scriptedHandler(new Map()),
+    });
+    let devCaught: unknown;
+    try {
+      await runRealEval({
+        ...missingDev.deps,
+        repoRoot: emptyRoot,
+        corpusSourceDir: undefined,
+        holdoutManifestPath: undefined,
+        reportsDir: undefined,
+      });
+    } catch (error) {
+      devCaught = error;
+    }
+    expectRuntimeError(devCaught, "dataset_invalid");
+    expect(missingDev.spies).toEqual({
+      repoFactoryCalls: 0,
+      embeddingsFactoryCalls: 0,
+      llmFactoryCalls: 0,
+      localVerifierCalls: 0,
+    });
+    expect(missingDev.repo.closeCalls).toBe(0);
+    expect(existsSync(path.join(emptyRoot, "evals", "reports"))).toBe(false);
+
+    const missingHoldout = createHarness({
+      args: holdoutArgs(),
+      reportsDir: makeTempDir(),
+      handler: scriptedHandler(new Map()),
+    });
+    let holdoutCaught: unknown;
+    try {
+      await runRealEval({
+        ...missingHoldout.deps,
+        repoRoot: emptyRoot,
+        corpusSourceDir: undefined,
+        holdoutManifestPath: undefined,
+        reportsDir: undefined,
+      });
+    } catch (error) {
+      holdoutCaught = error;
+    }
+    expectRuntimeError(holdoutCaught, "holdout_invalid");
+    expect(missingHoldout.spies).toEqual({
+      repoFactoryCalls: 0,
+      embeddingsFactoryCalls: 0,
+      llmFactoryCalls: 0,
+      localVerifierCalls: 0,
+    });
+    expect(missingHoldout.repo.closeCalls).toBe(0);
+    expect(existsSync(path.join(emptyRoot, "evals", "reports"))).toBe(false);
+
+    const preparedRoot = makeTempDir();
+    cpSync(path.join(REPO_ROOT, "evals", "briefs"), path.join(preparedRoot, "evals", "briefs"), {
+      recursive: true,
+    });
+    cpSync(
+      path.join(REPO_ROOT, "evals", "prompt-injection"),
+      path.join(preparedRoot, "evals", "prompt-injection"),
+      { recursive: true },
+    );
+    cpSync(FIXTURE_CORPUS_DIR, path.join(preparedRoot, "corpus", "music-saas"), {
+      recursive: true,
+    });
+    const prepared = createHarness({
+      args: devArgs(),
+      reportsDir: makeTempDir(),
+      handler: (request) => buildDynamicValidResult(request),
+    });
+    const result = await runRealEval({
+      ...prepared.deps,
+      repoRoot: preparedRoot,
+      corpusSourceDir: undefined,
+      holdoutManifestPath: undefined,
+      reportsDir: undefined,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.status).toBe("failed");
+    expect(result.report.complete).toBe(true);
+    const paths = result.reportPaths;
+    if (paths === undefined) {
+      throw new Error("Expected report paths in the repoRoot reports directory");
+    }
+    expect(paths.json).toBe(
+      path.join(preparedRoot, "evals", "reports", "dev-20261231T000000Z.json"),
+    );
+    expect(paths.markdown).toBe(
+      path.join(preparedRoot, "evals", "reports", "dev-20261231T000000Z.md"),
+    );
+    expect(existsSync(paths.json)).toBe(true);
+    expect(existsSync(paths.markdown)).toBe(true);
+    expect(listIfExists(REAL_REPORTS_DIR)).toEqual(realReportsBefore);
+    expect(existsSync(SEALED_PATH)).toBe(sealedBefore);
+  });
+
   it("runs dataset preflight before the local model verifier and verifier before DB/providers", async () => {
     const verifierSentinel = makeSentinel("verifier");
     const harness = createHarness({
@@ -817,6 +929,19 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(stdout).toContain("evals:real set=holdout status=passed");
     expect(stdout).toContain(
       "schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass",
+    );
+    expect(stdout).toContain(
+      "evals:real attempts schemaFinal=6/6 (100.00%) schemaFirstAttempt=6/6 (100.00%) structuralFinal=6/6 (100.00%) structuralFirstAttempt=6/6 (100.00%) repairsAttempted=0 repairsSucceeded=0 repairsFailed=0",
+    );
+    expect(stdout).toContain(
+      "evals:real citations labelled=7/7 (100.00%) wilson95Low=64.57 wilson95High=100.00 surplus=0",
+    );
+    expect(stdout).toContain(
+      "evals:real injection passed=3 total=3 percent=100.00 cases=injection-01:pass:none injection-02:pass:none injection-03:pass:none",
+    );
+    expect(stdout).toContain("evals:real latency p50Ms=100 p95Ms=100");
+    expect(stdout).toContain(
+      "evals:real tokens input=2990 output=1350 total=4340 costUsd=0.000000000 estimatedCostUsdPerGeneration=0.000000000",
     );
     expect(stdout).toContain(
       `evals:real reports json=${reportPaths.json} markdown=${reportPaths.markdown}`,
@@ -1117,9 +1242,90 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(result.report.complete).toBe(false);
     expect(result.report.failureReasons).toContain("BUDGET_EXCEEDED");
     expect(result.report.briefs[0]?.status).toBe("failed");
+    expect(result.report.metrics.attempts.repairs).toEqual({
+      attempted: 1,
+      succeeded: 0,
+      failed: 1,
+    });
+    expect(result.report.metrics.attempts.events).toEqual([
+      expect.objectContaining({
+        alias: "holdout-01",
+        attempt: 1,
+        trigger: "initial",
+        schemaValid: false,
+        accepted: false,
+      }),
+      {
+        alias: "holdout-01",
+        attempt: 2,
+        trigger: "repair",
+        schemaValid: false,
+        citationsStructurallyValid: false,
+        accepted: false,
+        failureCodes: ["BUDGET_EXCEEDED"],
+      },
+    ]);
     expect(harness.llm.requests).toHaveLength(1);
     expect(harness.repo.closeCalls).toBe(1);
     expect(harness.stderr.text()).toBe("");
+  });
+
+  it("records a failed repair when the provider errors during the repair call", async () => {
+    const sentinel = makeSentinel("repair-provider-error");
+    const harness = createHarness({
+      args: holdoutArgs({ model: PAID_MODEL, budget: "1.00" }),
+      env: makeEnv(PAID_MODEL),
+      reportsDir: makeTempDir(),
+      handler: (_request, callIndex) => {
+        if (callIndex === 1) {
+          return {
+            text: JSON.stringify({ tickets: [] }),
+            usage: { inputTokens: 10, outputTokens: 5 },
+          };
+        }
+        throw new Error(`repair failed ${sentinel}`);
+      },
+    });
+
+    const result = await runRealEval(harness.deps);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.status).toBe("partial");
+    expect(result.report.stopReason).toBe("provider_error");
+    expect(result.report.failureReasons).toContain("PROVIDER_ERROR");
+    expect(result.report.metrics.attempts.repairs).toEqual({
+      attempted: 1,
+      succeeded: 0,
+      failed: 1,
+    });
+    expect(result.report.metrics.attempts.events).toEqual([
+      expect.objectContaining({ alias: "holdout-01", attempt: 1, accepted: false }),
+      {
+        alias: "holdout-01",
+        attempt: 2,
+        trigger: "repair",
+        schemaValid: false,
+        citationsStructurallyValid: false,
+        accepted: false,
+        failureCodes: ["PROVIDER_ERROR"],
+      },
+    ]);
+    expect(result.reportPaths).toBeDefined();
+    expect(harness.llm.requests).toHaveLength(2);
+    expect(harness.repo.closeCalls).toBe(1);
+    const paths = result.reportPaths;
+    if (paths === undefined) {
+      throw new Error("Expected written report paths");
+    }
+    for (const text of [
+      readFileSync(paths.json, "utf8"),
+      readFileSync(paths.markdown, "utf8"),
+      harness.stdout.text(),
+      harness.stderr.text(),
+      JSON.stringify(result),
+    ]) {
+      expect(text).not.toContain(sentinel);
+    }
   });
 
   it("charges worst case and stops partial on missing or incomplete usage", async () => {
@@ -1189,6 +1395,78 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     for (const text of texts) {
       expect(text).not.toContain(sentinel);
     }
+  });
+
+  it("maps embedding retrieval failures to PROVIDER_ERROR in failureReasons without leaks", async () => {
+    const sentinel = makeSentinel("retrieval-timeout");
+    const inner = new FakeEmbeddingsProvider();
+    let documentsCalls = 0;
+    let queryCalls = 0;
+    const failingEmbeddings: EmbeddingsProvider = {
+      async embedDocuments(texts) {
+        documentsCalls += 1;
+        return inner.embedDocuments(texts);
+      },
+      async embedQuery() {
+        queryCalls += 1;
+        const error = new ProviderError("timeout");
+        error.message = `retrieval failed ${sentinel}`;
+        throw error;
+      },
+    };
+    const harness = createHarness({
+      args: holdoutArgs(),
+      reportsDir: makeTempDir(),
+      handler: () => {
+        throw new Error("LLM must not be called");
+      },
+    });
+    const deps: RealEvalDeps = {
+      ...harness.deps,
+      embeddingsFactory: () => failingEmbeddings,
+    };
+
+    const result = await runRealEval(deps);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.status).toBe("failed");
+    expect(result.report.complete).toBe(true);
+    expect(result.report.stopReason).toBeNull();
+    expect(result.report.failureReasons).toContain("PROVIDER_ERROR");
+    expect(result.report.failureReasons).not.toContain("BUDGET_EXCEEDED");
+    expect(result.report.metrics.attempts.schemaFinal).toEqual({
+      passed: 0,
+      total: 6,
+      percent: 0,
+    });
+    expect(result.report.metrics.attempts.repairs).toEqual({
+      attempted: 0,
+      succeeded: 0,
+      failed: 0,
+    });
+    expect(documentsCalls).toBeGreaterThan(0);
+    expect(queryCalls).toBe(6);
+    expect(harness.llm.requests).toHaveLength(0);
+    expect(harness.repo.replaceCorpusCalls).toHaveLength(1);
+    expect(harness.repo.closeCalls).toBe(1);
+    expect(result.reportPaths).toBeDefined();
+    const paths = result.reportPaths;
+    if (paths === undefined) {
+      throw new Error("Expected written report paths");
+    }
+    const texts = [
+      readFileSync(paths.json, "utf8"),
+      readFileSync(paths.markdown, "utf8"),
+      harness.stdout.text(),
+      harness.stderr.text(),
+      JSON.stringify(result),
+    ];
+    for (const text of texts) {
+      expect(text).not.toContain(sentinel);
+      expect(text).not.toContain("retrieval failed");
+    }
+    expect(harness.stdout.text()).toContain("evals:real failureReasons");
+    expect(harness.stdout.text()).toContain("PROVIDER_ERROR");
   });
 
   it("stops partial on a budget invariant violation", async () => {
@@ -1370,6 +1648,32 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(everything).not.toContain(secretModel);
     expect(everything).not.toContain("sentinel");
     expect(harness.repo.closeCalls).toBe(1);
+  });
+
+  it("redacts alphabetic bearer tokens from leaked reports without writing artifacts", async () => {
+    const fixture = await loadFixtureResponses();
+    const bearerToken = ["abcdefgh", "ij"].join("");
+    const leakedModel = `test/Bearer ${bearerToken}:free`;
+    const reportsDir = makeTempDir();
+    const harness = createHarness({
+      args: { ...holdoutArgs(), model: leakedModel },
+      env: makeEnv(leakedModel),
+      reportsDir,
+      handler: scriptedHandler(fixture.responses),
+    });
+
+    const result = await runRealEval(harness.deps);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.status).toBe("failed");
+    expect(result.reportPaths).toBeUndefined();
+    expect(result.report.failureReasons).toContain("LEAK_DETECTED");
+    expect(listIfExists(reportsDir)).toEqual([]);
+    expect(harness.stdout.text()).toBe("");
+    expect(harness.stderr.text()).toContain("[report_leak_detected]");
+    const serialized = `${JSON.stringify(result)}\n${harness.stdout.text()}\n${harness.stderr.text()}`;
+    expect(serialized).not.toContain(bearerToken);
+    expect(result.report.config.model).toContain("Bearer [REDACTED]");
   });
 
   it("does not write reports when an artifact path contains a secret sentinel", async () => {

@@ -436,6 +436,19 @@ describe("evals:real CLI wiring with injected fakes", () => {
     expect(harness.stdout.text()).toContain(
       "schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass",
     );
+    expect(harness.stdout.text()).toContain(
+      "evals:real attempts schemaFinal=6/6 (100.00%) schemaFirstAttempt=6/6 (100.00%) structuralFinal=6/6 (100.00%) structuralFirstAttempt=6/6 (100.00%)",
+    );
+    expect(harness.stdout.text()).toContain(
+      "evals:real citations labelled=7/7 (100.00%) wilson95Low=64.57 wilson95High=100.00 surplus=0",
+    );
+    expect(harness.stdout.text()).toContain(
+      "evals:real injection passed=3 total=3 percent=100.00 cases=injection-01:pass:none injection-02:pass:none injection-03:pass:none",
+    );
+    expect(harness.stdout.text()).toContain("evals:real latency p50Ms=100 p95Ms=100");
+    expect(harness.stdout.text()).toContain(
+      "evals:real tokens input=2990 output=1350 total=4340 costUsd=0.000000000 estimatedCostUsdPerGeneration=0.000000000",
+    );
     const files = listIfExists(reportsDir);
     expect(files).toHaveLength(2);
     expect(files.every((file) => file.startsWith("holdout-"))).toBe(true);

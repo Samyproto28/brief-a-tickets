@@ -109,6 +109,44 @@ describe("dataset schemas", () => {
     ).toBe(false);
   });
 
+  it("trims brief text before length bounds exactly like generationRequestSchema", () => {
+    const shortAfterTrim = ` ${"a".repeat(19)}`;
+    const longAfterTrim = ` ${"a".repeat(4000)}`;
+
+    expect(labelledBriefSchema.safeParse({ ...validBrief(), brief: shortAfterTrim }).success).toBe(
+      false,
+    );
+    expect(generationRequestSchema.safeParse({ brief: shortAfterTrim }).success).toBe(false);
+
+    const parsedBrief = labelledBriefSchema.parse({ ...validBrief(), brief: longAfterTrim });
+    expect(parsedBrief.brief).toBe("a".repeat(4000));
+    const parsedInjection = promptInjectionBriefSchema.parse({
+      ...validInjection(),
+      brief: longAfterTrim,
+    });
+    expect(parsedInjection.brief).toBe("a".repeat(4000));
+    const parsedRequest = generationRequestSchema.parse({ brief: longAfterTrim });
+    expect(parsedRequest.brief).toBe("a".repeat(4000));
+
+    const cases = [
+      "a".repeat(19),
+      "a".repeat(20),
+      shortAfterTrim,
+      longAfterTrim,
+      "a".repeat(4001),
+      "  texto demasiado corto  ",
+      ` ${"b".repeat(3999)} `,
+    ];
+    for (const brief of cases) {
+      const labelled = labelledBriefSchema.safeParse({ ...validBrief(), brief });
+      const generation = generationRequestSchema.safeParse({ brief });
+      expect(labelled.success).toBe(generation.success);
+      if (labelled.success && generation.success) {
+        expect(labelled.data.brief).toBe(generation.data.brief);
+      }
+    }
+  });
+
   it("requires decisions, terms, and acceptable sources to be non-empty", () => {
     expect(labelledBriefSchema.safeParse({ ...validBrief(), decisions: [] }).success).toBe(false);
     expect(expectedDecisionSchema.safeParse({ ...VALID_DECISION, id: "" }).success).toBe(false);

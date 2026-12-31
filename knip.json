@@ -21,6 +21,7 @@
       "entry": [
         "src/cli/check.ts",
         "src/cli/holdout-manifest.ts",
+        "src/cli/preflight.ts",
         "src/cli/real.ts",
         "test/**/*.spec.ts"
       ],

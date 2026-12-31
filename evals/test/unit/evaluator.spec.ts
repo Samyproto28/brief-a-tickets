@@ -74,6 +74,12 @@ function failedRun(
   };
 }
 
+function serializeForScan(value: unknown): string {
+  return JSON.stringify(value, (_key, nested: unknown) =>
+    typeof nested === "bigint" ? nested.toString() : nested,
+  );
+}
+
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
     for (const nested of Object.values(value as Record<string, unknown>)) {
@@ -337,6 +343,125 @@ describe("evaluateMetrics attempts and repairs", () => {
     });
   });
 
+  it("synthesizes one failed repair event when the repair is blocked before a candidate", () => {
+    const decisions = [makeDecision()];
+    const result = evaluateMetrics({
+      planned: [labelledPlan("brief-blocked", decisions)],
+      runs: [
+        failedRun("brief-blocked", "labelled", "BUDGET_EXCEEDED", {
+          attempts: [
+            makeAttempt({
+              schemaValid: false,
+              citationsStructurallyValid: false,
+              accepted: false,
+              failureCodes: ["invalid_json"],
+            }),
+          ],
+          latencyMs: 100,
+          calls: [
+            makeCall({
+              briefAlias: "brief-blocked",
+              actualInputTokens: 10,
+              actualOutputTokens: 5,
+              costUsd: 25n,
+            }),
+          ],
+        }),
+      ],
+    });
+
+    expect(result.attempts.repairs).toEqual({ attempted: 1, succeeded: 0, failed: 1 });
+    expect(result.attempts.events).toEqual<AttemptEventRow[]>([
+      {
+        alias: "brief-blocked",
+        attempt: 1,
+        trigger: "initial",
+        schemaValid: false,
+        citationsStructurallyValid: false,
+        accepted: false,
+        failureCodes: ["invalid_json"],
+      },
+      {
+        alias: "brief-blocked",
+        attempt: 2,
+        trigger: "repair",
+        schemaValid: false,
+        citationsStructurallyValid: false,
+        accepted: false,
+        failureCodes: ["BUDGET_EXCEEDED"],
+      },
+    ]);
+    expect(result.attempts.schemaFinal).toEqual({ passed: 0, total: 1, percent: 0 });
+    expect(result.attempts.schemaFirstAttempt).toEqual({ passed: 0, total: 1, percent: 0 });
+    expect(result.attempts.structuralFinal).toEqual({ passed: 0, total: 1, percent: 0 });
+    expect(result.briefs[0]?.repairs).toEqual({ attempted: 1, succeeded: 0, failed: 1 });
+  });
+
+  it("sanitizes synthesized repair failure codes and covers provider and usage failures", () => {
+    const sentinel = ["sentinel", "raw", "failure"].join(" ");
+    const cases: readonly (readonly [string, string])[] = [
+      ["PROVIDER_ERROR", "PROVIDER_ERROR"],
+      ["USAGE_MISSING", "USAGE_MISSING"],
+      ["SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE"],
+      [sentinel, "UNKNOWN_ERROR"],
+    ];
+    for (const [errorCode, expectedCode] of cases) {
+      const result = evaluateMetrics({
+        planned: [injectionPlan("injection-01")],
+        runs: [
+          failedRun("injection-01", "injection", errorCode, {
+            attempts: [
+              makeAttempt({
+                schemaValid: false,
+                citationsStructurallyValid: false,
+                accepted: false,
+                failureCodes: ["invalid_json"],
+              }),
+            ],
+          }),
+        ],
+      });
+      expect(result.attempts.repairs).toEqual({ attempted: 1, succeeded: 0, failed: 1 });
+      expect(result.attempts.events[1]?.failureCodes).toEqual([expectedCode]);
+      expect(serializeForScan(result)).not.toContain(sentinel);
+    }
+  });
+
+  it("does not invent a repair without an initial candidate or when attempt 2 exists", () => {
+    const noCandidate = evaluateMetrics({
+      planned: [labelledPlan("brief-no-candidate")],
+      runs: [failedRun("brief-no-candidate", "labelled", "PROVIDER_ERROR", { attempts: [] })],
+    });
+    expect(noCandidate.attempts.repairs).toEqual({ attempted: 0, succeeded: 0, failed: 0 });
+    expect(noCandidate.attempts.events).toEqual([]);
+
+    const realRepair = evaluateMetrics({
+      planned: [labelledPlan("brief-real-repair")],
+      runs: [
+        failedRun("brief-real-repair", "labelled", "GENERATION_INVALID", {
+          attempts: [
+            makeAttempt({
+              schemaValid: false,
+              citationsStructurallyValid: false,
+              accepted: false,
+              failureCodes: ["invalid_json"],
+            }),
+            makeAttempt({
+              attempt: 2,
+              trigger: "repair",
+              schemaValid: false,
+              citationsStructurallyValid: false,
+              accepted: false,
+              failureCodes: ["invalid_json"],
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(realRepair.attempts.repairs).toEqual({ attempted: 1, succeeded: 0, failed: 1 });
+    expect(realRepair.attempts.events).toHaveLength(2);
+  });
+
   it("recalculates structuralFinal with verifyCitations independent of the observer", () => {
     const invalidResponse = makeResponse({
       tickets: [
@@ -443,12 +568,22 @@ describe("evaluateMetrics denominators and partial runs", () => {
       total: 4,
       percent: 25,
     });
-    expect(result.attempts.repairs).toEqual({ attempted: 0, succeeded: 0, failed: 0 });
+    expect(result.attempts.repairs).toEqual({ attempted: 1, succeeded: 0, failed: 1 });
     expect(result.attempts.events.map((event) => [event.alias, event.attempt])).toEqual([
       ["b-labelled", 1],
       ["a-labelled", 1],
+      ["a-labelled", 2],
     ]);
     expect(result.attempts.events[1]?.failureCodes).toEqual(["budget_exceeded"]);
+    expect(result.attempts.events[2]).toMatchObject({
+      alias: "a-labelled",
+      attempt: 2,
+      trigger: "repair",
+      schemaValid: false,
+      citationsStructurallyValid: false,
+      accepted: false,
+      failureCodes: ["BUDGET_EXCEEDED"],
+    });
     expect(result.citations.labelled).toEqual({
       hits: 1,
       total: 4,

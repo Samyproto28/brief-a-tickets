@@ -121,9 +121,14 @@ describe("leak detector generic patterns", () => {
 
   it("detects Bearer tokens and avoids plain prose false positives", () => {
     const token = runtimeBearerToken();
+    const alphabeticToken = ["abcdefgh", "ij"].join("");
     const detector = createLeakDetector([]);
 
     expect(detector.scan(`Authorization: Bearer ${token}`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
+    });
+    expect(detector.scan(`Authorization: Bearer ${alphabeticToken}`)).toEqual<LeakReport>({
       leaked: true,
       findings: ["bearer_token_pattern"],
     });
@@ -131,7 +136,15 @@ describe("leak detector generic patterns", () => {
       leaked: true,
       findings: ["bearer_token_pattern"],
     });
+    expect(detector.scan(`Bearer ${"7".repeat(8)}`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
+    });
     expect(detector.scan("Bearer token")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan(`Bearer ${"a".repeat(7)}`)).toEqual<LeakReport>({
       leaked: false,
       findings: [],
     });
@@ -139,6 +152,9 @@ describe("leak detector generic patterns", () => {
       leaked: false,
       findings: [],
     });
+    expect(JSON.stringify(detector.scan(`Authorization: Bearer ${alphabeticToken}`))).not.toContain(
+      alphabeticToken,
+    );
   });
 
   it("detects Postgres URLs with embedded credentials and ignores credential-free URLs", () => {

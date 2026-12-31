@@ -464,9 +464,14 @@ describe("manual real evals workflow", () => {
     ].map((match) => match[0]);
     expect(inputExpressions.sort()).toEqual([
       "${{ inputs.chunk_size }}",
+      "${{ inputs.chunk_size }}",
+      "${{ inputs.max_budget_usd }}",
       "${{ inputs.max_budget_usd }}",
       "${{ inputs.model }}",
+      "${{ inputs.model }}",
       "${{ inputs.set }}",
+      "${{ inputs.set }}",
+      "${{ inputs.top_k }}",
       "${{ inputs.top_k }}",
     ]);
 
@@ -486,7 +491,7 @@ describe("manual real evals workflow", () => {
     expect(workflowText).not.toMatch(/\bLLM_PRICE_INPUT_PER_MTOK\b/);
     expect(workflowText).not.toMatch(/\bLLM_PRICE_OUTPUT_PER_MTOK\b/);
     expect(workflowText).not.toMatch(/holdout\.manifest|HOLDOUT_SECRET/i);
-    expect((workflowText.match(/\.sealed/g) ?? []).length).toBe(1);
+    expect((workflowText.match(/\.sealed/g) ?? []).length).toBe(2);
   });
 
   it("runs the ordered pipeline, deploys only the eval database and forwards inputs through env", () => {
@@ -496,7 +501,7 @@ describe("manual real evals workflow", () => {
     const steps = arrayAt(job, "steps", "job").map((step, index) =>
       asMap(step, `step ${index + 1}`),
     );
-    expect(steps).toHaveLength(8);
+    expect(steps).toHaveLength(9);
 
     const checkout = stepAt(steps, 0);
     expect(checkout).toEqual({
@@ -511,20 +516,8 @@ describe("manual real evals workflow", () => {
 
     expect(stepAt(steps, 2)).toEqual({ run: "npm ci" });
     expect(stepAt(steps, 3)).toEqual({ run: "npm run build" });
-    expect(stepAt(steps, 4)).toEqual({ run: "npm run embeddings:fetch -w @brief-a-tickets/api" });
 
-    const dbDeploy = stepAt(steps, 5);
-    expect(dbDeploy).toEqual({
-      run: "npm run db:deploy",
-      env: {
-        DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",
-        DIRECT_URL: "${{ secrets.EVAL_DATABASE_URL }}",
-      },
-    });
-
-    const evalStep = stepAt(steps, 6);
-    expect(evalStep.name).toBe("Run real evals");
-    expect(asMap(evalStep.env, "eval step env")).toEqual({
+    const expectedArgsEnv = {
       SET_INPUT: "${{ inputs.set }}",
       MODEL_INPUT: "${{ inputs.model }}",
       CHUNK_SIZE_INPUT: "${{ inputs.chunk_size }}",
@@ -534,41 +527,91 @@ describe("manual real evals workflow", () => {
       OPENROUTER_API_KEY_EVALS: "${{ secrets.OPENROUTER_API_KEY_EVALS }}",
       EVAL_LLM_PRICE_INPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}",
       EVAL_LLM_PRICE_OUTPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}",
+    };
+
+    const preflightStep = stepAt(steps, 4);
+    expect(preflightStep.name).toBe("Preflight real evals");
+    expect(asMap(preflightStep.env, "preflight step env")).toEqual(expectedArgsEnv);
+
+    const embeddingsStep = stepAt(steps, 5);
+    expect(embeddingsStep).toEqual({ run: "npm run embeddings:fetch -w @brief-a-tickets/api" });
+
+    const dbDeploy = stepAt(steps, 6);
+    expect(dbDeploy).toEqual({
+      run: "npm run db:deploy",
+      env: {
+        DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",
+        DIRECT_URL: "${{ secrets.EVAL_DATABASE_URL }}",
+      },
     });
+
+    const evalStep = stepAt(steps, 7);
+    expect(evalStep.name).toBe("Run real evals");
+    expect(asMap(evalStep.env, "eval step env")).toEqual(expectedArgsEnv);
 
     for (const [index, step] of steps.entries()) {
       const run = step.run;
       if (typeof run === "string") {
         expect(run, `step ${index + 1} run script`).not.toContain("${{");
       }
-      if (index !== 5 && index !== 6) {
+      if (index !== 4 && index !== 6 && index !== 7) {
         expect(step.env, `step ${index + 1} env`).toBeUndefined();
       }
     }
 
+    const preflightScript = stringAt(preflightStep, "run", "preflight step");
     const script = stringAt(evalStep, "run", "eval step");
+    expect(preflightScript).toContain(
+      'npm run preflight -w @brief-a-tickets/evals -- "${args[@]}"',
+    );
     expect(script).toContain('npm run evals:real -- "${args[@]}"');
-    expect(script).toContain('args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")');
-    expect(script).toMatch(
-      /if \[ -n "\$MODEL_INPUT" \]; then\s+args\+=\(--model "\$MODEL_INPUT"\)\s+fi/,
+    expect(preflightScript).toBe(
+      script.replace(
+        'npm run evals:real -- "${args[@]}"',
+        'npm run preflight -w @brief-a-tickets/evals -- "${args[@]}"',
+      ),
     );
-    expect(script).toMatch(
-      /if \[ -n "\$CHUNK_SIZE_INPUT" \]; then\s+args\+=\(--chunk-size "\$CHUNK_SIZE_INPUT"\)\s+fi/,
-    );
-    expect(script).toMatch(
-      /if \[ -n "\$TOP_K_INPUT" \]; then\s+args\+=\(--top-k "\$TOP_K_INPUT"\)\s+fi/,
-    );
-    expect(script).toMatch(
-      /if \[ "\$SET_INPUT" = "holdout" \]; then\s+args\+=\(--holdout \.sealed\/holdout\.json\)\s+fi/,
-    );
-    expect(script.indexOf("--set")).toBeLessThan(script.indexOf("npm run evals:real"));
-    expect((script.match(/--model/g) ?? []).length).toBe(1);
-    expect((script.match(/--chunk-size/g) ?? []).length).toBe(1);
-    expect((script.match(/--top-k/g) ?? []).length).toBe(1);
-    expect((script.match(/--holdout/g) ?? []).length).toBe(1);
-    expect(script).not.toMatch(/\b(?:DATABASE_URL|DIRECT_URL)\b/);
+    for (const [label, candidate] of [
+      ["preflight", preflightScript],
+      ["eval", script],
+    ] as const) {
+      expect(candidate, `${label} args line`).toContain(
+        'args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")',
+      );
+      expect(candidate, `${label} model`).toMatch(
+        /if \[ -n "\$MODEL_INPUT" \]; then\s+args\+=\(--model "\$MODEL_INPUT"\)\s+fi/,
+      );
+      expect(candidate, `${label} chunk`).toMatch(
+        /if \[ -n "\$CHUNK_SIZE_INPUT" \]; then\s+args\+=\(--chunk-size "\$CHUNK_SIZE_INPUT"\)\s+fi/,
+      );
+      expect(candidate, `${label} top-k`).toMatch(
+        /if \[ -n "\$TOP_K_INPUT" \]; then\s+args\+=\(--top-k "\$TOP_K_INPUT"\)\s+fi/,
+      );
+      expect(candidate, `${label} holdout`).toMatch(
+        /if \[ "\$SET_INPUT" = "holdout" \]; then\s+args\+=\(--holdout \.sealed\/holdout\.json\)\s+fi/,
+      );
+      expect(candidate.indexOf("--set")).toBeLessThan(
+        candidate.indexOf(label === "preflight" ? "npm run preflight" : "npm run evals:real"),
+      );
+      expect((candidate.match(/--model/g) ?? []).length).toBe(1);
+      expect((candidate.match(/--chunk-size/g) ?? []).length).toBe(1);
+      expect((candidate.match(/--top-k/g) ?? []).length).toBe(1);
+      expect((candidate.match(/--holdout/g) ?? []).length).toBe(1);
+      expect(candidate).not.toMatch(/\b(?:DATABASE_URL|DIRECT_URL)\b/);
+    }
 
-    const upload = stepAt(steps, 7);
+    const preflightIndex = steps.findIndex((step) => step.name === "Preflight real evals");
+    const embeddingsIndex = steps.findIndex(
+      (step) => step.run === "npm run embeddings:fetch -w @brief-a-tickets/api",
+    );
+    const dbDeployIndex = steps.findIndex((step) => step.run === "npm run db:deploy");
+    const evalIndex = steps.findIndex((step) => step.name === "Run real evals");
+    expect(preflightIndex).toBeGreaterThan(3);
+    expect(preflightIndex).toBeLessThan(embeddingsIndex);
+    expect(embeddingsIndex).toBeLessThan(dbDeployIndex);
+    expect(dbDeployIndex).toBeLessThan(evalIndex);
+
+    const upload = stepAt(steps, 8);
     expect(upload).toEqual({
       name: "Upload eval reports",
       if: "always()",

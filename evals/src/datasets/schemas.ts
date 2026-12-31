@@ -9,7 +9,11 @@ function normalizedCodePointLength(value: string): number {
 }
 
 const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/);
-const briefTextSchema = z.string().min(20).max(4000);
+const briefTextSchema = z
+  .string()
+  .min(1)
+  .transform((value) => value.trim())
+  .pipe(z.string().min(20).max(4000));
 
 export const acceptableSourceSchema = z
   .object({

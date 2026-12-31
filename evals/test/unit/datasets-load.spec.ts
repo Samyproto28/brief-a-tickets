@@ -334,6 +334,22 @@ describe("dataset loaders", () => {
     );
   });
 
+  it("trims brief text while loading and rejects values below the trimmed bounds", async () => {
+    const trimmedText = "a".repeat(20);
+    const okDir = makeTempDir();
+    writeJson(okDir, "brief.json", makeBrief("trim-ok", { brief: ` ${trimmedText} ` }));
+    const loaded = await loadLabelledBriefs(labelledOptions(okDir, 1));
+    expect(loaded[0]?.brief).toBe(trimmedText);
+
+    const invalidDir = makeTempDir();
+    writeJson(invalidDir, "brief.json", makeBrief("trim-short", { brief: ` ${"a".repeat(19)}` }));
+    await expectDatasetError(
+      () => loadLabelledBriefs(labelledOptions(invalidDir, 1)),
+      "invalid_schema",
+      [invalidDir, "trim-short", "a".repeat(19)],
+    );
+  });
+
   it("rejects invalid directory values", async () => {
     for (const directory of ["   ", "bad\0path"]) {
       await expectDatasetError(

@@ -203,6 +203,24 @@ export function evaluateMetrics(input: EvaluationInput): EvaluationMetrics {
         ? []
         : [...run.attempts].sort((left, right) => left.attempt - right.attempt);
 
+    const firstAttempt = orderedAttempts.find((observation) => observation.attempt === 1);
+    const syntheticRepair: AttemptEventRow | undefined =
+      run !== undefined &&
+      !run.outcome.ok &&
+      firstAttempt !== undefined &&
+      !firstAttempt.accepted &&
+      !orderedAttempts.some((observation) => observation.attempt === 2)
+        ? {
+            alias: item.alias,
+            attempt: 2,
+            trigger: "repair",
+            schemaValid: false,
+            citationsStructurallyValid: false,
+            accepted: false,
+            failureCodes: [sanitizeFailureCode(run.outcome.errorCode)],
+          }
+        : undefined;
+
     for (const observation of orderedAttempts) {
       events.push({
         alias: item.alias,
@@ -214,12 +232,14 @@ export function evaluateMetrics(input: EvaluationInput): EvaluationMetrics {
         failureCodes: [...observation.failureCodes],
       });
     }
+    if (syntheticRepair !== undefined) {
+      events.push({ ...syntheticRepair, failureCodes: [...syntheticRepair.failureCodes] });
+    }
 
-    const firstAttempt = orderedAttempts.find((observation) => observation.attempt === 1);
     const schemaFirstAttempt = firstAttempt?.schemaValid ?? false;
     const structuralFirstAttempt = firstAttempt?.citationsStructurallyValid ?? false;
 
-    let repairAttempted = 0;
+    let repairAttempted = syntheticRepair === undefined ? 0 : 1;
     let repairSucceeded = 0;
     for (const observation of orderedAttempts) {
       if (observation.trigger !== "repair") {
@@ -385,6 +405,21 @@ export function evaluateMetrics(input: EvaluationInput): EvaluationMetrics {
     },
     briefs: rows,
   };
+}
+
+const KNOWN_FAILURE_CODES: ReadonlySet<string> = new Set([
+  "SERVICE_UNAVAILABLE",
+  "PROVIDER_ERROR",
+  "GENERATION_INVALID",
+  "BUDGET_EXCEEDED",
+  "USAGE_MISSING",
+  "BUDGET_INVARIANT_VIOLATION",
+  "CONCURRENCY_VIOLATION",
+  "UNKNOWN_ERROR",
+]);
+
+function sanitizeFailureCode(value: string): string {
+  return KNOWN_FAILURE_CODES.has(value) ? value : "UNKNOWN_ERROR";
 }
 
 function compareCodePoints(left: string, right: string): number {

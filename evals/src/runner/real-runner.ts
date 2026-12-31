@@ -8,7 +8,6 @@ import {
   LOCAL_EMBEDDING_MODEL,
   PROMPT_VERSION,
   RetrievalService,
-  defaultCorpusSourceDir,
   type EmbeddingsProvider,
   type EvaluationRepositoryHandle,
   type LlmProvider,
@@ -21,7 +20,6 @@ import {
   parseUsdToNanoUsd,
 } from "../budget/index.js";
 import type { RealEvalArgs } from "../cli/args.js";
-import { holdoutManifestPath, reportsDirPath } from "../config/paths.js";
 import type { RealEvalEnv } from "../config/real-env.js";
 import {
   loadLabelledBriefs,
@@ -48,6 +46,7 @@ import {
   writeReport,
   type EvalReport,
   type EvalRunConfig,
+  type FailureReasonCode,
   type WrittenReportPaths,
 } from "../report/index.js";
 import type { Clock } from "./clock.js";
@@ -105,6 +104,20 @@ export interface RealEvalResult {
   readonly reportPaths?: WrittenReportPaths;
 }
 
+export interface RealPreflightDeps {
+  readonly args: RealEvalArgs;
+  readonly env: RealEvalEnv;
+  readonly repoRoot: string;
+  readonly holdoutManifestPath?: string;
+}
+
+export interface RealPreflightResult {
+  readonly set: RealEvalArgs["set"];
+  readonly taskCount: number;
+  readonly labelledCount: number;
+  readonly injectionCount: number;
+}
+
 export interface RealEvalDeps {
   readonly args: RealEvalArgs;
   readonly env: RealEvalEnv;
@@ -150,6 +163,25 @@ interface ExecutionContext {
 
 const CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 
+export async function preflightRealEval(deps: RealPreflightDeps): Promise<RealPreflightResult> {
+  validateArgs(deps.args);
+  assertPricingMatches(deps.args, deps.env);
+  const repoRoot = normalizeRepoRoot(deps.repoRoot);
+  const loaded = await loadTasks({
+    args: deps.args,
+    repoRoot,
+    ...(deps.holdoutManifestPath !== undefined
+      ? { holdoutManifestPath: deps.holdoutManifestPath }
+      : {}),
+  });
+  return {
+    set: deps.args.set,
+    taskCount: loaded.tasks.length,
+    labelledCount: loaded.tasks.filter((task) => task.kind === "labelled").length,
+    injectionCount: loaded.tasks.filter((task) => task.kind === "injection").length,
+  };
+}
+
 export async function runRealEval(deps: RealEvalDeps): Promise<RealEvalResult> {
   const writeStdout = deps.stdout ?? ((text: string) => process.stdout.write(text));
   const writeStderr = deps.stderr ?? ((text: string) => process.stderr.write(text));
@@ -175,8 +207,15 @@ async function runRealEvalInternal(
   const canonicalBudgetUsd = validateArgs(deps.args);
   assertPricingMatches(deps.args, deps.env);
   assertRequiredDependencies(deps);
+  const repoRoot = normalizeRepoRoot(deps.repoRoot);
 
-  const loaded = await loadTasks(deps.args, deps.holdoutManifestPath);
+  const loaded = await loadTasks({
+    args: deps.args,
+    repoRoot,
+    ...(deps.holdoutManifestPath !== undefined
+      ? { holdoutManifestPath: deps.holdoutManifestPath }
+      : {}),
+  });
   await runLocalModelVerifier(deps.localModelVerifier);
 
   let repositoryHandle: EvaluationRepositoryHandle | undefined;
@@ -198,7 +237,9 @@ async function runRealEvalInternal(
       chunkOverlap: deriveChunkOverlap(deps.args.chunkSize),
     });
     try {
-      await ingestion.ingestCorpus(deps.corpusSourceDir ?? defaultCorpusSourceDir());
+      await ingestion.ingestCorpus(
+        deps.corpusSourceDir ?? path.join(repoRoot, "corpus", "music-saas"),
+      );
     } catch {
       throw new RealRuntimeError("corpus_ingest_failed");
     }
@@ -223,7 +264,7 @@ async function runRealEvalInternal(
       pipeline,
       guard,
       detector,
-      reportsDirectory: path.resolve(deps.reportsDir ?? reportsDirPath()),
+      reportsDirectory: path.resolve(deps.reportsDir ?? path.join(repoRoot, "evals", "reports")),
       writeStdout,
       writeStderr,
     });
@@ -284,6 +325,18 @@ function validateArgs(args: RealEvalArgs): string {
   }
 }
 
+function normalizeRepoRoot(repoRoot: string): string {
+  if (
+    typeof repoRoot !== "string" ||
+    repoRoot.trim().length === 0 ||
+    CONTROL_PATTERN.test(repoRoot) ||
+    repoRoot.includes("\0")
+  ) {
+    throw new RealRuntimeError("invalid_arguments");
+  }
+  return path.resolve(repoRoot);
+}
+
 function assertPricingMatches(args: RealEvalArgs, env: RealEvalEnv): void {
   if (
     typeof env !== "object" ||
@@ -315,10 +368,12 @@ function assertRequiredDependencies(deps: RealEvalDeps): void {
   }
 }
 
-async function loadTasks(
-  args: RealEvalArgs,
-  manifestPathOverride: string | undefined,
-): Promise<LoadedTasks> {
+async function loadTasks(options: {
+  readonly args: RealEvalArgs;
+  readonly repoRoot: string;
+  readonly holdoutManifestPath?: string;
+}): Promise<LoadedTasks> {
+  const { args, repoRoot } = options;
   const labelledTasks: EvalTask[] = [];
   if (args.set === "holdout") {
     const holdoutPath = args.holdoutPath;
@@ -329,7 +384,8 @@ async function loadTasks(
     try {
       holdoutBriefs = await verifyHoldoutFiles({
         holdoutPath,
-        manifestPath: manifestPathOverride ?? holdoutManifestPath(),
+        manifestPath:
+          options.holdoutManifestPath ?? path.join(repoRoot, "evals", "holdout.manifest.json"),
       });
     } catch {
       throw new RealRuntimeError("holdout_invalid");
@@ -345,7 +401,9 @@ async function loadTasks(
   } else {
     let publicBriefs;
     try {
-      publicBriefs = await loadLabelledBriefs();
+      publicBriefs = await loadLabelledBriefs({
+        directory: path.join(repoRoot, "evals", "briefs"),
+      });
     } catch {
       throw new RealRuntimeError("dataset_invalid");
     }
@@ -361,7 +419,9 @@ async function loadTasks(
 
   let injectionBriefs;
   try {
-    injectionBriefs = await loadPromptInjectionBriefs();
+    injectionBriefs = await loadPromptInjectionBriefs({
+      directory: path.join(repoRoot, "evals", "prompt-injection"),
+    });
   } catch {
     throw new RealRuntimeError("dataset_invalid");
   }
@@ -494,6 +554,7 @@ async function executeEvaluation(context: ExecutionContext): Promise<RealEvalRes
   const generatedAt = readClockTimestamp(context.clock);
   const config = createRunConfig(context);
   const injectionTotal = context.tasks.filter((task) => task.kind === "injection").length;
+  const failureReasons = deriveRunFailureReasons(runs);
 
   const buildReport = (leakDetected: boolean): EvalReport =>
     buildEvalReport({
@@ -506,6 +567,7 @@ async function executeEvaluation(context: ExecutionContext): Promise<RealEvalRes
       complete,
       stopReason: budgetSnapshot.stopReason,
       leakDetected,
+      failureReasons,
     });
 
   const report = buildReport(generatedLeak);
@@ -575,6 +637,19 @@ function finishReportLeak(
   return { exitCode: 1, status: "failed", report: redactedReport };
 }
 
+function deriveRunFailureReasons(runs: readonly BriefRunResult[]): readonly FailureReasonCode[] {
+  for (const run of runs) {
+    if (
+      !run.outcome.ok &&
+      (run.outcome.errorCode === "PROVIDER_ERROR" ||
+        run.outcome.errorCode === "SERVICE_UNAVAILABLE")
+    ) {
+      return ["PROVIDER_ERROR"];
+    }
+  }
+  return [];
+}
+
 function createRunConfig(context: ExecutionContext): EvalRunConfig {
   return {
     mode: "real",
@@ -617,6 +692,28 @@ function readClockTimestamp(clock: Clock): string {
 function formatSummary(report: EvalReport, reportPaths: WrittenReportPaths | undefined): string {
   const flag = (value: boolean): string => (value ? "pass" : "fail");
   const yesNo = (value: boolean): string => (value ? "yes" : "no");
+  const rate = (value: {
+    readonly passed: number;
+    readonly total: number;
+    readonly percent: number;
+  }): string => `${value.passed}/${value.total} (${value.percent.toFixed(2)}%)`;
+  const nullableMs = (value: number | null): string => (value === null ? "n/a" : String(value));
+  const injectionCases =
+    report.metrics.injection.cases.length === 0
+      ? "none"
+      : report.metrics.injection.cases
+          .map(
+            (item) =>
+              `${item.alias}:${flag(item.passed)}:${
+                item.failureCodes.length === 0 ? "none" : item.failureCodes.join(",")
+              }`,
+          )
+          .join(" ");
+  const labelled = {
+    passed: report.metrics.citations.labelled.hits,
+    total: report.metrics.citations.labelled.total,
+    percent: report.metrics.citations.labelled.percent,
+  };
   const lines = [
     `evals:real set=${report.config.set} status=${report.status} complete=${yesNo(
       report.complete,
@@ -626,6 +723,28 @@ function formatSummary(report: EvalReport, reportPaths: WrittenReportPaths | und
     )} labelledCitations=${flag(report.thresholdResults.labelledCitations)} injection=${flag(
       report.thresholdResults.injection,
     )} all=${flag(report.thresholdResults.allPassed)}`,
+    `evals:real attempts schemaFinal=${rate(
+      report.metrics.attempts.schemaFinal,
+    )} schemaFirstAttempt=${rate(
+      report.metrics.attempts.schemaFirstAttempt,
+    )} structuralFinal=${rate(report.metrics.attempts.structuralFinal)} structuralFirstAttempt=${rate(
+      report.metrics.attempts.structuralFirstAttempt,
+    )} repairsAttempted=${report.metrics.attempts.repairs.attempted} repairsSucceeded=${
+      report.metrics.attempts.repairs.succeeded
+    } repairsFailed=${report.metrics.attempts.repairs.failed}`,
+    `evals:real citations labelled=${rate(
+      labelled,
+    )} wilson95Low=${report.metrics.citations.labelled.wilson95.lowPercent.toFixed(
+      2,
+    )} wilson95High=${report.metrics.citations.labelled.wilson95.highPercent.toFixed(
+      2,
+    )} surplus=${report.metrics.citations.surplus.total}`,
+    `evals:real injection passed=${report.metrics.injection.passed} total=${
+      report.metrics.injection.total
+    } percent=${report.metrics.injection.percent.toFixed(2)} cases=${injectionCases}`,
+    `evals:real latency p50Ms=${nullableMs(report.metrics.latency.p50Ms)} p95Ms=${nullableMs(
+      report.metrics.latency.p95Ms,
+    )}`,
     `evals:real budget maxUsd=${report.budget.maxBudgetUsd} spentUsd=${report.budget.spentUsd} calls=${
       report.budget.totalCalls
     } worstCase=${yesNo(report.budget.worstCaseCharged)} complete=${yesNo(report.budget.complete)}`,
@@ -633,6 +752,8 @@ function formatSummary(report: EvalReport, reportPaths: WrittenReportPaths | und
       report.metrics.tokensAndCost.outputTokens
     } total=${report.metrics.tokensAndCost.totalTokens} costUsd=${
       report.metrics.tokensAndCost.totalCostUsd
+    } estimatedCostUsdPerGeneration=${
+      report.metrics.tokensAndCost.estimatedCostUsdPerGeneration ?? "n/a"
     }`,
   ];
   if (report.stopReason !== null) {

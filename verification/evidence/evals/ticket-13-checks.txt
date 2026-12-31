@@ -499,3 +499,132 @@ ticket 01-12 evidence pairs present: 12/12
 exit code: 0
 
 End of ticket 13 local evidence.
+
+## Verificación final del lead (2026-12-31, HEAD 5da8fdf679c54796226d9b9884c6a944aebd8368)
+
+Entorno: árbol limpio en slice/evals (solo untracked preexistentes .audit/ y scripts/w2-deploy-wizard.sh); PostgreSQL 18.7 + pgvector 0.8.1 local en 127.0.0.1:55432, base descartable brief_a_tickets_evals; DATABASE_URL, DIRECT_URL y EVAL_DATABASE_URL exportadas literalmente en el shell; sin red externa, claves reales, proveedores reales ni modelo ONNX. No se usó evals:check como evidencia de duración <30 s (sin aserción/claim local; medición CI pendiente del PR).
+
+$ npm run build
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 59ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 183ms
+  Running TypeScript ...
+  Finished TypeScript in 1358ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 125ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ npm run evals:check
+
+> brief-a-tickets@0.1.0 evals:check
+> npm run check -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/evals@0.1.0 check
+> node dist/cli/check.js
+
+evals:check dev status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check holdout status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check golden json=match markdown=match
+evals:check negative checks status=passed rejected=8/8
+evals:check result=passed
+exit code: 0
+
+$ npm test
+> @brief-a-tickets/contracts@0.1.0 build
+> @brief-a-tickets/api@0.1.0 build
+> @brief-a-tickets/api@0.1.0 test
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+> @brief-a-tickets/web@0.1.0 test
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+> @brief-a-tickets/contracts@0.1.0 test
+> @brief-a-tickets/evals@0.1.0 test
+ Test Files  35 passed (35)
+      Tests  321 passed (321)
+exit code: 0
+
+$ npm run typecheck
+> @brief-a-tickets/evals@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages evals --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (226 modules, 869 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_evals", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+exit code: 0
+
+$ npm run test:db
+> @brief-a-tickets/contracts@0.1.0 build
+> @brief-a-tickets/api@0.1.0 build
+> @brief-a-tickets/api@0.1.0 test:db
+ Test Files  8 passed (8)
+      Tests  130 passed (130)
+> @brief-a-tickets/evals@0.1.0 test:db
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+exit code: 0
+
+$ psql ... -Atc select count(*) from "DocumentChunk"
+0
+
+Ausencias confirmadas: evals/holdout.manifest.json ausente; .sealed/ ausente; evals/reports/ ausente; apps/api/.cache/embeddings ausente; docs/adr/0006-chunk-size-top-k.md ausente. Golden check-report sin cambios vs 3a8672a. Umbrales 100/100/≥85/100 y defaults 500/75/5 intactos. G3 y evals NO cerrados.

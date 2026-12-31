@@ -4,12 +4,14 @@
 
 **Blocked by:** 02 — Workspace `evals`, tooling del monorepo y contratos de datasets; 03 — Datasets públicos y fixtures base; 06 — Guarda de presupuesto en nano-USD, precios y reserva de reintentos.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Normalización, matching por tokens, exclusión de prioridad, fuentes aceptables, deduplicación y citas sobrantes cumplen las reglas de la arquitectura y tienen tests dedicados.
-- [ ] Las métricas de intentos reportan esquema final/primer intento, estructural final/primer intento, eventos por intento y reparaciones; una generación fallida falla todas las decisiones de su Brief; los denominadores planificados no se achican en corridas parciales.
-- [ ] Tokens y costo por Brief y totales consumen `readonly BudgetCallRecord[]` tipado y se verifican en tests de agregación, incluida una corrida parcial.
-- [ ] Wilson 95 %, nearest-rank (con n=0) y umbrales exactos cubren las fronteras 84.9 % falla / 85 % pasa / 99.9 % falla / 100 % pasa.
-- [ ] Guardrail/evidencia: `npm test` con tests de reparación exitosa, generación fallida, corrida parcial, agregación, deduplicación, matching y fronteras; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] Normalización, matching por tokens, exclusión de prioridad, fuentes aceptables, deduplicación y citas sobrantes cumplen las reglas de la arquitectura y tienen tests dedicados.
+- [x] Las métricas de intentos reportan esquema final/primer intento, estructural final/primer intento, eventos por intento y reparaciones; una generación fallida falla todas las decisiones de su Brief; los denominadores planificados no se achican en corridas parciales.
+- [x] Tokens y costo por Brief y totales consumen `readonly BudgetCallRecord[]` tipado y se verifican en tests de agregación, incluida una corrida parcial.
+- [x] Wilson 95 %, nearest-rank (con n=0) y umbrales exactos cubren las fronteras 84.9 % falla / 85 % pasa / 99.9 % falla / 100 % pasa.
+- [x] Guardrail/evidencia: `npm test` con tests de reparación exitosa, generación fallida, corrida parcial, agregación, deduplicación, matching y fronteras; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en `verification/evidence/evals/ticket-05-checks.txt`; revisión de reglas de métricas y umbrales en `verification/evidence/evals/ticket-05-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; `normalize`, `decisions`, `statistics`, `thresholds` y `evaluateMetrics` puro con denominadores planificados, Wilson 95 %, nearest-rank, umbrales exactos y tokens/costo desde `BudgetCallRecord[]` (BigInt); evals 19 archivos / 156 tests verdes.

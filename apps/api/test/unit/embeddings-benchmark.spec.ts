@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -72,7 +72,7 @@ describe("benchmark no-prefix verification", () => {
 });
 
 describe("ticket 01 deploy guardrails", () => {
-  it("fetches the model only in api-prod and keeps api-staging without download", () => {
+  it("fetches the model only in api-prod build and the manual evals workflow", () => {
     const renderYaml = readFileSync(join(REPO_ROOT, "render.yaml"), "utf8");
     const prod = serviceBlock(renderYaml, "api-prod");
     const staging = serviceBlock(renderYaml, "api-staging");
@@ -80,6 +80,34 @@ describe("ticket 01 deploy guardrails", () => {
     expect(prod).toContain("npm run embeddings:fetch -w @brief-a-tickets/api");
     expect(staging).not.toContain("embeddings:fetch");
     expect(staging).toContain("key: EMBEDDINGS_PROVIDER\n        value: fake");
+
+    const evalsWorkflow = readFileSync(join(REPO_ROOT, ".github/workflows/evals-real.yml"), "utf8");
+    expect(evalsWorkflow).toContain("npm run embeddings:fetch -w @brief-a-tickets/api");
+    expect(evalsWorkflow).toMatch(/^\s*workflow_dispatch:/m);
+    expect(evalsWorkflow).not.toMatch(/^\s*pull_request:/m);
+    expect(evalsWorkflow).not.toMatch(/^\s*push:/m);
+    const preflightIndex = evalsWorkflow.indexOf("npm run preflight -w @brief-a-tickets/evals");
+    const fetchIndex = evalsWorkflow.indexOf("npm run embeddings:fetch -w @brief-a-tickets/api");
+    expect(preflightIndex).toBeGreaterThan(-1);
+    expect(fetchIndex).toBeGreaterThan(preflightIndex);
+
+    const ciWorkflow = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ciWorkflow).not.toContain("embeddings:fetch");
+
+    const workflowsDir = join(REPO_ROOT, ".github/workflows");
+    const workflowsWithFetch = readdirSync(workflowsDir).filter((file) =>
+      readFileSync(join(workflowsDir, file), "utf8").includes("embeddings:fetch"),
+    );
+    expect(workflowsWithFetch).toEqual(["evals-real.yml"]);
+
+    const rootPackage = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as {
+      scripts?: Record<string, unknown>;
+    };
+    expect(rootPackage.scripts?.build).not.toContain("embeddings:fetch");
+    const apiPackage = JSON.parse(
+      readFileSync(join(REPO_ROOT, "apps/api/package.json"), "utf8"),
+    ) as { scripts?: Record<string, unknown> };
+    expect(apiPackage.scripts?.build).not.toContain("embeddings:fetch");
   });
 
   it("keeps the local model cache ignored by git", () => {

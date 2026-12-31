@@ -308,6 +308,9 @@ La slice `fundaciones` crea estos scripts en `package.json` (raíz y workspaces)
 | Ingesta CLI | `npm run ingest -w apps/api -- --source corpus/music-saas` | `apps/api` (script `ingest`) |
 | Evals herméticos (entran a CI en slice `evals`) | `npm run evals:check` | `evals/` (fixtures + proveedor falso, <30 s) |
 | Evals reales (manual, con tope) | `npm run evals:real -- --set dev --max-budget-usd 1.00` y `--set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00` | `evals/` |
+| Hold-out: generar manifiesto (solo cuando exista el archivo real) | `npm run evals:holdout:write -- --holdout .sealed/holdout.json` | `package.json` raíz → `evals/` |
+| Hold-out: verificar manifiesto | `npm run evals:holdout:verify -- --holdout .sealed/holdout.json` | `package.json` raíz → `evals/` |
+| Preflight de evals reales | `npm run preflight -w @brief-a-tickets/evals -- --set dev --max-budget-usd 1.00` | `evals/`, usado por `.github/workflows/evals-real.yml` |
 | Workflow manual de evals reales | `gh workflow run evals-real.yml -f set=dev -f max_budget_usd=1.00` | `.github/workflows/evals-real.yml` |
 | Secret scan | job `secret-scan` con `gitleaks/gitleaks-action@v3` (gratis en cuentas personales) | `.github/workflows/ci.yml`; local no obligatorio |
 | Dependency review | job `dependency-review` con `actions/dependency-review-action` (solo PR) | `.github/workflows/ci.yml` |

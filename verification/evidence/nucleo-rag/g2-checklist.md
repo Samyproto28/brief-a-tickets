@@ -1,10 +1,12 @@
 # Checklist de gate G2 — `nucleo-rag`
 
 Fecha de verificación: 2026-12-30
+Aprobación del dueño y cierre: 2026-12-31
 Rama de evidencia: `docs/nucleo-rag-g2-evidence`
-Base en `main`: `8a55e0a5e355af6f2abdcab89b43366244fea0b2`
+Base en `main`: `8a55e0a5e355af6f2abdcab89b43366244fea0b2` (código de producto)
+`main`/`staging` finales: `d2c49b0a1d82b7a263c8e76e9af7e6777c1ac37d` (`d2c49b0`)
 
-**Estado del gate: G2 evidencia completa, pendiente de aprobación del dueño.** La aprobación final es del dueño; este archivo no declara G2 aprobado ni marca `nucleo-rag` como Hecha. Solo se marcan los ítems con evidencia real enlazada; la aprobación del dueño queda abierta.
+**Estado del gate: G2 aprobado por el dueño (31-dic-2026).** G2 queda cerrado y `nucleo-rag` queda marcada como Hecha en `.scratch/SPRINT.md`. El dueño aprobó G2 el 2026-12-31 tras la verificación independiente del 2026-12-30 registrada en este archivo; los ítems se marcan con evidencia real enlazada. El código de producto quedó en `8a55e0a5e355af6f2abdcab89b43366244fea0b2` (`8a55e0a`); los commits documentales posteriores PR #17 (`6957123`) y PR #18 (`d2c49b0`) movieron `main` y `staging` a `d2c49b0a1d82b7a263c8e76e9af7e6777c1ac37d` (`d2c49b0`) sin cambios de código de producto.
 
 ## PRs mergeados y CI
 
@@ -67,11 +69,11 @@ Evidencia de cierre de hallazgos con tests de regresión y checks reales: [inter
 
 ## Checklist G2
 
-- [x] **PR mergeado con `checks` (typecheck, lint, boundaries, deadcode, test, build), `db-tests`, `secret-scan` y `dependency-review` verdes.** PRs #10–#16 mergeados a `main` con los cuatro checks en `SUCCESS`; runs de `main` con `checks`, `db-tests` y `secret-scan` en `success` y `dependency-review` `skipped` solo por estar limitado a `pull_request` (ver tablas de arriba). `main` y `staging` en `8a55e0a`.
+- [x] **PR mergeado con `checks` (typecheck, lint, boundaries, deadcode, test, build), `db-tests`, `secret-scan` y `dependency-review` verdes.** PRs #10–#16 mergeados a `main` con los cuatro checks en `SUCCESS`; runs de `main` con `checks`, `db-tests` y `secret-scan` en `success` y `dependency-review` `skipped` solo por estar limitado a `pull_request` (ver tablas de arriba). `main` y `staging` en `8a55e0a` al mergear el código de los PRs #10–#16; los commits documentales posteriores PR #17 (`6957123`) y PR #18 (`d2c49b0`) las movieron a `d2c49b0` sin cambios de código de producto.
 - [x] **Tests de contrato (fake y HTTP simulado con 429/500/timeout/parcial), verificador de citas, chunker, inyección de prompt, endpoint admin y recuperación SQL verdes con salidas en la evidencia.** API 26 archivos / 265 tests + web 1 archivo / 2 tests (`npm test`) y 7 archivos / 129 tests (`npm run test:db`), con enlaces en "Tests actuales".
 - [x] **`@pstack-interrogate` post-merge sin hallazgos probados abiertos, informe en `verification/evidence/nucleo-rag/interrogate.md` y control agregado por cada hallazgo.** Ronda 6 con cero hallazgos; F1–F11, N1–N5, R3-1–R3-3, R4-1/R4-2 y R5-1 cerrados con controles y tests de regresión enlazados.
 - [x] **Smoke de API en staging guardado en `verification/evidence/nucleo-rag/api-smoke.json`: ingesta idempotente, generación válida con citas reales y fuentes resueltas por servidor, y `POST /api/admin/ingest` → 404.** Resultados y enlace arriba.
 - [x] **`GET /api/status` en producción devuelve `generationEnabled=false` y `POST /api/admin/ingest` en producción responde 404; sin claves reales usadas en tests ni en staging.** Resultados, archivos y confirmación del dueño arriba (`api-prod` sin claves de proveedor y cuatro flags en `false`; `api-staging` `fake`/`fake`).
-- [x] **Tablero actualizado.** `.scratch/SPRINT.md` registra "G2 evidencia completa, pendiente de aprobación del dueño" sin marcar `nucleo-rag` como Hecha.
+- [x] **Tablero actualizado.** `.scratch/SPRINT.md` registra "G2 aprobado por el dueño (31-dic-2026)", `nucleo-rag` Hecha y la próxima acción planificar `evals`/G3 con `WORKFLOW.md §9.5/§10.3`.
 - [x] **Retrospectiva de cierre registrada.** `.scratch/nucleo-rag/retro.md` con desempeño, temas clave, acciones priorizadas y cambio de entorno aplicado en `AGENTS.md` (cierre de clase de equivalencia en fixes de interrogate y actualización de checklist/tablero en la misma sesión de evidencia).
-- [ ] **Pendiente — aprobación del dueño de G2 y cierre.** El dueño revisa esta checklist y la evidencia enlazada y decide; hasta su aprobación G2 no se declara aprobado ni `nucleo-rag` Hecha. Tras la aprobación, cerrar con `/new` y continuar con `evals`/G3 según `WORKFLOW.md §9.5`.
+- [x] **Aprobación del dueño de G2 y cierre.** El dueño aprobó G2 el 2026-12-31 tras la verificación independiente del 2026-12-30 registrada en esta checklist; G2 queda cerrado y `nucleo-rag` queda marcada como Hecha en `.scratch/SPRINT.md`. Próxima acción: cerrar con `/new` y planificar `evals`/G3 según `WORKFLOW.md §9.5/§10.3`.

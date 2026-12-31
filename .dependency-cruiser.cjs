@@ -70,6 +70,73 @@ module.exports = {
       to: { path: "^packages/contracts/(src|dist)/" },
     },
     {
+      name: "evals-api-public-entry-only",
+      severity: "error",
+      comment: "evals may consume @brief-a-tickets/api through its ./eval public entry only.",
+      from: { path: "^evals/" },
+      to: {
+        path: "^(?:node_modules/)?@brief-a-tickets/api(?:/|$)",
+        pathNot: "^@brief-a-tickets/api/eval$",
+      },
+    },
+    {
+      name: "evals-contracts-public-entry-only",
+      severity: "error",
+      comment: "evals may consume @brief-a-tickets/contracts through its public entry only.",
+      from: { path: "^evals/" },
+      to: {
+        path: "^(?:node_modules/)?@brief-a-tickets/contracts(?:/|$)",
+        pathNot:
+          "^(?:@brief-a-tickets/contracts|node_modules/@brief-a-tickets/contracts/dist/index\\.(js|d\\.ts))$",
+      },
+    },
+    {
+      name: "evals-no-deep-api-imports",
+      severity: "error",
+      comment: "evals cannot import apps/api source or build output directly.",
+      from: { path: "^evals/" },
+      to: { path: "^apps/api/" },
+    },
+    {
+      name: "evals-no-deep-contracts-imports",
+      severity: "error",
+      comment: "evals cannot import packages/contracts source or build output directly.",
+      from: { path: "^evals/" },
+      to: { path: "^packages/contracts/" },
+    },
+    {
+      name: "evals-no-web",
+      severity: "error",
+      comment: "evals cannot depend on apps/web.",
+      from: { path: "^evals/" },
+      to: {
+        path: "^(?:apps/web/|(?:node_modules/)?@brief-a-tickets/web(?:/|$))",
+      },
+    },
+    {
+      name: "evals-no-other-packages",
+      severity: "error",
+      comment: "evals may only depend on its own modules, API eval entry, and contracts.",
+      from: { path: "^evals/" },
+      to: {
+        path: "^(?:node_modules/)?@brief-a-tickets/(?!api(?:/|$)|contracts(?:/|$)|web(?:/|$))|^packages/(?!contracts/)",
+      },
+    },
+    {
+      name: "apps-no-evals",
+      severity: "error",
+      comment: "apps cannot depend on the evals workspace.",
+      from: { path: "^apps/" },
+      to: { path: "^(?:evals/|(?:node_modules/)?@brief-a-tickets/evals(?:/|$))" },
+    },
+    {
+      name: "packages-no-evals",
+      severity: "error",
+      comment: "packages cannot depend on the evals workspace.",
+      from: { path: "^packages/" },
+      to: { path: "^(?:evals/|(?:node_modules/)?@brief-a-tickets/evals(?:/|$))" },
+    },
+    {
       name: "env-config-no-nest-or-prisma",
       severity: "error",
       comment:
@@ -83,7 +150,7 @@ module.exports = {
       name: "no-local-dist-or-node-modules",
       severity: "error",
       comment: "Local imports must not reach into dist or node_modules internals.",
-      from: { path: "^apps/|^packages/" },
+      from: { path: "^apps/|^packages/|^evals/" },
       to: {
         path: "(^|/)(dist|node_modules)/",
         dependencyTypesNot: ["npm", "npm-dev", "npm-peer", "npm-optional", "npm-bundled", "core"],

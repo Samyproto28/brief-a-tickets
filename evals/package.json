@@ -1,0 +1,21 @@
+{
+  "name": "@brief-a-tickets/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@brief-a-tickets/api": "0.1.0",
+    "@brief-a-tickets/contracts": "0.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

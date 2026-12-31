@@ -4,13 +4,15 @@
 
 **Blocked by:** 01 — Pipeline de generación observable, puertos de repositorio y superficie pública de evaluación en la API.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El workspace privado compila, tipa y corre tests; `package-lock.json` actualizado permite `npm ci` limpio sin dependencias de producto nuevas.
-- [ ] `paths.ts` resuelve datasets, fixtures, manifiesto e informes desde la raíz del repo y los tests verifican independencia del directorio de ejecución.
-- [ ] Los esquemas y loaders validan Briefs etiquetados y de inyección con `.strict()`, unicidad, conteos, decisiones/términos/fuentes no vacíos y encabezado o fragmento canónico ≥12 code points normalizados; los errores no filtran contenido.
-- [ ] dependency-cruiser, knip, ESLint, Prettier y scripts raíz quedan integrados; la prueba de import por entrada pública de la API pasa sin imports profundos.
-- [ ] El `test:db` raíz no incorpora todavía el test de base del workspace y no hay CLIs ni stubs sin implementar.
-- [ ] Guardrail/evidencia: `npm ci`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde, con tests unitarios de esquemas/loaders/rutas y fixtures válidos e inválidos.
+- [x] El workspace privado compila, tipa y corre tests; `package-lock.json` actualizado permite `npm ci` limpio sin dependencias de producto nuevas.
+- [x] `paths.ts` resuelve datasets, fixtures, manifiesto e informes desde la raíz del repo y los tests verifican independencia del directorio de ejecución.
+- [x] Los esquemas y loaders validan Briefs etiquetados y de inyección con `.strict()`, unicidad, conteos, decisiones/términos/fuentes no vacíos y encabezado o fragmento canónico ≥12 code points normalizados; los errores no filtran contenido.
+- [x] dependency-cruiser, knip, ESLint, Prettier y scripts raíz quedan integrados; la prueba de import por entrada pública de la API pasa sin imports profundos.
+- [x] El `test:db` raíz no incorpora todavía el test de base del workspace y no hay CLIs ni stubs sin implementar.
+- [x] Guardrail/evidencia: `npm ci`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde, con tests unitarios de esquemas/loaders/rutas y fixtures válidos e inválidos.
 
 **Evidencia de done:** Salida real de `npm ci`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en `verification/evidence/evals/ticket-02-checks.txt`; revisión del tooling, límites y contratos en `verification/evidence/evals/ticket-02-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; workspace `@brief-a-tickets/evals` con 27 tests herméticos, tooling raíz integrado y `test:db` API-only (8 archivos / 130 tests verdes sobre PostgreSQL 18.7 + pgvector 0.8.1 local).

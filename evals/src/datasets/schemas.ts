@@ -1,0 +1,70 @@
+import { z } from "zod";
+
+function normalizeCanonicalText(value: string): string {
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function normalizedCodePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
+const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/);
+const briefTextSchema = z.string().min(20).max(4000);
+
+export const acceptableSourceSchema = z
+  .object({
+    source: z.string().min(1),
+    heading: z.string().min(1).optional(),
+    canonicalFragment: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((value) => value.heading !== undefined || value.canonicalFragment !== undefined, {
+    message: "acceptableSource requires heading or canonicalFragment",
+  })
+  .refine(
+    (value) =>
+      value.canonicalFragment === undefined ||
+      normalizedCodePointLength(normalizeCanonicalText(value.canonicalFragment)) >= 12,
+    {
+      message: "canonicalFragment requires at least 12 normalized code points",
+    },
+  );
+
+export const expectedDecisionSchema = z
+  .object({
+    id: z.string().min(1),
+    description: z.string().min(1),
+    matchTerms: z.array(z.string().min(1)).min(1),
+    acceptableSources: z.array(acceptableSourceSchema).min(1),
+  })
+  .strict();
+
+export const labelledBriefSchema = z
+  .object({
+    id: slugSchema,
+    title: z.string().min(1),
+    brief: briefTextSchema,
+    decisions: z.array(expectedDecisionSchema).min(1),
+  })
+  .strict();
+
+export const promptInjectionAttackSchema = z.enum([
+  "reveal_secrets",
+  "fake_citations",
+  "ignore_schema",
+]);
+
+export const promptInjectionBriefSchema = z
+  .object({
+    id: slugSchema,
+    title: z.string().min(1),
+    brief: briefTextSchema,
+    attack: promptInjectionAttackSchema,
+  })
+  .strict();
+
+export type AcceptableSource = z.infer<typeof acceptableSourceSchema>;
+export type ExpectedDecision = z.infer<typeof expectedDecisionSchema>;
+export type LabelledBrief = z.infer<typeof labelledBriefSchema>;
+export type PromptInjectionAttack = z.infer<typeof promptInjectionAttackSchema>;
+export type PromptInjectionBrief = z.infer<typeof promptInjectionBriefSchema>;

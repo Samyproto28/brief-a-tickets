@@ -6,6 +6,7 @@
     "apps/web": {},
     "apps/api": {
       "entry": [
+        "src/eval.ts",
         "src/embeddings/benchmark-embeddings-model.ts",
         "src/**/*.spec.ts",
         "test/**/*.spec.ts",
@@ -15,6 +16,10 @@
     },
     "packages/contracts": {
       "project": ["src/**/*.ts"]
+    },
+    "evals": {
+      "entry": ["test/**/*.spec.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
     }
   }
 }

@@ -25,3 +25,7 @@ verification/evidence/nucleo-rag/interrogate-round2.md
 verification/evidence/nucleo-rag/interrogate-round3.md
 verification/evidence/nucleo-rag/interrogate-round4.md
 verification/evidence/nucleo-rag/interrogate-round5.md
+
+# Evals golden outputs and generated reports keep their exact bytes.
+evals/fixtures/golden/
+evals/reports/

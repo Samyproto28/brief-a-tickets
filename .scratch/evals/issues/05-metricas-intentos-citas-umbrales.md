@@ -1,0 +1,15 @@
+# 05: Métricas determinísticas: intentos, citas etiquetadas, umbrales y costos
+
+**What to build:** Se implementa la evaluación pura y determinística sobre las observaciones de generación. Normaliza texto con NFKC, minúsculas, colapso de espacios y recorte; compara términos de matching como frases en límites de token sobre el texto buscable de cada ticket sin prioridad; decide aciertos etiquetados por la misma correspondencia decisión ↔ ticket ↔ cita válida ↔ fuente aceptable (documento+encabezado, fragmento canónico o ambos); deduplica decisiones y citas sobrantes por ticket y par `(chunkId, quote)` normalizada; y calcula Wilson 95 % con `z` fijo y percentiles p50/p95 nearest-rank con nulo para lista vacía. Se calculan métricas de intentos: validez de esquema final y de primer intento, validez estructural final y de primer intento, eventos por intento y reparaciones intentadas/exitosas/fallidas. Los denominadores son las generaciones y decisiones planificadas y nunca se achican: una generación fallida o un trabajo no ejecutado por corrida parcial cuenta como fallo, y una generación fallida hace fallar todas las decisiones de su Brief. Los tokens y costos por Brief y totales se calculan a partir de los insumos tipados explícitamente como `readonly BudgetCallRecord[]` de la guarda de presupuesto del ticket 06, sin reimplementar la guarda ni parsear precios. Los umbrales inmutables 100 % esquema final, 100 % estructural final, ≥85 % citas etiquetadas y 100 % inyección se comparan con enteros exactos (`passed === total`, `hits * 100 >= total * 85`).
+
+**Blocked by:** 02 — Workspace `evals`, tooling del monorepo y contratos de datasets; 03 — Datasets públicos y fixtures base; 06 — Guarda de presupuesto en nano-USD, precios y reserva de reintentos.
+
+Status: ready-for-agent
+
+- [ ] Normalización, matching por tokens, exclusión de prioridad, fuentes aceptables, deduplicación y citas sobrantes cumplen las reglas de la arquitectura y tienen tests dedicados.
+- [ ] Las métricas de intentos reportan esquema final/primer intento, estructural final/primer intento, eventos por intento y reparaciones; una generación fallida falla todas las decisiones de su Brief; los denominadores planificados no se achican en corridas parciales.
+- [ ] Tokens y costo por Brief y totales consumen `readonly BudgetCallRecord[]` tipado y se verifican en tests de agregación, incluida una corrida parcial.
+- [ ] Wilson 95 %, nearest-rank (con n=0) y umbrales exactos cubren las fronteras 84.9 % falla / 85 % pasa / 99.9 % falla / 100 % pasa.
+- [ ] Guardrail/evidencia: `npm test` con tests de reparación exitosa, generación fallida, corrida parcial, agregación, deduplicación, matching y fronteras; `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+
+**Evidencia de done:** Salida real de `npm test`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en `verification/evidence/evals/ticket-05-checks.txt`; revisión de reglas de métricas y umbrales en `verification/evidence/evals/ticket-05-review.md`.

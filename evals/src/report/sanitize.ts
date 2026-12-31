@@ -1,3 +1,5 @@
+import { compareCodePoints } from "../shared/text.js";
+
 const ALIAS_MIN_ORDINAL = 1;
 const ALIAS_MAX_ORDINAL = 99;
 
@@ -63,25 +65,6 @@ export function holdoutAlias(ordinal: number): string {
 
 export function injectionAlias(ordinal: number): string {
   return aliasFor("injection", ordinal);
-}
-
-function compareCodePoints(left: string, right: string): number {
-  const leftCodePoints = Array.from(left, (character) => character.codePointAt(0) ?? 0);
-  const rightCodePoints = Array.from(right, (character) => character.codePointAt(0) ?? 0);
-  const length = Math.min(leftCodePoints.length, rightCodePoints.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftCodePoint = leftCodePoints[index] ?? 0;
-    const rightCodePoint = rightCodePoints[index] ?? 0;
-    if (leftCodePoint !== rightCodePoint) {
-      return leftCodePoint < rightCodePoint ? -1 : 1;
-    }
-  }
-
-  if (leftCodePoints.length === rightCodePoints.length) {
-    return 0;
-  }
-  return leftCodePoints.length < rightCodePoints.length ? -1 : 1;
 }
 
 function visitForbiddenKeys(

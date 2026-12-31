@@ -3,6 +3,7 @@ import { link, mkdir, open, unlink, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { reportsDirPath } from "../config/paths.js";
 import type { Clock } from "../runner/clock.js";
+import { isErrnoCode } from "../shared/fs.js";
 import type { EvalSet } from "./types.js";
 
 const MAX_COLLISION_ATTEMPTS = 10_000;
@@ -125,13 +126,4 @@ async function writeTempFile(directory: string, label: string, content: string):
     await unlink(tempPath).catch(() => undefined);
     throw error;
   }
-}
-
-function isErrnoCode(error: unknown, code: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { readonly code?: unknown }).code === code
-  );
 }

@@ -1,4 +1,4 @@
-// Pipeline de generación y observación opcional
+// Generation pipeline and optional attempt observation
 export {
   GenerationPipeline,
   GenerationPipelineError,
@@ -16,7 +16,7 @@ export {
   type CitationVerification,
 } from "./generation/index.js";
 
-// Chunker, corpus e ingesta
+// Chunker, corpus and ingestion
 export {
   chunkDocument,
   loadCorpus,
@@ -31,7 +31,7 @@ export {
   type CorpusDocument,
 } from "./ingestion/index.js";
 
-// Retrieval y puertos de repositorio
+// Retrieval and repository ports
 export {
   RetrievalService,
   type ChunkSearchRepository,
@@ -42,13 +42,13 @@ export {
   type SourceChunkGroup,
 } from "./retrieval/index.js";
 
-// Repositorio de evaluación (Prisma encapsulado en la API)
+// Evaluation repository (Prisma encapsulated in the API)
 export {
   createEvaluationRepository,
   type EvaluationRepositoryHandle,
 } from "./eval/evaluation-repository.js";
 
-// Embeddings y modelo local
+// Embeddings and local model
 export {
   FakeEmbeddingsProvider,
   LocalEmbeddingsProvider,
@@ -62,7 +62,7 @@ export {
   type EmbeddingsProvider,
 } from "./embeddings/index.js";
 
-// LLM, proveedores falsos y adapter real
+// LLM, fake providers and real adapter
 export {
   FakeLlmProvider,
   OpenRouterLlmProvider,
@@ -77,5 +77,5 @@ export {
   type FakeLlmProviderOptions,
 } from "./llm/index.js";
 
-// Defaults únicos de producto/evaluación
+// Single product/evaluation defaults
 export { GENERATION_DEFAULTS } from "./config/env.js";

@@ -69,7 +69,9 @@ if (typeof globalThis.fetch === "function") {
     let host = "";
     try {
       host = new URL(url).hostname;
-    } catch {}
+    } catch {
+      host = "";
+    }
     if (!isLoopback(host)) {
       log("FETCH", host);
       throw new TypeError("blocked fetch");

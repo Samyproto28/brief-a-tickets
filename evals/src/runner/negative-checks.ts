@@ -44,6 +44,7 @@ import {
   type EvalRunConfig,
   type NegativeCheckResult,
 } from "../report/index.js";
+import { compareCodePoints } from "../shared/text.js";
 import type { Clock } from "./clock.js";
 import { evaluateBrief } from "./evaluate-brief.js";
 
@@ -626,23 +627,4 @@ async function rejectsHoldoutWith(
 
 function sha256Hex(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function compareCodePoints(left: string, right: string): number {
-  const leftCodePoints = Array.from(left, (character) => character.codePointAt(0) ?? 0);
-  const rightCodePoints = Array.from(right, (character) => character.codePointAt(0) ?? 0);
-  const length = Math.min(leftCodePoints.length, rightCodePoints.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftCodePoint = leftCodePoints[index] ?? 0;
-    const rightCodePoint = rightCodePoints[index] ?? 0;
-    if (leftCodePoint !== rightCodePoint) {
-      return leftCodePoint < rightCodePoint ? -1 : 1;
-    }
-  }
-
-  if (leftCodePoints.length === rightCodePoints.length) {
-    return 0;
-  }
-  return leftCodePoints.length < rightCodePoints.length ? -1 : 1;
 }

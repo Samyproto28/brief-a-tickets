@@ -2,6 +2,7 @@ import type { GenerationAttemptObservation } from "@brief-a-tickets/api/eval";
 import type { GenerationResponse } from "@brief-a-tickets/contracts";
 import type { BudgetCallRecord, NanoUsd } from "../budget/index.js";
 import type { ExpectedDecision } from "../datasets/index.js";
+import { compareCodePoints } from "../shared/text.js";
 import { evaluateDecisions, verifyResponseCitations } from "./decisions.js";
 import {
   percentageOf,
@@ -420,23 +421,4 @@ const KNOWN_FAILURE_CODES: ReadonlySet<string> = new Set([
 
 function sanitizeFailureCode(value: string): string {
   return KNOWN_FAILURE_CODES.has(value) ? value : "UNKNOWN_ERROR";
-}
-
-function compareCodePoints(left: string, right: string): number {
-  const leftCodePoints = Array.from(left, (character) => character.codePointAt(0) ?? 0);
-  const rightCodePoints = Array.from(right, (character) => character.codePointAt(0) ?? 0);
-  const length = Math.min(leftCodePoints.length, rightCodePoints.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftCodePoint = leftCodePoints[index] ?? 0;
-    const rightCodePoint = rightCodePoints[index] ?? 0;
-    if (leftCodePoint !== rightCodePoint) {
-      return leftCodePoint < rightCodePoint ? -1 : 1;
-    }
-  }
-
-  if (leftCodePoints.length === rightCodePoints.length) {
-    return 0;
-  }
-  return leftCodePoints.length < rightCodePoints.length ? -1 : 1;
 }

@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { open, readFile, rename, unlink, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { TextDecoder } from "node:util";
 import { resolveRepoPath } from "@brief-a-tickets/api/eval";
 import { holdoutManifestPath } from "../config/paths.js";
+import { fsErrorCode } from "../shared/fs.js";
+import { decodeUtf8Strict } from "../shared/text.js";
 import {
   holdoutDocumentSchema,
   holdoutManifestSchema,
@@ -191,16 +192,13 @@ function parseJsonDocument(bytes: Buffer, kind: DocumentKind): unknown {
 }
 
 function decodeDocumentText(bytes: Buffer, kind: DocumentKind): string {
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  let decoded: string;
   try {
-    decoded = decoder.decode(bytes);
+    return decodeUtf8Strict(bytes);
   } catch {
     throw new HoldoutValidationError(
       kind === "holdout" ? "holdout_invalid_encoding" : "manifest_invalid_encoding",
     );
   }
-  return decoded.startsWith("\uFEFF") ? decoded.slice(1) : decoded;
 }
 
 async function writeManifestAtomic(targetPath: string, manifest: HoldoutManifest): Promise<void> {
@@ -234,12 +232,4 @@ function sha256Hex(bytes: Buffer): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function fsErrorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return undefined;
-  }
-  const code = (error as { readonly code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
 }

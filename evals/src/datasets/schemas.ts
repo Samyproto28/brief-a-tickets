@@ -1,8 +1,5 @@
 import { z } from "zod";
-
-function normalizeCanonicalText(value: string): string {
-  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-}
+import { normalizeText } from "../metrics/normalize.js";
 
 function normalizedCodePointLength(value: string): number {
   return Array.from(value).length;
@@ -28,7 +25,7 @@ export const acceptableSourceSchema = z
   .refine(
     (value) =>
       value.canonicalFragment === undefined ||
-      normalizedCodePointLength(normalizeCanonicalText(value.canonicalFragment)) >= 12,
+      normalizedCodePointLength(normalizeText(value.canonicalFragment)) >= 12,
     {
       message: "canonicalFragment requires at least 12 normalized code points",
     },

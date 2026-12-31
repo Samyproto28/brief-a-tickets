@@ -1,4 +1,9 @@
-import { formatNanoUsd, type BudgetSnapshot } from "../budget/index.js";
+import {
+  BUDGET_STOP_FAILURE_REASONS,
+  formatNanoUsd,
+  isBudgetStopReason,
+  type BudgetSnapshot,
+} from "../budget/index.js";
 import {
   summarizeInjectionCases,
   type EvaluationMetrics,
@@ -27,14 +32,6 @@ export interface BuildEvalReportInput {
   readonly leakDetected?: boolean;
   readonly failureReasons?: readonly FailureReasonCode[];
 }
-
-const PARTIAL_STOP_REASONS: ReadonlySet<string> = new Set([
-  "budget_exceeded",
-  "usage_missing",
-  "provider_error",
-  "budget_invariant_violation",
-  "concurrency_violation",
-]);
 
 export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
   const metrics = input.metrics;
@@ -70,7 +67,7 @@ export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
     thresholdResults.labelledCitations &&
     thresholdResults.injection;
 
-  const partialStop = resolvedStopReason !== null && PARTIAL_STOP_REASONS.has(resolvedStopReason);
+  const partialStop = isBudgetStopReason(resolvedStopReason);
   const status: RunStatus =
     resolvedComplete && !leakPresent && thresholdResults.allPassed && !partialStop
       ? "passed"
@@ -225,13 +222,7 @@ export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
 }
 
 function addStopReasonReasons(target: Set<FailureReasonCode>, reason: string | null): void {
-  if (reason === "budget_exceeded") {
-    target.add("BUDGET_EXCEEDED");
-  } else if (reason === "usage_missing") {
-    target.add("USAGE_MISSING");
-  } else if (reason === "provider_error") {
-    target.add("PROVIDER_ERROR");
-  } else if (reason === "budget_invariant_violation" || reason === "concurrency_violation") {
-    target.add("BUDGET_INVARIANT_VIOLATION");
+  if (isBudgetStopReason(reason)) {
+    target.add(BUDGET_STOP_FAILURE_REASONS[reason]);
   }
 }

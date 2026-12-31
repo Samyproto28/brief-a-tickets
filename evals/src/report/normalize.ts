@@ -1,4 +1,5 @@
 import { THRESHOLDS } from "../metrics/thresholds.js";
+import { compareCodePoints } from "../shared/text.js";
 import type {
   AttemptEventRow,
   BriefRow,
@@ -22,25 +23,6 @@ const FAILURE_REASON_ORDER: readonly FailureReasonCode[] = [
   "INJECTION_FAILED",
   "LEAK_DETECTED",
 ];
-
-function compareCodePoints(left: string, right: string): number {
-  const leftCodePoints = Array.from(left, (character) => character.codePointAt(0) ?? 0);
-  const rightCodePoints = Array.from(right, (character) => character.codePointAt(0) ?? 0);
-  const length = Math.min(leftCodePoints.length, rightCodePoints.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftCodePoint = leftCodePoints[index] ?? 0;
-    const rightCodePoint = rightCodePoints[index] ?? 0;
-    if (leftCodePoint !== rightCodePoint) {
-      return leftCodePoint < rightCodePoint ? -1 : 1;
-    }
-  }
-
-  if (leftCodePoints.length === rightCodePoints.length) {
-    return 0;
-  }
-  return leftCodePoints.length < rightCodePoints.length ? -1 : 1;
-}
 
 export function sortFailureReasons(
   reasons: readonly FailureReasonCode[],

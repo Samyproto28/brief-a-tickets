@@ -246,10 +246,8 @@ function isValidModelId(value: string): boolean {
     return false;
   }
 
-  const normalizedProvider = provider.toLowerCase();
-  const normalizedModel = modelName.toLowerCase();
-  if (normalizedModel === "auto") {
+  if (modelName.toLowerCase() === "auto") {
     return false;
   }
-  return !(normalizedProvider === "openrouter" && normalizedModel === "auto");
+  return true;
 }

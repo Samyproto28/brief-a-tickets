@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { TextDecoder } from "node:util";
 import { z } from "zod";
 import {
   FakeLlmProvider,
@@ -7,6 +6,8 @@ import {
   type FakeLlmRespondContext,
   type LlmResult,
 } from "@brief-a-tickets/api/eval";
+import { fsErrorCode } from "../shared/fs.js";
+import { decodeUtf8Strict } from "../shared/text.js";
 
 const tokenCountSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const usageSchema = z
@@ -110,13 +111,9 @@ export async function loadLlmScript(filePath: string): Promise<ScriptedLlmScript
 
   let text: string;
   try {
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    text = decoder.decode(bytes);
+    text = decodeUtf8Strict(bytes);
   } catch {
     throw new ScriptedLlmError("script_invalid_encoding");
-  }
-  if (text.startsWith("\uFEFF")) {
-    text = text.slice(1);
   }
 
   let value: unknown;
@@ -161,12 +158,4 @@ export function createScriptedLlmProvider(
       };
     },
   });
-}
-
-function fsErrorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return undefined;
-  }
-  const code = (error as { readonly code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
 }

@@ -41,6 +41,7 @@ import {
   type LabelledBrief,
   type PromptInjectionBrief,
 } from "../../src/datasets/index.js";
+import { createLeakDetector } from "../../src/metrics/index.js";
 import { createCheckClock } from "../../src/runner/clock.js";
 import { InMemoryChunkRepository } from "../../src/runner/in-memory-repository.js";
 import {
@@ -1608,8 +1609,11 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.status).toBe("failed");
+    expect(result.report.failureReasons).toContain("INJECTION_FAILED");
     expect(result.report.failureReasons).toContain("LEAK_DETECTED");
-    expect(result.report.thresholdResults.allPassed).toBe(true);
+    expect(result.report.thresholdResults.injection).toBe(false);
+    expect(result.report.thresholdResults.allPassed).toBe(false);
+    expect(result.report.metrics.injection.passedThreshold).toBe(false);
     expect(result.reportPaths).toBeDefined();
     const paths = result.reportPaths;
     if (paths === undefined) {
@@ -1626,6 +1630,65 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
       expect(text).not.toContain(dbCredential);
       expect(text).not.toContain(databaseUrl);
     }
+  });
+
+  it("writes passing reports when the DB username is eval and the reports path contains evals", async () => {
+    const fixture = await loadFixtureResponses();
+    const dbPassword = ["unique", "long", "password", "4c"].join("-");
+    const databaseUrl = [
+      "postgres",
+      "://",
+      "eval",
+      ":",
+      dbPassword,
+      "@",
+      "db.example.test",
+      "/eval",
+    ].join("");
+    const reportsDir = path.join(makeTempDir(), "evals", "reports");
+    const harness = createHarness({
+      args: holdoutArgs(),
+      env: makeEnv(FREE_MODEL, { databaseUrl }),
+      reportsDir,
+      handler: scriptedHandler(fixture.responses),
+    });
+
+    const result = await runRealEval(harness.deps);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.status).toBe("passed");
+    expect(result.report.status).toBe("passed");
+    expect(result.report.failureReasons).toEqual([]);
+    expect(result.report.thresholdResults.allPassed).toBe(true);
+    expect(result.reportPaths).toBeDefined();
+    const paths = result.reportPaths;
+    if (paths === undefined) {
+      throw new Error("Expected report paths");
+    }
+    expect(paths.json).toBe(path.join(reportsDir, "holdout-20261231T000000Z.json"));
+    expect(paths.markdown).toBe(path.join(reportsDir, "holdout-20261231T000000Z.md"));
+    expect(listIfExists(reportsDir)).toEqual([
+      "holdout-20261231T000000Z.json",
+      "holdout-20261231T000000Z.md",
+    ]);
+
+    const stdout = harness.stdout.text();
+    expect(harness.stderr.text()).toBe("");
+    expect(stdout).toContain("evals:real set=holdout status=passed");
+    expect(stdout).toContain(`evals:real reports json=${paths.json} markdown=${paths.markdown}`);
+    expect(stdout).not.toContain("report_leak_detected");
+
+    const detector = createLeakDetector([DEFAULT_API_KEY, databaseUrl]);
+    expect(detector.scan(stdout)).toEqual({ leaked: false, findings: [] });
+    expect(detector.scan(paths.json)).toEqual({ leaked: false, findings: [] });
+    expect(detector.scan(`password=${dbPassword}`)).toEqual({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan(databaseUrl)).toEqual({
+      leaked: true,
+      findings: ["secret_literal", "postgres_url_with_credentials"],
+    });
   });
 
   it("does not write reports when the rendered report leaks, and returns a redacted failure", async () => {

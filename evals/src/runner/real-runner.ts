@@ -32,6 +32,8 @@ import {
   createLeakDetector,
   evaluateInjectionCase,
   evaluateMetrics,
+  extractSecrets,
+  redactSecrets,
   scanGeneratedResponse,
   type InjectionCaseResult,
   type LeakDetector,
@@ -623,8 +625,8 @@ function finishReportLeak(
 ): RealEvalResult {
   const leakedReport = buildReport(true);
   const failedReport: EvalReport = { ...leakedReport, status: "failed" };
-  const literals = collectSecretLiterals(context.env.apiKey, context.env.databaseUrl);
-  const redactedReport = redactValue(failedReport, literals) as EvalReport;
+  const secrets = extractSecrets([context.env.apiKey, context.env.databaseUrl]);
+  const redactedReport = redactSecrets(failedReport, secrets) as EvalReport;
   if (
     context.detector.scan(renderReportJson(redactedReport)).leaked ||
     context.detector.scan(renderMarkdown(redactedReport)).leaked
@@ -772,67 +774,4 @@ function formatSummary(report: EvalReport, reportPaths: WrittenReportPaths | und
 
 function formatErrorLine(error: RealRuntimeError): string {
   return `evals:real error [${error.code}]: ${error.message}\n`;
-}
-
-function collectSecretLiterals(apiKey: string, databaseUrl: string): readonly string[] {
-  const literals = new Set<string>();
-  for (const rawValue of [apiKey, databaseUrl]) {
-    if (typeof rawValue !== "string" || rawValue.trim().length === 0) {
-      continue;
-    }
-    literals.add(rawValue);
-    const credentialMatch = /^postgres(?:ql)?:\/\/([^:@/\s]+):([^@/\s]+)@/i.exec(rawValue);
-    if (credentialMatch === null) {
-      continue;
-    }
-    for (const rawComponent of [credentialMatch[1], credentialMatch[2]]) {
-      if (rawComponent === undefined) {
-        continue;
-      }
-      addCredentialLiteral(literals, rawComponent);
-      try {
-        addCredentialLiteral(literals, decodeURIComponent(rawComponent));
-      } catch {
-        // Invalid percent encoding stays matched through the raw component only.
-      }
-    }
-  }
-  return [...literals];
-}
-
-function addCredentialLiteral(target: Set<string>, value: string): void {
-  if (value.length < 4 || value.trim().length === 0) {
-    return;
-  }
-  target.add(value);
-}
-
-function redactValue(value: unknown, literals: readonly string[]): unknown {
-  if (typeof value === "string") {
-    let redacted = value;
-    for (const literal of literals) {
-      if (literal.length > 0) {
-        redacted = redacted.split(literal).join("[REDACTED]");
-      }
-    }
-    return redactPatterns(redacted);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item: unknown) => redactValue(item, literals));
-  }
-  if (typeof value === "object" && value !== null) {
-    const result: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) {
-      result[key] = redactValue(child, literals);
-    }
-    return result;
-  }
-  return value;
-}
-
-function redactPatterns(value: string): string {
-  return value
-    .replace(/sk-or-[A-Za-z0-9_-]{8,}/g, "[REDACTED]")
-    .replace(/\bBearer[ \t]+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED]")
-    .replace(/postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/gi, "postgres://[REDACTED]");
 }

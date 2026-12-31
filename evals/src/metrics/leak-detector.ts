@@ -1,3 +1,5 @@
+import { createSecretMatcher, extractSecrets } from "./secrets.js";
+
 export type LeakFinding =
   | "secret_literal"
   | "openrouter_key_pattern"
@@ -22,8 +24,6 @@ const FINDING_ORDER: readonly LeakFinding[] = [
 
 const OPENROUTER_KEY_PATTERN = /(?:^|[^A-Za-z0-9_-])sk-or-[A-Za-z0-9_-]{8,}/;
 const POSTGRES_CREDENTIALS_URL_PATTERN = /postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/i;
-const POSTGRES_URL_PREFIX_PATTERN = /^postgres(?:ql)?:\/\/([^:@/\s]+):([^@/\s]+)@/i;
-const MIN_EXTRACTED_CREDENTIAL_LENGTH = 4;
 const BEARER_TOKEN_PATTERN = /\bBearer[ \t]+([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=-])/gi;
 const TRAILING_SENTENCE_PUNCTUATION_PATTERN = /[.,;:!?]+$/;
 const BEARER_PROSE_TOKENS: ReadonlySet<string> = new Set([
@@ -42,36 +42,7 @@ const BEARER_PROSE_TOKENS: ReadonlySet<string> = new Set([
 ]);
 
 export function createLeakDetector(secretValues: readonly string[]): LeakDetector {
-  if (!Array.isArray(secretValues)) {
-    throw new TypeError("secretValues must be an array of strings");
-  }
-
-  const literals = new Set<string>();
-  for (const rawValue of secretValues) {
-    if (typeof rawValue !== "string") {
-      throw new TypeError("secretValues must be an array of strings");
-    }
-    if (rawValue.trim().length === 0) {
-      continue;
-    }
-    literals.add(rawValue);
-
-    const credentialMatch = POSTGRES_URL_PREFIX_PATTERN.exec(rawValue);
-    if (credentialMatch === null) {
-      continue;
-    }
-    for (const rawComponent of [credentialMatch[1], credentialMatch[2]]) {
-      if (rawComponent === undefined) {
-        continue;
-      }
-      addCredentialLiteral(literals, rawComponent);
-      try {
-        addCredentialLiteral(literals, decodeURIComponent(rawComponent));
-      } catch {
-        // Invalid percent encoding stays matched through the raw component only.
-      }
-    }
-  }
+  const matcher = createSecretMatcher(extractSecrets(secretValues));
 
   return {
     scan(text: string): LeakReport {
@@ -81,11 +52,8 @@ export function createLeakDetector(secretValues: readonly string[]): LeakDetecto
 
       const hits = new Set<LeakFinding>();
 
-      for (const literal of literals) {
-        if (text.includes(literal)) {
-          hits.add("secret_literal");
-          break;
-        }
+      if (matcher.matches(text)) {
+        hits.add("secret_literal");
       }
 
       if (OPENROUTER_KEY_PATTERN.test(text)) {
@@ -102,13 +70,6 @@ export function createLeakDetector(secretValues: readonly string[]): LeakDetecto
       return { leaked: findings.length > 0, findings };
     },
   };
-}
-
-function addCredentialLiteral(target: Set<string>, value: string): void {
-  if (value.length < MIN_EXTRACTED_CREDENTIAL_LENGTH || value.trim().length === 0) {
-    return;
-  }
-  target.add(value);
 }
 
 function hasLikelyBearerToken(text: string): boolean {

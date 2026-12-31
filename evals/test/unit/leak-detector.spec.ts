@@ -100,6 +100,75 @@ describe("leak detector literals and sentinels", () => {
   });
 });
 
+describe("leak detector credential boundary regressions", () => {
+  const genericUser = "eval";
+  const longPassword = ["long", "password"].join("");
+  const genericUrl = [
+    "postgres",
+    "://",
+    genericUser,
+    ":",
+    longPassword,
+    "@",
+    "db.example.test",
+    "/eval",
+  ].join("");
+
+  it("does not report the extracted short username inside evals paths or summary text", () => {
+    const detector = createLeakDetector([genericUrl]);
+
+    expect(detector.scan("/home/samuel/Brief_tickets/evals/reports")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan("evals:real set=dev status=passed")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(
+      detector.scan(
+        "evals:real reports json=/tmp/evals/reports/dev-20261231T000000Z.json markdown=/tmp/evals/reports/dev.md",
+      ),
+    ).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan("evaluation")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+  });
+
+  it("still detects bounded credentials and the full URL", () => {
+    const detector = createLeakDetector([genericUrl]);
+
+    expect(detector.scan(`password=${longPassword}`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan(`:${longPassword}@`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan(`value ${longPassword} here`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan(`user=${genericUser}`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan(genericUrl)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal", "postgres_url_with_credentials"],
+    });
+    expect(detector.scan(`x${longPassword}y`)).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+  });
+});
+
 describe("leak detector generic patterns", () => {
   it("detects OpenRouter key patterns and ignores short prefixes", () => {
     const key = runtimeOpenRouterKey();

@@ -21,6 +21,14 @@ export {
   type LeakReport,
 } from "./leak-detector.js";
 export {
+  createSecretMatcher,
+  extractSecrets,
+  redactSecretText,
+  redactSecrets,
+  type ExtractedSecrets,
+  type SecretMatcher,
+} from "./secrets.js";
+export {
   evaluateInjectionCase,
   evaluateInjectionCases,
   scanGeneratedResponse,

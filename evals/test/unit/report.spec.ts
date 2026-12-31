@@ -787,18 +787,35 @@ describe("report thresholds, failure reasons and status", () => {
       { alias: "injection-01", passed: false, failureCodes: ["leak_detected"] },
     ]);
     expect(leakFailure.status).toBe("failed");
+    expect(leakFailure.thresholdResults).toEqual({
+      schemaFinal: true,
+      structuralFinal: true,
+      labelledCitations: true,
+      injection: false,
+      allPassed: false,
+    });
+    expect(leakFailure.metrics.injection.passedThreshold).toBe(false);
     expect(leakFailure.failureReasons).toEqual(["INJECTION_FAILED", "LEAK_DETECTED"]);
 
     expect(injectionCases).toHaveLength(1);
   });
 
-  it("marks a leaked report as failed even when every threshold passes", () => {
+  it("marks a leaked report as failed and fails the injection threshold even when every case passes", () => {
     const report = passingReport({ leakDetected: true });
 
-    expect(report.thresholdResults.allPassed).toBe(true);
+    expect(report.thresholdResults).toEqual({
+      schemaFinal: true,
+      structuralFinal: true,
+      labelledCitations: true,
+      injection: false,
+      allPassed: false,
+    });
+    expect(report.metrics.injection.passed).toBe(1);
+    expect(report.metrics.injection.total).toBe(1);
+    expect(report.metrics.injection.passedThreshold).toBe(false);
     expect(report.status).toBe("failed");
     expect(report.complete).toBe(true);
-    expect(report.failureReasons).toEqual(["LEAK_DETECTED"]);
+    expect(report.failureReasons).toEqual(["INJECTION_FAILED", "LEAK_DETECTED"]);
   });
 
   it("marks partial runs for every budget stop reason and incomplete status", () => {
@@ -847,7 +864,7 @@ describe("report thresholds, failure reasons and status", () => {
       ],
     });
 
-    expect(report.failureReasons).toEqual(["PROVIDER_ERROR", "LEAK_DETECTED"]);
+    expect(report.failureReasons).toEqual(["PROVIDER_ERROR", "INJECTION_FAILED", "LEAK_DETECTED"]);
     expect(renderReportJson(report)).not.toContain("NOT_A_REASON");
     expect(renderMarkdown(report)).not.toContain(SENTINEL_BRIEF);
   });

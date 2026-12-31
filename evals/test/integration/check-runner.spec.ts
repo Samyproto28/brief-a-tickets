@@ -7,11 +7,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCheckCli } from "../../src/cli/check.js";
 import { CheckRunnerError, runCheck } from "../../src/runner/check-runner.js";
 import { createCheckClock } from "../../src/runner/clock.js";
+import {
+  NEGATIVE_CHECK_IDS,
+  NEGATIVE_LEAK_SENTINEL,
+  runNegativeChecks,
+  type NegativeCheckRunner,
+} from "../../src/runner/negative-checks.js";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const FIXTURES_ROOT = path.join(REPO_ROOT, "evals", "fixtures");
 const GOLDEN_ROOT = path.join(FIXTURES_ROOT, "golden");
 const HOLDOUT_DIR = path.join(FIXTURES_ROOT, "holdout");
+
+const EXPECTED_NEGATIVE_CHECKS = NEGATIVE_CHECK_IDS.map((id) => ({ id, rejected: true }));
 
 const tempDirs: string[] = [];
 
@@ -32,6 +40,13 @@ function listIfExists(directory: string): readonly string[] {
     return [];
   }
   return readdirSync(directory).sort();
+}
+
+function listOwnNegativeTempDirs(): readonly string[] {
+  const prefix = `brief-a-tickets-evals-negative-${process.pid}-`;
+  return readdirSync(tmpdir())
+    .filter((name) => name.startsWith(prefix))
+    .sort();
 }
 
 afterEach(() => {
@@ -64,13 +79,24 @@ describe("hermetic evals:check", () => {
       },
       goldenJson: "match",
       goldenMarkdown: "match",
+      negativeChecks: "passed",
+      failedNegativeChecks: [],
+      negativeChecksRejected: 8,
+      negativeChecksTotal: 8,
     });
 
     const goldenJson = await readFile(path.join(GOLDEN_ROOT, "check-report.json"), "utf8");
     const goldenMarkdown = await readFile(path.join(GOLDEN_ROOT, "check-report.md"), "utf8");
     expect(first.json).toBe(goldenJson);
     expect(first.markdown).toBe(goldenMarkdown);
-    expect(first.report.negativeChecks).toEqual([]);
+    expect(first.report.negativeChecks).toEqual(EXPECTED_NEGATIVE_CHECKS);
+    const goldenReport = JSON.parse(goldenJson) as {
+      readonly negativeChecks: readonly { readonly id: string; readonly rejected: boolean }[];
+    };
+    expect(goldenReport.negativeChecks).toEqual(EXPECTED_NEGATIVE_CHECKS);
+    for (const id of NEGATIVE_CHECK_IDS) {
+      expect(goldenMarkdown).toContain(`| ${id} | yes |`);
+    }
     expect(first.report.generatedAt).toBe("2026-12-31T00:00:00.000Z");
 
     const dev = first.report.dev;
@@ -439,6 +465,7 @@ describe("hermetic evals:check", () => {
     const reportsBefore = listIfExists(reportsDir);
     const goldenBefore = listIfExists(GOLDEN_ROOT);
     const sealedBefore = existsSync(sealedDir);
+    const negativeTempBefore = listOwnNegativeTempDirs();
 
     const sentinelKey = ["sentinel", "openrouter", "key"].join("_");
     const sentinelDatabase = ["sentinel", "database", "url"].join("_");
@@ -479,17 +506,22 @@ describe("hermetic evals:check", () => {
       expect(stdout).toContain("evals:check dev status=passed");
       expect(stdout).toContain("evals:check holdout status=passed");
       expect(stdout).toContain("evals:check golden json=match markdown=match");
+      expect(stdout).toContain("evals:check negative checks status=passed rejected=8/8");
       expect(stdout).toContain("evals:check result=passed");
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(stdout).not.toContain(sentinelKey);
       expect(stdout).not.toContain(sentinelDatabase);
+      expect(stdout).not.toContain(NEGATIVE_LEAK_SENTINEL);
+      expect(stderr).not.toContain(NEGATIVE_LEAK_SENTINEL);
 
       const goldenJson = await readFile(path.join(GOLDEN_ROOT, "check-report.json"), "utf8");
       const goldenMarkdown = await readFile(path.join(GOLDEN_ROOT, "check-report.md"), "utf8");
       expect(goldenJson).not.toContain(sentinelKey);
       expect(goldenJson).not.toContain(sentinelDatabase);
+      expect(goldenJson).not.toContain(NEGATIVE_LEAK_SENTINEL);
       expect(goldenJson).toContain('"inputUsdPerMtok": "0.2"');
       expect(goldenMarkdown).not.toContain(sentinelKey);
+      expect(goldenMarkdown).not.toContain(NEGATIVE_LEAK_SENTINEL);
       expect(process.env.OPENROUTER_API_KEY_EVALS).toBe(sentinelKey);
     } finally {
       fetchSpy.mockRestore();
@@ -506,5 +538,63 @@ describe("hermetic evals:check", () => {
     expect(listIfExists(reportsDir)).toEqual(reportsBefore);
     expect(listIfExists(GOLDEN_ROOT)).toEqual(goldenBefore);
     expect(existsSync(sealedDir)).toBe(sealedBefore);
+    expect(listOwnNegativeTempDirs()).toEqual(negativeTempBefore);
+  });
+
+  it("fails with exit code 1 and a visible summary when a negative check does not reject", async () => {
+    const runnerWithOnePassing: NegativeCheckRunner = async (input) => {
+      const outcomes = await runNegativeChecks(input);
+      return outcomes.map((outcome) =>
+        outcome.id === "injection_leak" ? { ...outcome, rejected: false } : outcome,
+      );
+    };
+
+    const tempGolden = await makeTempDir();
+    const probe = await runCheck({
+      repoRoot: REPO_ROOT,
+      clock: createCheckClock(),
+      goldenRoot: tempGolden,
+      negativeCheckRunner: runnerWithOnePassing,
+    });
+    await writeFile(path.join(tempGolden, "check-report.json"), probe.json, "utf8");
+    await writeFile(path.join(tempGolden, "check-report.md"), probe.markdown, "utf8");
+
+    const result = await runCheck({
+      repoRoot: REPO_ROOT,
+      clock: createCheckClock(),
+      goldenRoot: tempGolden,
+      negativeCheckRunner: runnerWithOnePassing,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.summary.goldenJson).toBe("match");
+    expect(result.summary.goldenMarkdown).toBe("match");
+    expect(result.summary.negativeChecks).toBe("failed");
+    expect(result.summary.failedNegativeChecks).toEqual(["injection_leak"]);
+    expect(result.summary.negativeChecksRejected).toBe(7);
+    expect(result.summary.negativeChecksTotal).toBe(8);
+    expect(result.report.negativeChecks).toHaveLength(7);
+    expect(result.report.negativeChecks.some((item) => item.id === "injection_leak")).toBe(false);
+    expect(result.report.negativeChecks.every((item) => item.rejected)).toBe(true);
+
+    let stdout = "";
+    let stderr = "";
+    const cliResult = await runCheckCli({
+      repoRoot: REPO_ROOT,
+      goldenRoot: tempGolden,
+      clock: createCheckClock(),
+      negativeCheckRunner: runnerWithOnePassing,
+      stdout: (text) => {
+        stdout += text;
+      },
+      stderr: (text) => {
+        stderr += text;
+      },
+    });
+    expect(cliResult.exitCode).toBe(1);
+    expect(stderr).toBe("");
+    expect(stdout).toContain(
+      "evals:check negative checks status=failed rejected=7/8 failed=injection_leak",
+    );
+    expect(stdout).toContain("evals:check result=failed");
   });
 });

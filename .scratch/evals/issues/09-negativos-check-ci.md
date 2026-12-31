@@ -4,12 +4,14 @@
 
 **Blocked by:** 08 — Runner hermético `evals:check` con fixtures, reloj falso y golden.
 
-Status: ready-for-agent
+Status: done
 
-- [ ] Los casos negativos de manifiesto, esquema, cita estructural, umbral de citas, inyección inválida y fuga se ejecutan y hacen fallar el chequeo con exit code distinto de cero cuando corresponde.
-- [ ] `CheckReport.negativeChecks` contiene los IDs y resultados rechazados, el golden JSON/Markdown está actualizado y la comparación byte a byte sigue verde en el camino feliz.
-- [ ] El job `checks` de CI ejecuta `npm run evals:check` después de `npm run build`, sin cambiar la lista de checks requeridos, sin secretos y sin red; el test estático o de configuración verifica el paso.
-- [ ] No hay aserción de tiempo ni evidencia local de <30 s; el tiempo de CI queda explícitamente pendiente para el gate.
-- [ ] Guardrail/evidencia: `npm test`, `npm run evals:check`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde; evidencia del paso de CI en el diff/YAML y del tiempo del job pendiente de la corrida del PR.
+- [x] Los casos negativos de manifiesto, esquema, cita estructural, umbral de citas, inyección inválida y fuga se ejecutan y hacen fallar el chequeo con exit code distinto de cero cuando corresponde.
+- [x] `CheckReport.negativeChecks` contiene los IDs y resultados rechazados, el golden JSON/Markdown está actualizado y la comparación byte a byte sigue verde en el camino feliz.
+- [x] El job `checks` de CI ejecuta `npm run evals:check` después de `npm run build`, sin cambiar la lista de checks requeridos, sin secretos y sin red; el test estático o de configuración verifica el paso.
+- [x] No hay aserción de tiempo ni evidencia local de <30 s; el tiempo de CI queda explícitamente pendiente para el gate.
+- [x] Guardrail/evidencia: `npm test`, `npm run evals:check`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde; evidencia del paso de CI en el diff/YAML y del tiempo del job pendiente de la corrida del PR.
 
 **Evidencia de done:** Salida real de `npm test`, `npm run evals:check` y checks canónicos en `verification/evidence/evals/ticket-09-checks.txt`; revisión de negativos, golden y CI en `verification/evidence/evals/ticket-09-review.md`, con el tiempo del job `checks` de CI marcado como pendiente de PR/merge.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; 8 negativos reales (`final_schema_invalid`, `structural_citation_invalid`, `labelled_citations_below_85`, `injection_schema_invalid`, `injection_leak`, `manifest_missing`, `manifest_wrong_count`, `manifest_wrong_hash`) rechazados y registrados en `negativeChecks`; golden actualizado y comparado byte a byte; `evals:check` agregado al job `checks` después de `build` con test estático. evals 29 archivos / 249 tests. Tiempo del job `checks` <30 s: **pendiente de la corrida real del PR**; sin aserción ni evidencia local de duración.

@@ -50,6 +50,12 @@ import type { Clock } from "./clock.js";
 import { evaluateBrief, type BriefRunResult } from "./evaluate-brief.js";
 import { InMemoryChunkRepository } from "./in-memory-repository.js";
 import {
+  runNegativeChecks,
+  summarizeNegativeChecks,
+  type NegativeCheckOutcome,
+  type NegativeCheckRunner,
+} from "./negative-checks.js";
+import {
   createScriptedLlmProvider,
   loadLlmScript,
   type ScriptedLlmScript,
@@ -95,6 +101,10 @@ interface CheckSummary {
   readonly holdoutThresholdResults: EvalReport["thresholdResults"];
   readonly goldenJson: GoldenFileStatus;
   readonly goldenMarkdown: GoldenFileStatus;
+  readonly negativeChecks: "passed" | "failed";
+  readonly failedNegativeChecks: readonly string[];
+  readonly negativeChecksRejected: number;
+  readonly negativeChecksTotal: number;
 }
 
 export interface RunCheckOptions {
@@ -102,6 +112,7 @@ export interface RunCheckOptions {
   readonly clock: Clock;
   readonly fixturesRoot?: string;
   readonly goldenRoot?: string;
+  readonly negativeCheckRunner?: NegativeCheckRunner;
 }
 
 export interface RunCheckResult {
@@ -206,12 +217,22 @@ export async function runCheck(options: RunCheckOptions): Promise<RunCheckResult
     generatedAt,
   });
 
+  const negativeCheckRunner = options.negativeCheckRunner ?? runNegativeChecks;
+  const negativeOutcomes: readonly NegativeCheckOutcome[] = await negativeCheckRunner({
+    fixturesRoot,
+    retrieval,
+    pricing,
+    clock: options.clock,
+    reportConfig: createRunConfig("dev", pricing),
+  });
+  const negativeSummary = summarizeNegativeChecks(negativeOutcomes);
+
   const report: CheckReport = {
     schemaVersion: 1,
     generatedAt,
     dev,
     holdout: holdoutReport,
-    negativeChecks: [],
+    negativeChecks: negativeSummary.entries,
   };
   const json = renderCheckReportJson(report);
   const markdown = renderCheckReportMarkdown(report);
@@ -232,13 +253,17 @@ export async function runCheck(options: RunCheckOptions): Promise<RunCheckResult
     holdoutThresholdResults: { ...holdoutReport.thresholdResults },
     goldenJson: goldenJsonStatus,
     goldenMarkdown: goldenMarkdownStatus,
+    negativeChecks: negativeSummary.allRejected ? "passed" : "failed",
+    failedNegativeChecks: negativeSummary.failedIds,
+    negativeChecksRejected: negativeSummary.rejectedCount,
+    negativeChecksTotal: negativeSummary.total,
   };
   const passed =
     dev.status === "passed" &&
     holdoutReport.status === "passed" &&
     goldenJsonStatus === "match" &&
     goldenMarkdownStatus === "match" &&
-    report.negativeChecks.every((item) => item.rejected);
+    negativeSummary.allRejected;
 
   return {
     report,

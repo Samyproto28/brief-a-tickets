@@ -4,12 +4,14 @@ import { repoRootPath } from "@brief-a-tickets/api/eval";
 import type { EvalReport } from "../report/index.js";
 import { CheckRunnerError, runCheck, type RunCheckResult } from "../runner/check-runner.js";
 import { createCheckClock, type Clock } from "../runner/clock.js";
+import type { NegativeCheckRunner } from "../runner/negative-checks.js";
 
 export interface CheckCliOptions {
   readonly repoRoot?: string;
   readonly fixturesRoot?: string;
   readonly goldenRoot?: string;
   readonly clock?: Clock;
+  readonly negativeCheckRunner?: NegativeCheckRunner;
   readonly stdout?: (text: string) => void;
   readonly stderr?: (text: string) => void;
 }
@@ -28,6 +30,9 @@ export async function runCheckCli(options: CheckCliOptions = {}): Promise<CheckC
       clock: options.clock ?? createCheckClock(),
       ...(options.fixturesRoot !== undefined ? { fixturesRoot: options.fixturesRoot } : {}),
       ...(options.goldenRoot !== undefined ? { goldenRoot: options.goldenRoot } : {}),
+      ...(options.negativeCheckRunner !== undefined
+        ? { negativeCheckRunner: options.negativeCheckRunner }
+        : {}),
     });
     writeStdout(formatSummary(result));
     return { exitCode: result.exitCode };
@@ -47,9 +52,18 @@ function formatSummary(result: RunCheckResult): string {
     `evals:check dev status=${summary.devStatus} ${formatThresholds(summary.devThresholdResults)}`,
     `evals:check holdout status=${summary.holdoutStatus} ${formatThresholds(summary.holdoutThresholdResults)}`,
     `evals:check golden json=${summary.goldenJson} markdown=${summary.goldenMarkdown}`,
+    formatNegativeChecks(summary),
     `evals:check result=${result.exitCode === 0 ? "passed" : "failed"}`,
   ];
   return `${lines.join("\n")}\n`;
+}
+
+function formatNegativeChecks(summary: RunCheckResult["summary"]): string {
+  const counts = `rejected=${summary.negativeChecksRejected}/${summary.negativeChecksTotal}`;
+  if (summary.negativeChecks === "passed") {
+    return `evals:check negative checks status=passed ${counts}`;
+  }
+  return `evals:check negative checks status=failed ${counts} failed=${summary.failedNegativeChecks.join(",")}`;
 }
 
 function formatThresholds(results: EvalReport["thresholdResults"]): string {

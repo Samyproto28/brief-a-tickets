@@ -298,3 +298,11 @@ None
 
 | ID | Rejected |
 | --- | --- |
+| final_schema_invalid | yes |
+| injection_leak | yes |
+| injection_schema_invalid | yes |
+| labelled_citations_below_85 | yes |
+| manifest_missing | yes |
+| manifest_wrong_count | yes |
+| manifest_wrong_hash | yes |
+| structural_citation_invalid | yes |

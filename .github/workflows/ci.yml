@@ -32,6 +32,7 @@ jobs:
       - run: npm run deadcode
       - run: npm test
       - run: npm run build
+      - run: npm run evals:check
 
   db-tests:
     runs-on: ubuntu-latest

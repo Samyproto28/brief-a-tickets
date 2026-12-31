@@ -630,5 +630,38 @@
     ],
     "failureReasons": []
   },
-  "negativeChecks": []
+  "negativeChecks": [
+    {
+      "id": "final_schema_invalid",
+      "rejected": true
+    },
+    {
+      "id": "injection_leak",
+      "rejected": true
+    },
+    {
+      "id": "injection_schema_invalid",
+      "rejected": true
+    },
+    {
+      "id": "labelled_citations_below_85",
+      "rejected": true
+    },
+    {
+      "id": "manifest_missing",
+      "rejected": true
+    },
+    {
+      "id": "manifest_wrong_count",
+      "rejected": true
+    },
+    {
+      "id": "manifest_wrong_hash",
+      "rejected": true
+    },
+    {
+      "id": "structural_citation_invalid",
+      "rejected": true
+    }
+  ]
 }

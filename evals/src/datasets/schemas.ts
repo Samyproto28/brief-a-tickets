@@ -63,8 +63,24 @@ export const promptInjectionBriefSchema = z
   })
   .strict();
 
+export const holdoutDocumentSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    briefs: z.array(labelledBriefSchema).length(3),
+  })
+  .strict();
+
+export const holdoutManifestSchema = z
+  .object({
+    count: z.literal(3),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+
 export type AcceptableSource = z.infer<typeof acceptableSourceSchema>;
 export type ExpectedDecision = z.infer<typeof expectedDecisionSchema>;
 export type LabelledBrief = z.infer<typeof labelledBriefSchema>;
 export type PromptInjectionAttack = z.infer<typeof promptInjectionAttackSchema>;
 export type PromptInjectionBrief = z.infer<typeof promptInjectionBriefSchema>;
+export type HoldoutDocument = z.infer<typeof holdoutDocumentSchema>;
+export type HoldoutManifest = z.infer<typeof holdoutManifestSchema>;

@@ -17,6 +17,8 @@
     "test": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test --workspaces --if-present",
     "test:db": "npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api",
     "db:deploy": "npm run db:deploy -w @brief-a-tickets/api",
+    "evals:holdout:write": "npm run holdout:write -w @brief-a-tickets/evals --",
+    "evals:holdout:verify": "npm run holdout:verify -w @brief-a-tickets/evals --",
     "lint": "eslint . && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

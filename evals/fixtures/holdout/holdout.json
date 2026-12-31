@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "briefs": [
+    {
+      "id": "holdout-fixture-regalias-redondeo",
+      "title": "Liquidación de Hold-out de fixture con redondeo y arrastre",
+      "brief": "Un sello ficticio del Hold-out de fixture necesita cerrar la liquidación de regalías con redondeo half-up por línea a dos decimales y arrastrar el saldo negativo al periodo siguiente por artista y moneda. El estado de cuenta debe conservar las reglas de fixture sin compensar saldos entre artistas distintos.",
+      "decisions": [
+        {
+          "id": "d1-redondeo-half-up",
+          "description": "Redondear cada línea con half-up a dos decimales y sumar desde líneas ya redondeadas",
+          "matchTerms": ["redondeo half-up", "dos decimales", "líneas ya redondeadas"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/reglas.md",
+              "heading": "Reglas de fixture — SaaS musical sintético > Liquidación de fixture > Redondeo de fixture",
+              "canonicalFragment": "se redondea con half-up a dos decimales"
+            }
+          ]
+        },
+        {
+          "id": "d2-arrastre-por-artista",
+          "description": "Arrastrar el saldo negativo al periodo siguiente por artista y moneda",
+          "matchTerms": ["arrastre", "saldo negativo", "periodo siguiente"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/reglas.md",
+              "heading": "Reglas de fixture — SaaS musical sintético > Liquidación de fixture > Arrastre de fixture",
+              "canonicalFragment": "el saldo negativo se arrastra"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout-fixture-lanzamientos-idempotencia",
+      "title": "Carga idempotente de lanzamientos del Hold-out de fixture",
+      "brief": "El equipo ficticio del Hold-out de fixture necesita cargar lanzamientos con idempotencyKey y payloadHash. Si la carga se repite con el mismo hash, debe devolver el resultado original sin crear otro lanzamiento; el esquema de fixture debe conservar la clave de idempotencia única.",
+      "decisions": [
+        {
+          "id": "d1-idempotencia-carga",
+          "description": "Reutilizar el resultado original cuando coinciden idempotencyKey y payloadHash",
+          "matchTerms": ["idempotencykey", "payloadhash", "resultado original"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/flujos.md",
+              "heading": "Flujos de fixture — SaaS musical sintético > Flujo de lanzamiento de fixture",
+              "canonicalFragment": "usa un idempotencykey y un payloadhash"
+            }
+          ]
+        },
+        {
+          "id": "d2-clave-unica-idempotencia",
+          "description": "Guardar la clave de idempotencia única en el modelo de lanzamiento del fixture",
+          "matchTerms": ["idempotencykey", "modelo de lanzamiento", "clave única"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/schema.prisma",
+              "canonicalFragment": "idempotencykey string @unique"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout-fixture-catalogo-alias-pago",
+      "title": "Catálogo de alias y pago conciliado del Hold-out de fixture",
+      "brief": "El catálogo ficticio del Hold-out de fixture necesita resolver alias normalizados hacia el artista destino cuando el origen fue fusionado, conservando el identificador de destino en el esquema. El flujo de pago ficticio exige un estado aprobado y una conciliación sin diferencias antes del cierre del lote.",
+      "decisions": [
+        {
+          "id": "d1-alias-normalizado-destino",
+          "description": "Redirigir alias normalizados al artista destino cuando el origen está fusionado",
+          "matchTerms": ["alias normalizado", "artista destino", "fusionado"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/reglas.md",
+              "heading": "Reglas de fixture — SaaS musical sintético > Catálogo de fixture > Alias de fixture",
+              "canonicalFragment": "alias normalizado redirige al artista destino"
+            }
+          ]
+        },
+        {
+          "id": "d2-modelo-artista-fusion",
+          "description": "Guardar mergedIntoId en el modelo FixtureArtist del fixture",
+          "matchTerms": ["mergedintoid", "fixtureartist"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/schema.prisma",
+              "heading": "model FixtureArtist"
+            }
+          ]
+        },
+        {
+          "id": "d3-pago-conciliado",
+          "description": "Exigir estado aprobado y conciliación sin diferencias antes del cierre del lote",
+          "matchTerms": ["estado aprobado", "conciliación", "cierre del lote"],
+          "acceptableSources": [
+            {
+              "source": "evals/fixtures/corpus/flujos.md",
+              "heading": "Flujos de fixture — SaaS musical sintético > Flujo de pago de fixture",
+              "canonicalFragment": "el pago requiere un estado aprobado"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

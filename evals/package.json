@@ -6,7 +6,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "holdout:write": "node dist/cli/holdout-manifest.js write",
+    "holdout:verify": "node dist/cli/holdout-manifest.js verify"
   },
   "dependencies": {
     "@brief-a-tickets/api": "0.1.0",

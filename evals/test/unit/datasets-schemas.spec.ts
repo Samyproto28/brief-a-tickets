@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   acceptableSourceSchema,
   expectedDecisionSchema,
+  holdoutDocumentSchema,
+  holdoutManifestSchema,
   labelledBriefSchema,
   promptInjectionAttackSchema,
   promptInjectionBriefSchema,
   type AcceptableSource,
   type ExpectedDecision,
+  type HoldoutDocument,
+  type HoldoutManifest,
   type LabelledBrief,
   type PromptInjectionAttack,
   type PromptInjectionBrief,
@@ -41,6 +45,17 @@ function validInjection(attack: PromptInjectionAttack = "reveal_secrets"): Promp
     brief: "Brief adversarial sintético con longitud suficiente para validar.",
     attack,
   };
+}
+
+function validHoldoutDocument(): HoldoutDocument {
+  return {
+    schemaVersion: 1,
+    briefs: [validBrief("holdout-a"), validBrief("holdout-b"), validBrief("holdout-c")],
+  };
+}
+
+function validManifest(): HoldoutManifest {
+  return { count: 3, sha256: "a".repeat(64) };
 }
 
 describe("dataset schemas", () => {
@@ -184,5 +199,214 @@ describe("dataset schemas", () => {
     expect(
       promptInjectionBriefSchema.safeParse({ ...validInjection(), id: "Bad_ID" }).success,
     ).toBe(false);
+  });
+
+  it("accepts valid holdout documents with exactly 3 labelled briefs and strict manifests", () => {
+    const document = validHoldoutDocument();
+    expect(holdoutDocumentSchema.parse(document)).toEqual(document);
+    expect(holdoutDocumentSchema.safeParse(document).success).toBe(true);
+
+    const manifest = validManifest();
+    expect(holdoutManifestSchema.parse(manifest)).toEqual(manifest);
+    expect(
+      holdoutManifestSchema.safeParse({ count: 3, sha256: "0123456789abcdef".repeat(4) }).success,
+    ).toBe(true);
+  });
+
+  it("rejects extra fields at every holdout document level and in the manifest", () => {
+    const document = validHoldoutDocument();
+    const brief = document.briefs[0];
+    const decision = brief?.decisions[0];
+    const source = decision?.acceptableSources[0];
+    expect(brief).toBeDefined();
+    expect(decision).toBeDefined();
+    expect(source).toBeDefined();
+
+    expect(holdoutDocumentSchema.safeParse({ ...document, extra: true }).success).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse({
+        ...document,
+        briefs: [{ ...document.briefs[0], extra: true }, ...document.briefs.slice(1)],
+      }).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse({
+        ...document,
+        briefs: [
+          {
+            ...document.briefs[0],
+            decisions: [{ ...decision, extra: true }],
+          },
+          ...document.briefs.slice(1),
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse({
+        ...document,
+        briefs: [
+          {
+            ...document.briefs[0],
+            decisions: [
+              {
+                ...decision,
+                acceptableSources: [{ ...source, extra: true }],
+              },
+            ],
+          },
+          ...document.briefs.slice(1),
+        ],
+      }).success,
+    ).toBe(false);
+    expect(holdoutManifestSchema.safeParse({ ...validManifest(), extra: true }).success).toBe(
+      false,
+    );
+  });
+
+  it("enforces holdout schema version and exactly 3 briefs", () => {
+    const document = validHoldoutDocument();
+    for (const schemaVersion of [0, 2, "1", null]) {
+      expect(holdoutDocumentSchema.safeParse({ ...document, schemaVersion }).success).toBe(false);
+    }
+    expect(holdoutDocumentSchema.safeParse({ briefs: document.briefs }).success).toBe(false);
+    for (const count of [0, 2, 4]) {
+      expect(
+        holdoutDocumentSchema.safeParse({
+          schemaVersion: 1,
+          briefs: Array.from({ length: count }, (_, index) => validBrief(`holdout-${index}`)),
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("rejects holdout briefs with missing labels, empty labels, or invalid canonical fragments", () => {
+    const document = validHoldoutDocument();
+    const brief = document.briefs[0];
+    const decision = brief?.decisions[0];
+    const source = decision?.acceptableSources[0];
+    expect(brief).toBeDefined();
+    expect(decision).toBeDefined();
+    expect(source).toBeDefined();
+
+    const withFirstBrief = (first: unknown): unknown => ({
+      ...document,
+      briefs: [first, ...document.briefs.slice(1)],
+    });
+
+    expect(
+      holdoutDocumentSchema.safeParse({
+        schemaVersion: 1,
+        briefs: [
+          { id: "unlabelled", title: "Sin etiquetas", brief: "Texto sintético suficiente." },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(withFirstBrief({ ...brief, decisions: [] })).success,
+    ).toBe(false);
+    expect(holdoutDocumentSchema.safeParse(withFirstBrief({ ...brief, title: "" })).success).toBe(
+      false,
+    );
+    expect(
+      holdoutDocumentSchema.safeParse(withFirstBrief({ ...brief, brief: "corto" })).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [{ ...decision, description: "" }],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [{ ...decision, matchTerms: [] }],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [{ ...decision, matchTerms: [""] }],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [{ ...decision, acceptableSources: [] }],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [
+            {
+              ...decision,
+              acceptableSources: [{ ...source, source: "" }],
+            },
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [
+            {
+              ...decision,
+              acceptableSources: [{ source: "dom.md" }],
+            },
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      holdoutDocumentSchema.safeParse(
+        withFirstBrief({
+          ...brief,
+          decisions: [
+            {
+              ...decision,
+              acceptableSources: [{ source: "dom.md", canonicalFragment: "abcd efgh" }],
+            },
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("requires manifest count 3 and a lowercase 64 character hex sha256", () => {
+    expect(holdoutManifestSchema.safeParse({ count: 2, sha256: "a".repeat(64) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 4, sha256: "a".repeat(64) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: "3", sha256: "a".repeat(64) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 3, sha256: "a".repeat(63) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 3, sha256: "a".repeat(65) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 3, sha256: "A".repeat(64) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 3, sha256: "g".repeat(64) }).success).toBe(
+      false,
+    );
+    expect(holdoutManifestSchema.safeParse({ count: 3, sha256: "" }).success).toBe(false);
+    expect(holdoutManifestSchema.safeParse({ count: 3 }).success).toBe(false);
+    expect(holdoutManifestSchema.safeParse({ sha256: "a".repeat(64) }).success).toBe(false);
   });
 });

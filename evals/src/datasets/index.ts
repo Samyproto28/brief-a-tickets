@@ -1,11 +1,15 @@
 export {
   acceptableSourceSchema,
   expectedDecisionSchema,
+  holdoutDocumentSchema,
+  holdoutManifestSchema,
   labelledBriefSchema,
   promptInjectionAttackSchema,
   promptInjectionBriefSchema,
   type AcceptableSource,
   type ExpectedDecision,
+  type HoldoutDocument,
+  type HoldoutManifest,
   type LabelledBrief,
   type PromptInjectionAttack,
   type PromptInjectionBrief,
@@ -19,3 +23,12 @@ export {
   type DatasetValidationCode,
   type LoadDatasetOptions,
 } from "./load-briefs.js";
+export {
+  HOLDOUT_BRIEF_COUNT,
+  HoldoutValidationError,
+  verifyHoldoutFiles,
+  writeHoldoutManifest,
+  type HoldoutValidationCode,
+  type VerifyHoldoutFilesOptions,
+  type WriteHoldoutManifestOptions,
+} from "./holdout.js";

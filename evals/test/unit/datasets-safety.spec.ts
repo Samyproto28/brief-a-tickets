@@ -20,6 +20,7 @@ const SYNTHETIC_DATA_DIRECTORIES = [
   path.join(fixturesDirPath(), "corpus"),
   path.join(fixturesDirPath(), "briefs"),
   path.join(fixturesDirPath(), "prompt-injection"),
+  path.join(fixturesDirPath(), "holdout"),
   defaultCorpusSourceDir(),
 ] as const;
 

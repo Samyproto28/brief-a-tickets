@@ -19,12 +19,14 @@ export interface CitationIssue {
   readonly code: CitationIssueCode;
 }
 
+export type CitationChunk = Pick<RetrievedChunk, "chunkId" | "content">;
+
 export type CitationVerification =
   { readonly ok: true } | { readonly ok: false; readonly issues: readonly CitationIssue[] };
 
 export function verifyCitations(
   tickets: readonly Ticket[],
-  chunks: readonly RetrievedChunk[],
+  chunks: readonly CitationChunk[],
 ): CitationVerification {
   const normalizedContentByChunkId = new Map<string, string>();
   for (const chunk of chunks) {

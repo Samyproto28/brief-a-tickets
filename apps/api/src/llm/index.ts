@@ -3,9 +3,14 @@ export {
   type LlmProvider,
   type LlmRequest,
   type LlmResult,
+  type LlmUsage,
   type PromptMessage,
 } from "./llm.provider.js";
-export { FakeLlmProvider } from "./fake-llm.provider.js";
+export {
+  FakeLlmProvider,
+  type FakeLlmProviderOptions,
+  type FakeLlmRespondContext,
+} from "./fake-llm.provider.js";
 export {
   OpenRouterLlmProvider,
   type LlmFetch,

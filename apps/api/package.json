@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "main": "dist/main.js",
+  "exports": {
+    "./eval": {
+      "types": "./dist/eval.d.ts",
+      "import": "./dist/eval.js",
+      "default": "./dist/eval.js"
+    }
+  },
   "scripts": {
     "dev": "node ../../scripts/prisma.mjs generate && tsx watch src/main.ts",
     "build": "node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json",

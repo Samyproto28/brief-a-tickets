@@ -8,7 +8,11 @@ import {
   type EmbeddingsProvider,
   type LocalEmbeddingModelLoader,
 } from "./embeddings/index.js";
-import { GenerationService, GenerationsController } from "./generation/index.js";
+import {
+  GenerationPipeline,
+  GenerationService,
+  GenerationsController,
+} from "./generation/index.js";
 import { HealthController } from "./health/health.controller.js";
 import { HealthService } from "./health/health.service.js";
 import { AdminIngestController } from "./ingestion/admin-ingest.controller.js";
@@ -81,13 +85,22 @@ export class AppModule {
             appConfig: AppConfig,
             embeddings: EmbeddingsProvider,
             repository: DocumentChunkRepository,
-          ) => new RetrievalService(embeddings, repository, appConfig),
+          ) => new RetrievalService(embeddings, repository, appConfig.retrieval.topK),
           inject: [APP_CONFIG, EMBEDDINGS_PROVIDER, DocumentChunkRepository],
         },
         {
           provide: GenerationService,
           useFactory: (appConfig: AppConfig, llm: LlmProvider, retrieval: RetrievalService) =>
-            new GenerationService(appConfig, llm, retrieval),
+            new GenerationService(
+              appConfig,
+              new GenerationPipeline({
+                llm,
+                retrieval,
+                model: appConfig.llm.model,
+                maxTickets: appConfig.generation.maxTickets,
+                maxOutputTokens: appConfig.llm.maxOutputTokens,
+              }),
+            ),
           inject: [APP_CONFIG, LLM_PROVIDER, RetrievalService],
         },
       ],

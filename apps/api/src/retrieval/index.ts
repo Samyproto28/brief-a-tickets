@@ -1,6 +1,10 @@
 export {
-  DocumentChunkRepository,
+  type ChunkRepository,
+  type ChunkSearchRepository,
+  type ChunkWriteRepository,
   type PersistableChunk,
   type RetrievedChunk,
-} from "./document-chunk.repository.js";
+  type SourceChunkGroup,
+} from "./chunk-repository.js";
+export { DocumentChunkRepository } from "./document-chunk.repository.js";
 export { RetrievalService } from "./retrieval.service.js";

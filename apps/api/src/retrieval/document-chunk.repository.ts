@@ -1,23 +1,14 @@
-import { Prisma } from "@prisma/client";
-import { LazyPrisma } from "../database/index.js";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { isValidEmbeddingVector } from "../embeddings/embedding-vector.js";
-import type { ChunkDraft } from "../ingestion/chunker.js";
+import type {
+  ChunkRepository,
+  PersistableChunk,
+  RetrievedChunk,
+  SourceChunkGroup,
+} from "./chunk-repository.js";
 
-export interface PersistableChunk extends ChunkDraft {
-  readonly embedding: readonly number[];
-}
-
-export interface SourceChunkGroup {
-  readonly source: string;
-  readonly chunks: readonly PersistableChunk[];
-}
-
-export interface RetrievedChunk {
-  readonly chunkId: string;
-  readonly source: string;
-  readonly heading: string;
-  readonly content: string;
-  readonly distance: number;
+interface PrismaClientProvider {
+  getClient(): PrismaClient;
 }
 
 const INVALID_EMBEDDING_ERROR = "Invalid embedding vector";
@@ -44,8 +35,8 @@ interface PreparedGroup {
   readonly chunks: readonly PreparedChunk[];
 }
 
-export class DocumentChunkRepository {
-  constructor(private readonly database: LazyPrisma) {}
+export class DocumentChunkRepository implements ChunkRepository {
+  constructor(private readonly database: PrismaClientProvider) {}
 
   async replaceSource(source: string, chunks: readonly PersistableChunk[]): Promise<number> {
     const prepared = chunks.map((chunk) => prepareChunk(chunk));

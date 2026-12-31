@@ -2,8 +2,15 @@ import { ProviderError } from "../providers/provider-error.js";
 import type { RetrievedChunk } from "../retrieval/index.js";
 import type { LlmProvider, LlmRequest, LlmResult } from "./llm.provider.js";
 
-interface FakeLlmProviderOptions {
-  readonly respond?: (request: LlmRequest) => string | Promise<string>;
+export interface FakeLlmRespondContext {
+  readonly callIndex: number;
+}
+
+export interface FakeLlmProviderOptions {
+  readonly respond?: (
+    request: LlmRequest,
+    context: FakeLlmRespondContext,
+  ) => string | LlmResult | Promise<string | LlmResult>;
   readonly maxTickets?: number;
 }
 
@@ -12,8 +19,9 @@ const MAX_QUOTE_LENGTH = 80;
 const DEFAULT_MAX_TICKETS = 8;
 
 export class FakeLlmProvider implements LlmProvider {
-  private readonly respond: ((request: LlmRequest) => string | Promise<string>) | undefined;
+  private readonly respond: FakeLlmProviderOptions["respond"];
   private readonly maxTickets: number;
+  private callCount = 0;
 
   constructor(options: FakeLlmProviderOptions = {}) {
     this.respond = options.respond;
@@ -21,9 +29,10 @@ export class FakeLlmProvider implements LlmProvider {
   }
 
   async generate(request: LlmRequest): Promise<LlmResult> {
+    this.callCount += 1;
     if (this.respond !== undefined) {
-      const text = await this.respond(request);
-      return { text };
+      const response = await this.respond(request, { callIndex: this.callCount });
+      return typeof response === "string" ? { text: response } : response;
     }
 
     return { text: buildDefaultResponse(request, this.maxTickets) };

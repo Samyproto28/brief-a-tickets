@@ -1,42 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseConfig, type AppConfig } from "../../src/config/index.js";
-import { LazyPrisma } from "../../src/database/index.js";
 import {
   EMBEDDING_DIMENSION,
   ProviderError,
   type EmbeddingsProvider,
 } from "../../src/embeddings/index.js";
 import {
-  DocumentChunkRepository,
   RetrievalService,
+  type ChunkSearchRepository,
   type RetrievedChunk,
 } from "../../src/retrieval/index.js";
 
-const UNREACHABLE_DATABASE_URL =
-  "postgresql://retrieval_unit:retrieval_unit@127.0.0.1:1/brief_a_tickets";
 const QUERY_TEXT = "liquidación de regalías del lanzamiento";
-
-function testConfig(overrides: Record<string, string | undefined> = {}): AppConfig {
-  return parseConfig({
-    APP_ENV: "test",
-    LLM_PROVIDER: "fake",
-    EMBEDDINGS_PROVIDER: "fake",
-    WEB_ORIGIN: "http://localhost:3000",
-    TOP_K: "7",
-    DATABASE_URL: UNREACHABLE_DATABASE_URL,
-    DIRECT_URL: UNREACHABLE_DATABASE_URL,
-    ...overrides,
-  });
-}
 
 function unitVector(axis = 0): readonly number[] {
   return Array.from({ length: EMBEDDING_DIMENSION }, (_value, index) => (index === axis ? 1 : 0));
-}
-
-class NoDatabaseLazyPrisma extends LazyPrisma {
-  override getClient(): never {
-    throw new Error("database should not be called");
-  }
 }
 
 interface SearchCall {
@@ -44,15 +21,11 @@ interface SearchCall {
   readonly topK: number;
 }
 
-class RecordingRepository extends DocumentChunkRepository {
+class RecordingRepository implements ChunkSearchRepository {
   readonly calls: SearchCall[] = [];
   result: readonly RetrievedChunk[] = [];
 
-  constructor() {
-    super(new NoDatabaseLazyPrisma(testConfig()));
-  }
-
-  override async searchByEmbedding(
+  async searchByEmbedding(
     embedding: readonly number[],
     topK: number,
   ): Promise<readonly RetrievedChunk[]> {
@@ -108,17 +81,15 @@ async function rejectedError(action: () => Promise<unknown>): Promise<unknown> {
 }
 
 describe("RetrievalService", () => {
-  it("embeds the query once with the exact text, passes the embedding and configured TOP_K, and returns repository chunks in order", async () => {
-    const config = testConfig({ TOP_K: "7" });
+  it("embeds the query once with the exact text, passes the embedding and explicit topK, and returns repository chunks in order", async () => {
     const embeddings = new RecordingEmbeddingsProvider();
     embeddings.vector = unitVector(1);
     const repository = new RecordingRepository();
     repository.result = REPOSITORY_RESULTS;
-    const service = new RetrievalService(embeddings, repository, config);
+    const service = new RetrievalService(embeddings, repository, 7);
 
     const results = await service.retrieve(QUERY_TEXT);
 
-    expect(config.retrieval.topK).toBe(7);
     expect(embeddings.queryCalls).toEqual([QUERY_TEXT]);
     expect(embeddings.embedDocumentsCalls).toBe(0);
     expect(repository.calls).toHaveLength(1);
@@ -133,7 +104,7 @@ describe("RetrievalService", () => {
     const embeddings = new RecordingEmbeddingsProvider();
     const repository = new RecordingRepository();
     repository.result = [];
-    const service = new RetrievalService(embeddings, repository, testConfig({ TOP_K: "4" }));
+    const service = new RetrievalService(embeddings, repository, 4);
 
     await expect(service.retrieve(QUERY_TEXT)).resolves.toEqual([]);
     expect(embeddings.queryCalls).toEqual([QUERY_TEXT]);
@@ -148,7 +119,7 @@ describe("RetrievalService", () => {
     const failure = new ProviderError("timeout");
     embeddings.queryError = failure;
     const repository = new RecordingRepository();
-    const service = new RetrievalService(embeddings, repository, testConfig());
+    const service = new RetrievalService(embeddings, repository, 5);
     const consoleSpies = [
       vi.spyOn(console, "log").mockImplementation(() => undefined),
       vi.spyOn(console, "info").mockImplementation(() => undefined),

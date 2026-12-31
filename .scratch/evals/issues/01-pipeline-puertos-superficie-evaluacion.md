@@ -4,12 +4,14 @@
 
 **Blocked by:** None (can start immediately).
 
-Status: ready-for-agent
+Status: done
 
-- [ ] El pipeline puro con observador opcional mantiene sin observador exactamente la respuesta, la reparación máxima 1, los errores tipados y los logs actuales; con observador emite solo intento, disparador, validez de esquema, validez estructural de citas, aceptación y códigos/booleanos saneados.
-- [ ] `IngestionService` recibe `ChunkWriteRepository` y `ChunkerOptions`; `RetrievalService` recibe `ChunkSearchRepository` y `topK` numérico; `DocumentChunkRepository` implementa `ChunkRepository`; el verificador de citas acepta `CitationChunk`.
-- [ ] La entrada pública de evaluación de la API expone los símbolos acordados en la arquitectura por `exports` declarados, incluida la fábrica de repositorio de evaluación con cierre y los defaults/rutas, sin imports profundos ni bootstrap Nest.
-- [ ] `FakeLlmProvider` admite respuestas con `usage` e índice de llamada de forma retrocompatible.
-- [ ] Guardrail/evidencia: `npm test` y `npm run db:deploy && npm run test:db` con tests nuevos de pipeline/observer, puertos, repositorio de evaluación, verificador y proveedor falso, más `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
+- [x] El pipeline puro con observador opcional mantiene sin observador exactamente la respuesta, la reparación máxima 1, los errores tipados y los logs actuales; con observador emite solo intento, disparador, validez de esquema, validez estructural de citas, aceptación y códigos/booleanos saneados.
+- [x] `IngestionService` recibe `ChunkWriteRepository` y `ChunkerOptions`; `RetrievalService` recibe `ChunkSearchRepository` y `topK` numérico; `DocumentChunkRepository` implementa `ChunkRepository`; el verificador de citas acepta `CitationChunk`.
+- [x] La entrada pública de evaluación de la API expone los símbolos acordados en la arquitectura por `exports` declarados, incluida la fábrica de repositorio de evaluación con cierre y los defaults/rutas, sin imports profundos ni bootstrap Nest.
+- [x] `FakeLlmProvider` admite respuestas con `usage` e índice de llamada de forma retrocompatible.
+- [x] Guardrail/evidencia: `npm test` y `npm run db:deploy && npm run test:db` con tests nuevos de pipeline/observer, puertos, repositorio de evaluación, verificador y proveedor falso, más `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` en verde.
 
 **Evidencia de done:** Salida real de `npm test`, `npm run db:deploy && npm run test:db`, `npm run typecheck`, `npm run lint`, `npm run boundaries`, `npm run deadcode` y `npm run build` guardada en `verification/evidence/evals/ticket-01-checks.txt`; revisión contra `.scratch/evals/architecture.md` en `verification/evidence/evals/ticket-01-review.md`.
+
+**Nota de cierre (2026-12-31):** implementado y verificado en `slice/evals`; `db:deploy` exit 0 y `test:db` 8 archivos / 130 tests exit 0 sobre PostgreSQL 18.7 + pgvector 0.8.1 local; checks herméticos exit 0. `declaration: true` agregado a `apps/api/tsconfig.build.json` para emitir `dist/eval.d.ts`.

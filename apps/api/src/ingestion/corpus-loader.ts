@@ -3,7 +3,7 @@ import path from "node:path";
 import { TextDecoder } from "node:util";
 import { resolveRepoPaths } from "./corpus-paths.js";
 
-interface CorpusDocument {
+export interface CorpusDocument {
   readonly source: string;
   readonly content: string;
 }

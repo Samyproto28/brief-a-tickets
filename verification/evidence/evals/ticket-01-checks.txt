@@ -1,0 +1,248 @@
+# Ticket 01 — evidencia de checks canónicos
+
+Fecha: 2026-12-31
+Rama: slice/evals
+Base HEAD pre-commit: f83fe7ed29aa01a867f9437e6cf4ce40560f1b91
+Estado del árbol: cambios sin commitear sobre el base; el lead revisa, verifica y commitea.
+Alcance: pipeline de generación puro + observer opcional, puertos de repositorio de chunks, CitationChunk, fábrica createEvaluationRepository, helpers de rutas del repo, GENERATION_DEFAULTS, FakeLlmProvider retrocompatible, superficie pública apps/api/src/eval.ts y export ./eval, tests herméticos y test de DB nuevo para la fábrica.
+Entorno: sin red, sin proveedores reales, sin claves reales y sin base de datos. `DATABASE_URL` no está exportado en la shell y `pg_isready` no está instalado; `.env` local existe y no se inspeccionó ni se imprimió. No se ejecutó `npm run db:deploy` ni `npm run test:db` porque requieren PostgreSQL/pgvector y el entorno no tiene DB local; los tests de DB se compilan con typecheck y quedan para CI job `db-tests` o una DB local. No se creó `.sealed/holdout.json`. No se tocó `.env*`, `.audit/`, `scripts/w2-deploy-wizard.sh`, `.gitleaks*` ni estados de issues.
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 51ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+   Start at  15:40:00
+   Duration  10.82s (tests 49%, import 37%, setup 7%, transform 5%, worker 1%)
+
+    Isolate  30 workers spawned · ~334ms startup each (spawn + environment, per file)
+             at least ~1.10s faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  15:40:11
+   Duration  191ms (import 48%, transform 28%, tests 18%, worker 6%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 55ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (145 modules, 505 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 52ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 34ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 451ms
+  Running TypeScript ...
+  Finished TypeScript in 2.1s ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 241ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ ls apps/api/dist/eval.js apps/api/dist/eval.d.ts
+apps/api/dist/eval.d.ts
+apps/api/dist/eval.js
+exit code: 0
+
+$ node --input-type=module -e "const m = await import(\"@brief-a-tickets/api/eval\"); console.log(Object.keys(m).sort().join(\",\")); console.log(\"count=\" + Object.keys(m).length);"
+CorpusLoadError,EMBEDDING_DIMENSION,FakeEmbeddingsProvider,FakeLlmProvider,GENERATION_DEFAULTS,GenerationPipeline,GenerationPipelineError,IngestionService,LOCAL_EMBEDDING_MODEL,LOCAL_EMBEDDING_REVISION,LazyLocalModelLoader,LocalEmbeddingsProvider,OpenRouterLlmProvider,PROMPT_VERSION,ProviderError,RetrievalService,buildGenerationPrompt,chunkDocument,createEvaluationRepository,createTransformersRuntimeFactory,defaultCorpusSourceDir,loadCorpus,localEmbeddingModelCacheDir,normalizeWhitespace,repoRootPath,resolveCorpusSourceDir,resolveRepoPath,verifyCitations,verifyLocalModelCache
+count=29
+exit code: 0
+
+$ git diff --check
+exit code: 0
+
+
+## PostgreSQL local (lead, 2026-12-31)
+Entorno: PostgreSQL 18.7 + pgvector 0.8.1 en 127.0.0.1:55432, base descartable brief_a_tickets_evals; DATABASE_URL/DIRECT_URL exportadas por entorno.
+
+$ npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_evals", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+db_deploy_exit=0
+
+$ npm run test:db
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 50ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  8 passed (8)
+      Tests  130 passed (130)
+   Start at  15:43:06
+   Duration  37.48s (tests 94%, import 5%)
+
+test_db_exit=0

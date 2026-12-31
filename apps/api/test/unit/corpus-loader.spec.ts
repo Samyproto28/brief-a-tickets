@@ -7,7 +7,10 @@ import {
   CorpusLoadError,
   defaultCorpusSourceDir,
   loadCorpus,
+  repoRootPath,
   resolveCorpusSourceDir,
+  resolveRepoPath,
+  type CorpusDocument,
   type CorpusLoadFailureReason,
 } from "../../src/ingestion/index.js";
 import { resolveRepoPaths } from "../../src/ingestion/corpus-paths.js";
@@ -65,6 +68,37 @@ describe("corpus path resolution", () => {
       repoRoot: "/workspace/repo",
     });
     expect(fromDist).toEqual(fromSrc);
+  });
+
+  it("exports repoRootPath and resolveRepoPath anchored to the repo root regardless of cwd", () => {
+    expect(repoRootPath()).toBe(REPO_ROOT);
+    expect(resolveRepoPath("corpus/music-saas")).toBe(path.join(REPO_ROOT, "corpus", "music-saas"));
+    expect(resolveRepoPath("evals/../evals/briefs")).toBe(path.join(REPO_ROOT, "evals", "briefs"));
+
+    const absolute = path.join(tmpdir(), "absolute-repo-target");
+    expect(resolveRepoPath(absolute)).toBe(path.resolve(absolute));
+
+    const tempDir = makeTempDir();
+    const originalCwd = process.cwd();
+    try {
+      process.chdir(tempDir);
+      expect(resolveRepoPath("corpus/music-saas")).toBe(
+        path.join(REPO_ROOT, "corpus", "music-saas"),
+      );
+    } finally {
+      process.chdir(originalCwd);
+    }
+
+    expect(() => resolveRepoPath("   ")).toThrow(RangeError);
+    expect(() => resolveRepoPath("bad\0path")).toThrow(RangeError);
+  });
+
+  it("keeps CorpusDocument typed for loader consumers", async () => {
+    const documents: readonly CorpusDocument[] = await loadCorpus(
+      resolveRepoPath("corpus/music-saas"),
+    );
+    expect(documents.length).toBeGreaterThan(0);
+    expect(Object.keys(documents[0] ?? {}).sort()).toEqual(["content", "source"]);
   });
 
   it("resolves the default Corpus and relative sources against the repo root regardless of cwd", () => {

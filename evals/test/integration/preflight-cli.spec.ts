@@ -77,6 +77,7 @@ function makeOptions(options: Partial<PreflightCliOptions> = {}): {
       repoRoot: REPO_ROOT,
       stdout: stdout.write,
       stderr: stderr.write,
+      localModelVerifier: async () => undefined,
       ...options,
     },
   };
@@ -199,7 +200,7 @@ describe("evals:preflight CLI", () => {
     }
   });
 
-  it("accepts the dev set without requiring DB, provider or model dependencies", async () => {
+  it("accepts the dev set with an injected local model verifier and no DB or provider dependencies", async () => {
     const realReportsBefore = listIfExists(REAL_REPORTS_DIR);
     const sealedBefore = existsSync(SEALED_PATH);
     const { options, stdout, stderr } = makeOptions({
@@ -491,7 +492,70 @@ describe("evals:preflight CLI", () => {
     }
   });
 
-  it("declares the preflight package script and knip entry", () => {
+  it("invokes the local model verifier and maps failures to a sanitized preflight error", async () => {
+    const sentinel = makeSentinel("verifier-secret");
+    let verifierCalls = 0;
+    const realReportsBefore = listIfExists(REAL_REPORTS_DIR);
+    const sealedBefore = existsSync(SEALED_PATH);
+    const { options, stdout, stderr } = makeOptions({
+      argv: ["--set", "dev", "--max-budget-usd", "1.00"],
+      localModelVerifier: async () => {
+        verifierCalls += 1;
+        throw new Error(`local model failed ${sentinel}`);
+      },
+    });
+
+    const result = await runPreflightCli(options);
+
+    expect(result.exitCode).toBe(1);
+    expect(verifierCalls).toBe(1);
+    expect(stdout.text()).toBe("");
+    expect(stderr.text()).toBe(
+      "evals:preflight error [local_model_preflight_failed]: Local embedding model preflight failed\n",
+    );
+    expect(stderr.text()).not.toContain(sentinel);
+    expect(stderr.text()).not.toContain(DB_URL);
+    expect(stderr.text()).not.toContain(DB_PASSWORD);
+    expect(stderr.text()).not.toContain(API_KEY);
+    expect(listIfExists(REAL_REPORTS_DIR)).toEqual(realReportsBefore);
+    expect(existsSync(SEALED_PATH)).toBe(sealedBefore);
+  });
+
+  it("skips local model verification with the strict --skip-local-model flag and rejects duplicates", async () => {
+    let verifierCalls = 0;
+    const skipped = makeOptions({
+      argv: ["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"],
+      localModelVerifier: async () => {
+        verifierCalls += 1;
+        throw new Error("must not run");
+      },
+    });
+
+    const skippedResult = await runPreflightCli(skipped.options);
+    expect(skippedResult.exitCode).toBe(0);
+    expect(verifierCalls).toBe(0);
+    expect(skipped.stdout.text()).toBe(
+      "evals:preflight ok set=dev tasks=13 labelled=10 injection=3\n",
+    );
+    expect(skipped.stderr.text()).toBe("");
+
+    const duplicate = makeOptions({
+      argv: [
+        "--skip-local-model",
+        "--skip-local-model",
+        "--set",
+        "dev",
+        "--max-budget-usd",
+        "1.00",
+      ],
+    });
+    const duplicateResult = await runPreflightCli(duplicate.options);
+    expect(duplicateResult.exitCode).toBe(1);
+    expect(duplicate.stdout.text()).toBe("");
+    expect(duplicate.stderr.text()).toBe("evals:preflight error [duplicate_flag]: Duplicate CLI flag\n");
+  });
+
+  it("declares the evals:preflight root script, preflight package script and knip entry", () => {
     const evalPackage = JSON.parse(
       readFileSync(path.join(REPO_ROOT, "evals", "package.json"), "utf8"),
     ) as { readonly scripts?: Record<string, string> };
@@ -505,6 +569,9 @@ describe("evals:preflight CLI", () => {
     };
 
     expect(evalPackage.scripts?.preflight).toBe("node dist/cli/preflight.js");
+    expect(rootPackage.scripts?.["evals:preflight"]).toBe(
+      "npm run preflight -w @brief-a-tickets/evals --",
+    );
     expect(rootPackage.scripts?.preflight).toBeUndefined();
     expect(knip.workspaces?.evals?.entry).toContain("src/cli/preflight.ts");
   });
@@ -589,6 +656,99 @@ describe("preflightRealEval", () => {
       labelledCount: 3,
       injectionCount: 3,
     });
+  });
+
+  it("validates args, pricing, datasets and holdout before invoking the local model verifier", async () => {
+    const sentinel = makeSentinel("order-verifier");
+    const freeArgs = makeArgs(["--set", "dev", "--max-budget-usd", "1.00"]);
+    const env = readRealEvalEnv({ model: DEFAULT_MODEL, env: defaultEnv() });
+    let verifierCalls = 0;
+    const verifier = async (): Promise<void> => {
+      verifierCalls += 1;
+      throw new Error(`verifier failed ${sentinel}`);
+    };
+
+    const badArgs = { ...freeArgs, set: "invalid" } as unknown as typeof freeArgs;
+    let invalidArgsError: unknown;
+    try {
+      await preflightRealEval({
+        args: badArgs,
+        env,
+        repoRoot: REPO_ROOT,
+        localModelVerifier: verifier,
+      });
+    } catch (error) {
+      invalidArgsError = error;
+    }
+    expectRuntimeError(invalidArgsError, "invalid_arguments");
+    expect(verifierCalls).toBe(0);
+
+    const mismatchEnv = readRealEvalEnv({ model: "test/other-model:free", env: defaultEnv() });
+    let pricingError: unknown;
+    try {
+      await preflightRealEval({
+        args: freeArgs,
+        env: mismatchEnv,
+        repoRoot: REPO_ROOT,
+        localModelVerifier: verifier,
+      });
+    } catch (error) {
+      pricingError = error;
+    }
+    expectRuntimeError(pricingError, "pricing_model_mismatch");
+    expect(verifierCalls).toBe(0);
+
+    let datasetError: unknown;
+    try {
+      await preflightRealEval({
+        args: freeArgs,
+        env,
+        repoRoot: path.join(makeTempDir(), sentinel),
+        localModelVerifier: verifier,
+      });
+    } catch (error) {
+      datasetError = error;
+    }
+    expectRuntimeError(datasetError, "dataset_invalid");
+    expect(verifierCalls).toBe(0);
+
+    const holdoutArgs = makeArgs([
+      "--set",
+      "holdout",
+      "--holdout",
+      path.join(makeTempDir(), sentinel),
+      "--max-budget-usd",
+      "1.00",
+    ]);
+    let holdoutError: unknown;
+    try {
+      await preflightRealEval({
+        args: holdoutArgs,
+        env,
+        repoRoot: REPO_ROOT,
+        holdoutManifestPath: FIXTURE_HOLDOUT_MANIFEST_PATH,
+        localModelVerifier: verifier,
+      });
+    } catch (error) {
+      holdoutError = error;
+    }
+    expectRuntimeError(holdoutError, "holdout_invalid");
+    expect(verifierCalls).toBe(0);
+
+    let verifierError: unknown;
+    try {
+      await preflightRealEval({
+        args: freeArgs,
+        env,
+        repoRoot: REPO_ROOT,
+        localModelVerifier: verifier,
+      });
+    } catch (error) {
+      verifierError = error;
+    }
+    const runtimeError = expectRuntimeError(verifierError, "local_model_preflight_failed");
+    expect(verifierCalls).toBe(1);
+    expect(runtimeError.message).not.toContain(sentinel);
   });
 });
 

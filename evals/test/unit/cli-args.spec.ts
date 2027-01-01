@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RealArgsError,
   deriveChunkOverlap,
+  parsePreflightArgs,
   parseRealArgs,
   type RealArgsDefaults,
   type RealArgsErrorCode,
@@ -284,6 +285,67 @@ describe("parseRealArgs", () => {
       expect(text).not.toContain(sentinel);
       expect(text).not.toContain("SENTINEL");
     }
+  });
+});
+
+describe("parsePreflightArgs", () => {
+  it("parses the preflight-only skip-local-model flag alongside the strict real args", () => {
+    const withoutSkip = parsePreflightArgs(
+      ["--set", "dev", "--max-budget-usd", "1.00"],
+      DEFAULTS,
+    );
+    expect(withoutSkip).toEqual({
+      set: "dev",
+      holdoutPath: undefined,
+      chunkSize: 300,
+      topK: 3,
+      model: "test/default-model:free",
+      maxBudgetUsd: "1.000000000",
+      skipLocalModel: false,
+    });
+
+    const withSkip = parsePreflightArgs(
+      ["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"],
+      DEFAULTS,
+    );
+    expect(withSkip.skipLocalModel).toBe(true);
+    expect(withSkip.set).toBe("dev");
+    expect(() =>
+      parseRealArgs(["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"], DEFAULTS),
+    ).toThrow(RealArgsError);
+  });
+
+  it("rejects duplicate, unknown, valueless and positional skip-local-model forms", () => {
+    const expectPreflightError = (argv: readonly string[], code: RealArgsErrorCode): void => {
+      try {
+        parsePreflightArgs(argv, DEFAULTS);
+      } catch (error) {
+        expect(error).toBeInstanceOf(RealArgsError);
+        if (error instanceof RealArgsError) {
+          expect(error.code).toBe(code);
+          return;
+        }
+      }
+      throw new Error("Expected preflight args parsing to fail");
+    };
+
+    expectPreflightError(
+      ["--set", "dev", "--max-budget-usd", "1", "--skip-local-model", "--skip-local-model"],
+      "duplicate_flag",
+    );
+    expectPreflightError(
+      ["--set", "dev", "--max-budget-usd", "1", "--skip-local-model=true"],
+      "unknown_flag",
+    );
+    expectPreflightError(
+      ["--skip-local-model", "true", "--set", "dev", "--max-budget-usd", "1"],
+      "unexpected_positional",
+    );
+    expectPreflightError(["--skip-local-model", "--max-budget-usd", "1"], "missing_required_flag");
+    expectPreflightError(
+      ["--set", "holdout", "--skip-local-model", "--max-budget-usd", "1"],
+      "holdout_required",
+    );
   });
 });
 

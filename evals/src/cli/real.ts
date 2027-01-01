@@ -14,10 +14,14 @@ import {
   type LlmProvider,
   type OpenRouterLlmProviderOptions,
 } from "@brief-a-tickets/api/eval";
-import { RealEnvError, readRealEvalEnv, type RealEvalEnv } from "../config/real-env.js";
 import { createSystemClock, type Clock } from "../runner/clock.js";
 import { RealRuntimeError, runRealEval } from "../runner/real-runner.js";
-import { RealArgsError, parseRealArgs, type RealEvalArgs } from "./args.js";
+import { parseRealArgs } from "./args.js";
+import {
+  formatUnexpectedCliErrorLine,
+  parseCliInvocation,
+  type CliContext,
+} from "./cli-context.js";
 
 export interface RealCliOptions {
   readonly argv?: readonly string[];
@@ -33,45 +37,33 @@ export interface RealCliOptions {
   readonly reportsDir?: string;
   readonly corpusSourceDir?: string;
   readonly holdoutManifestPath?: string;
+  readonly readReportFile?: (filePath: string) => Promise<string>;
 }
 
 export interface RealCliResult {
   readonly exitCode: 0 | 1;
 }
 
-const UNEXPECTED_ERROR_LINE = "evals:real error [unexpected_failure]: Real eval failed\n";
+const CLI_CONTEXT: CliContext = {
+  label: "evals:real",
+  unexpectedMessage: "Real eval failed",
+};
 
 export async function runRealCli(options: RealCliOptions = {}): Promise<RealCliResult> {
   const writeStdout = options.stdout ?? ((text: string) => process.stdout.write(text));
   const writeStderr = options.stderr ?? ((text: string) => process.stderr.write(text));
 
-  let args: RealEvalArgs;
-  try {
-    args = parseRealArgs(options.argv ?? process.argv.slice(2), {
-      chunkSize: GENERATION_DEFAULTS.chunkSize,
-      topK: GENERATION_DEFAULTS.topK,
-      model: GENERATION_DEFAULTS.llmModel,
-    });
-  } catch (error) {
-    if (error instanceof RealArgsError) {
-      writeStderr(`evals:real error [${error.code}]: ${error.message}\n`);
-    } else {
-      writeStderr(UNEXPECTED_ERROR_LINE);
-    }
+  const invocation = parseCliInvocation({
+    argv: options.argv ?? process.argv.slice(2),
+    env: options.env ?? process.env,
+    parseArgs: parseRealArgs,
+    context: CLI_CONTEXT,
+    writeStderr,
+  });
+  if (invocation === null) {
     return { exitCode: 1 };
   }
-
-  let env: RealEvalEnv;
-  try {
-    env = readRealEvalEnv({ model: args.model, env: options.env ?? process.env });
-  } catch (error) {
-    if (error instanceof RealEnvError) {
-      writeStderr(`evals:real error [${error.code}]: ${error.message}\n`);
-    } else {
-      writeStderr(UNEXPECTED_ERROR_LINE);
-    }
-    return { exitCode: 1 };
-  }
+  const { args, env } = invocation;
 
   try {
     const result = await runRealEval({
@@ -104,13 +96,14 @@ export async function runRealCli(options: RealCliOptions = {}): Promise<RealCliR
         ? { corpusSourceDir: options.corpusSourceDir }
         : {}),
       ...(options.reportsDir !== undefined ? { reportsDir: options.reportsDir } : {}),
+      ...(options.readReportFile !== undefined ? { readReportFile: options.readReportFile } : {}),
       stdout: writeStdout,
       stderr: writeStderr,
     });
     return { exitCode: result.exitCode };
   } catch (error) {
     if (!(error instanceof RealRuntimeError)) {
-      writeStderr(UNEXPECTED_ERROR_LINE);
+      writeStderr(formatUnexpectedCliErrorLine(CLI_CONTEXT));
     }
     return { exitCode: 1 };
   }
@@ -131,7 +124,7 @@ function isMainModule(): boolean {
 
 if (isMainModule()) {
   void main().catch(() => {
-    process.stderr.write(UNEXPECTED_ERROR_LINE);
+    process.stderr.write(formatUnexpectedCliErrorLine(CLI_CONTEXT));
     process.exitCode = 1;
   });
 }

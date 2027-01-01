@@ -18,6 +18,10 @@ export interface RealArgsDefaults {
   readonly model: string;
 }
 
+export interface PreflightEvalArgs extends RealEvalArgs {
+  readonly skipLocalModel: boolean;
+}
+
 export type RealArgsErrorCode =
   | "invalid_argv"
   | "unknown_flag"
@@ -67,6 +71,7 @@ const FLAG_CHUNK_SIZE = "--chunk-size";
 const FLAG_TOP_K = "--top-k";
 const FLAG_MODEL = "--model";
 const FLAG_MAX_BUDGET_USD = "--max-budget-usd";
+const FLAG_SKIP_LOCAL_MODEL = "--skip-local-model";
 
 const KNOWN_FLAGS: ReadonlySet<string> = new Set([
   FLAG_SET,
@@ -80,6 +85,33 @@ const KNOWN_FLAGS: ReadonlySet<string> = new Set([
 const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const CONTROL_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 const POSITIVE_INTEGER_PATTERN = /^\d+$/;
+
+export function parsePreflightArgs(
+  argv: readonly string[],
+  defaults: RealArgsDefaults,
+): PreflightEvalArgs {
+  if (!Array.isArray(argv)) {
+    throw new RealArgsError("invalid_argv");
+  }
+
+  let skipLocalModel = false;
+  const remaining: string[] = [];
+  for (const token of argv) {
+    if (typeof token !== "string") {
+      throw new RealArgsError("invalid_argv");
+    }
+    if (token === FLAG_SKIP_LOCAL_MODEL) {
+      if (skipLocalModel) {
+        throw new RealArgsError("duplicate_flag");
+      }
+      skipLocalModel = true;
+      continue;
+    }
+    remaining.push(token);
+  }
+
+  return { ...parseRealArgs(remaining, defaults), skipLocalModel };
+}
 
 export function parseRealArgs(argv: readonly string[], defaults: RealArgsDefaults): RealEvalArgs {
   if (!Array.isArray(argv)) {

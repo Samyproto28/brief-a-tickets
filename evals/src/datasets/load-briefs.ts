@@ -124,7 +124,7 @@ async function readDatasetItems<T>(
   try {
     directoryStats = await stat(absoluteDirectory);
   } catch (error) {
-    throw new DatasetValidationError(statFailureCode(error));
+    throw new DatasetValidationError(directoryFailureCode(error));
   }
   if (!directoryStats.isDirectory()) {
     throw new DatasetValidationError("directory_not_directory");
@@ -201,17 +201,6 @@ function parseLabelledBrief(value: unknown): LabelledBrief | null {
 function parsePromptInjectionBrief(value: unknown): PromptInjectionBrief | null {
   const result = promptInjectionBriefSchema.safeParse(value);
   return result.success ? result.data : null;
-}
-
-function statFailureCode(error: unknown): DatasetValidationCode {
-  const code = fsErrorCode(error);
-  if (code === "ENOENT") {
-    return "directory_missing";
-  }
-  if (code === "ENOTDIR") {
-    return "directory_not_directory";
-  }
-  return "directory_unreadable";
 }
 
 function directoryFailureCode(error: unknown): DatasetValidationCode {

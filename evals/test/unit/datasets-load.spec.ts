@@ -161,33 +161,45 @@ describe("dataset loaders", () => {
     ]);
   });
 
-  it("rejects missing, non-directory, and unreadable directories without leaking paths", async () => {
+  it("maps both stat and readdir directory failures without leaking paths", async () => {
     const root = makeTempDir();
     const missingDir = path.join(root, "missing-sensitive-directory");
-    await expectDatasetError(
-      () => loadLabelledBriefs(labelledOptions(missingDir, 1)),
-      "directory_missing",
-      [root, missingDir, "missing-sensitive-directory"],
-    );
-
     const notDirectory = path.join(root, "not-a-directory-sensitive.json");
     writeFileSync(notDirectory, "CONTENT_SENTINEL_NOT_DIRECTORY");
-    await expectDatasetError(
-      () => loadLabelledBriefs(labelledOptions(notDirectory, 1)),
-      "directory_not_directory",
-      [root, notDirectory, "not-a-directory-sensitive.json", "CONTENT_SENTINEL_NOT_DIRECTORY"],
-    );
+
+    for (const load of [
+      (directory: string) => loadLabelledBriefs(labelledOptions(directory, 1)),
+      (directory: string) => loadPromptInjectionBriefs(labelledOptions(directory, 1)),
+    ]) {
+      await expectDatasetError(() => load(missingDir), "directory_missing", [
+        root,
+        missingDir,
+        "missing-sensitive-directory",
+      ]);
+      await expectDatasetError(() => load(notDirectory), "directory_not_directory", [
+        root,
+        notDirectory,
+        "not-a-directory-sensitive.json",
+        "CONTENT_SENTINEL_NOT_DIRECTORY",
+      ]);
+    }
 
     const blockedDir = path.join(root, "unreadable-directory-sentinel");
     mkdirSync(blockedDir);
     writeJson(blockedDir, "inside.json", makeBrief("inside-brief"));
     chmodSync(blockedDir, 0o000);
     try {
-      await expectDatasetError(
-        () => loadLabelledBriefs(labelledOptions(blockedDir, 1)),
-        "directory_unreadable",
-        [root, blockedDir, "unreadable-directory-sentinel", "inside-brief"],
-      );
+      for (const load of [
+        (directory: string) => loadLabelledBriefs(labelledOptions(directory, 1)),
+        (directory: string) => loadPromptInjectionBriefs(labelledOptions(directory, 1)),
+      ]) {
+        await expectDatasetError(() => load(blockedDir), "directory_unreadable", [
+          root,
+          blockedDir,
+          "unreadable-directory-sentinel",
+          "inside-brief",
+        ]);
+      }
     } finally {
       chmodSync(blockedDir, 0o700);
     }

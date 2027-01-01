@@ -348,6 +348,28 @@ describe("evals:preflight CLI", () => {
         }),
       },
       {
+        label: "whitespace title",
+        ...writeHoldoutCase((document) => {
+          const briefs = document.briefs as Array<Record<string, unknown>>;
+          if (briefs[0] !== undefined) {
+            briefs[0].title = " \t ";
+          }
+        }),
+      },
+      {
+        label: "whitespace decision label",
+        ...writeHoldoutCase((document) => {
+          const briefs = document.briefs as Array<{
+            readonly decisions: Array<Record<string, unknown>>;
+          }>;
+          const firstDecision = briefs[0]?.decisions[0];
+          if (firstDecision !== undefined) {
+            firstDecision.description = " \n ";
+            firstDecision.matchTerms = [" \t "];
+          }
+        }),
+      },
+      {
         label: "duplicate brief id",
         ...writeHoldoutCase((document) => {
           const briefs = document.briefs as Array<Record<string, unknown>>;

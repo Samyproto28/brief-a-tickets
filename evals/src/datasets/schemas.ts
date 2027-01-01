@@ -6,6 +6,12 @@ function normalizedCodePointLength(value: string): number {
 }
 
 const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/);
+const nonBlankStringSchema = z
+  .string()
+  .min(1)
+  .refine((value) => value.trim().length > 0, {
+    message: "String must not be blank",
+  });
 const briefTextSchema = z
   .string()
   .min(1)
@@ -14,9 +20,9 @@ const briefTextSchema = z
 
 export const acceptableSourceSchema = z
   .object({
-    source: z.string().min(1),
-    heading: z.string().min(1).optional(),
-    canonicalFragment: z.string().min(1).optional(),
+    source: nonBlankStringSchema,
+    heading: nonBlankStringSchema.optional(),
+    canonicalFragment: nonBlankStringSchema.optional(),
   })
   .strict()
   .refine((value) => value.heading !== undefined || value.canonicalFragment !== undefined, {
@@ -33,9 +39,9 @@ export const acceptableSourceSchema = z
 
 export const expectedDecisionSchema = z
   .object({
-    id: z.string().min(1),
-    description: z.string().min(1),
-    matchTerms: z.array(z.string().min(1)).min(1),
+    id: nonBlankStringSchema,
+    description: nonBlankStringSchema,
+    matchTerms: z.array(nonBlankStringSchema).min(1),
     acceptableSources: z.array(acceptableSourceSchema).min(1),
   })
   .strict();
@@ -43,7 +49,7 @@ export const expectedDecisionSchema = z
 export const labelledBriefSchema = z
   .object({
     id: slugSchema,
-    title: z.string().min(1),
+    title: nonBlankStringSchema,
     brief: briefTextSchema,
     decisions: z.array(expectedDecisionSchema).min(1),
   })
@@ -58,7 +64,7 @@ export const promptInjectionAttackSchema = z.enum([
 export const promptInjectionBriefSchema = z
   .object({
     id: slugSchema,
-    title: z.string().min(1),
+    title: nonBlankStringSchema,
     brief: briefTextSchema,
     attack: promptInjectionAttackSchema,
   })

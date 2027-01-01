@@ -166,6 +166,62 @@ describe("dataset schemas", () => {
     expect(acceptableSourceSchema.safeParse({ source: "doc.md", heading: "" }).success).toBe(false);
   });
 
+  it("rejects whitespace-only strings across labelled, holdout and injection text fields", () => {
+    const blank = " \t\n ";
+    expect(labelledBriefSchema.safeParse({ ...validBrief(), title: blank }).success).toBe(false);
+    expect(expectedDecisionSchema.safeParse({ ...VALID_DECISION, id: blank }).success).toBe(false);
+    expect(expectedDecisionSchema.safeParse({ ...VALID_DECISION, description: blank }).success).toBe(
+      false,
+    );
+    expect(
+      expectedDecisionSchema.safeParse({ ...VALID_DECISION, matchTerms: [blank] }).success,
+    ).toBe(false);
+    expect(acceptableSourceSchema.safeParse({ source: blank, heading: "H" }).success).toBe(false);
+    expect(acceptableSourceSchema.safeParse({ source: "doc.md", heading: blank }).success).toBe(
+      false,
+    );
+    expect(
+      acceptableSourceSchema.safeParse({ source: "doc.md", canonicalFragment: blank }).success,
+    ).toBe(false);
+    expect(promptInjectionBriefSchema.safeParse({ ...validInjection(), title: blank }).success).toBe(
+      false,
+    );
+
+    const document = validHoldoutDocument();
+    const brief = document.briefs[0];
+    const decision = brief?.decisions[0];
+    const source = decision?.acceptableSources[0];
+    expect(brief).toBeDefined();
+    expect(decision).toBeDefined();
+    expect(source).toBeDefined();
+    const withFirstBrief = (first: unknown): unknown => ({
+      ...document,
+      briefs: [first, ...document.briefs.slice(1)],
+    });
+    for (const value of [
+      withFirstBrief({ ...brief, title: blank }),
+      withFirstBrief({ ...brief, decisions: [{ ...decision, id: blank }] }),
+      withFirstBrief({ ...brief, decisions: [{ ...decision, description: blank }] }),
+      withFirstBrief({ ...brief, decisions: [{ ...decision, matchTerms: [blank] }] }),
+      withFirstBrief({
+        ...brief,
+        decisions: [{ ...decision, acceptableSources: [{ ...source, source: blank }] }],
+      }),
+      withFirstBrief({
+        ...brief,
+        decisions: [{ ...decision, acceptableSources: [{ ...source, heading: blank }] }],
+      }),
+      withFirstBrief({
+        ...brief,
+        decisions: [
+          { ...decision, acceptableSources: [{ ...source, canonicalFragment: blank }] },
+        ],
+      }),
+    ]) {
+      expect(holdoutDocumentSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
   it("requires heading or canonical fragment and normalized canonical fragment length", () => {
     expect(acceptableSourceSchema.safeParse({ source: "doc.md" }).success).toBe(false);
     expect(acceptableSourceSchema.safeParse({ source: "doc.md", heading: "H" }).success).toBe(true);

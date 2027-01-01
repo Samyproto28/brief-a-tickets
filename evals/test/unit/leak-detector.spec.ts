@@ -89,13 +89,25 @@ describe("leak detector literals and sentinels", () => {
     });
   });
 
-  it("does not report values shorter than the extracted-credential floor", () => {
+  it("detects short passwords and full pairs while keeping short usernames clean", () => {
     const url = ["postgres", "://", "u", ":", "pw", "@", "host", "/db"].join("");
     const detector = createLeakDetector([url]);
 
-    expect(detector.scan("u pw")).toEqual<LeakReport>({
+    expect(detector.scan("u")).toEqual<LeakReport>({
       leaked: false,
       findings: [],
+    });
+    expect(detector.scan("password=pw")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan("xxpwyy")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan("u:pw")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
     });
   });
 });
@@ -163,6 +175,36 @@ describe("leak detector credential boundary regressions", () => {
       findings: ["secret_literal", "postgres_url_with_credentials"],
     });
     expect(detector.scan(`x${longPassword}y`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+  });
+
+  it("detects short passwords and embedded tokens without flagging the eval username", () => {
+    const url = ["postgres", "://", "eval", ":", "abc", "@", "db.example.test", "/eval"].join("");
+    const detector = createLeakDetector([url]);
+
+    expect(detector.scan("password=abc")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan("xxabcyy")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan("eval:abc")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["secret_literal"],
+    });
+    expect(detector.scan("/home/samuel/Brief_tickets/evals/reports")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan("evals:real set=dev status=passed")).toEqual<LeakReport>({
+      leaked: false,
+      findings: [],
+    });
+    expect(detector.scan("evaluation")).toEqual<LeakReport>({
       leaked: false,
       findings: [],
     });
@@ -188,7 +230,7 @@ describe("leak detector generic patterns", () => {
     });
   });
 
-  it("detects Bearer tokens and avoids plain prose false positives", () => {
+  it("detects Bearer tokens of any length and avoids plain prose false positives", () => {
     const token = runtimeBearerToken();
     const alphabeticToken = ["abcdefgh", "ij"].join("");
     const detector = createLeakDetector([]);
@@ -209,11 +251,19 @@ describe("leak detector generic patterns", () => {
       leaked: true,
       findings: ["bearer_token_pattern"],
     });
-    expect(detector.scan("Bearer token")).toEqual<LeakReport>({
-      leaked: false,
-      findings: [],
+    expect(detector.scan("Bearer abc")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
     });
     expect(detector.scan(`Bearer ${"a".repeat(7)}`)).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
+    });
+    expect(detector.scan("authentication: bearer abc")).toEqual<LeakReport>({
+      leaked: true,
+      findings: ["bearer_token_pattern"],
+    });
+    expect(detector.scan("Bearer token")).toEqual<LeakReport>({
       leaked: false,
       findings: [],
     });
@@ -236,6 +286,7 @@ describe("leak detector generic patterns", () => {
     expect(JSON.stringify(detector.scan(`Authorization: Bearer ${alphabeticToken}`))).not.toContain(
       alphabeticToken,
     );
+    expect(JSON.stringify(detector.scan("Bearer abc"))).not.toContain("abc");
   });
 
   it("detects Postgres URLs with embedded credentials and ignores credential-free URLs", () => {

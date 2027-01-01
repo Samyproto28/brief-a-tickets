@@ -24,21 +24,29 @@ const FINDING_ORDER: readonly LeakFinding[] = [
 
 const OPENROUTER_KEY_PATTERN = /(?:^|[^A-Za-z0-9_-])sk-or-[A-Za-z0-9_-]{8,}/;
 const POSTGRES_CREDENTIALS_URL_PATTERN = /postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/i;
-const BEARER_TOKEN_PATTERN = /\bBearer[ \t]+([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=-])/gi;
+const BEARER_TOKEN_PATTERN = /\bBearer[ \t]+([A-Za-z0-9._~+/=-]+)(?![A-Za-z0-9._~+/=-])/gi;
 const TRAILING_SENTENCE_PUNCTUATION_PATTERN = /[.,;:!?]+$/;
 const BEARER_PROSE_TOKENS: ReadonlySet<string> = new Set([
+  "auth",
   "authentication",
   "authorization",
   "credential",
   "credentials",
+  "example",
   "expired",
+  "format",
   "header",
   "headers",
   "invalid",
   "missing",
+  "placeholder",
+  "prefix",
   "rejected",
   "required",
   "scheme",
+  "token",
+  "tokens",
+  "value",
 ]);
 
 export function createLeakDetector(secretValues: readonly string[]): LeakDetector {

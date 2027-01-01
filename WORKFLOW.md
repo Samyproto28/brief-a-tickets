@@ -310,7 +310,7 @@ La slice `fundaciones` crea estos scripts en `package.json` (raíz y workspaces)
 | Evals reales (manual, con tope) | `npm run evals:real -- --set dev --max-budget-usd 1.00` y `--set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00` | `evals/` |
 | Hold-out: generar manifiesto (solo cuando exista el archivo real) | `npm run evals:holdout:write -- --holdout .sealed/holdout.json` | `package.json` raíz → `evals/` |
 | Hold-out: verificar manifiesto | `npm run evals:holdout:verify -- --holdout .sealed/holdout.json` | `package.json` raíz → `evals/` |
-| Preflight de evals reales | `npm run preflight -w @brief-a-tickets/evals -- --set dev --max-budget-usd 1.00` | `evals/`, usado por `.github/workflows/evals-real.yml` |
+| Preflight de evals reales (extensión) | `npm run evals:preflight -- --set dev --max-budget-usd 1.00` (el workspace conserva `npm run preflight -w @brief-a-tickets/evals -- ...`; `--skip-local-model` es un flag estricto solo de preflight para la fase estática previa al fetch del modelo) | `package.json` raíz → `evals/`; usado en dos fases por `.github/workflows/evals-real.yml`: preflight estático con `--skip-local-model` antes de `npm run embeddings:fetch -w @brief-a-tickets/api` y preflight completo (verifica el modelo local antes de DB) después del fetch y antes de `npm run db:deploy` |
 | Workflow manual de evals reales | `gh workflow run evals-real.yml -f set=dev -f max_budget_usd=1.00` | `.github/workflows/evals-real.yml` |
 | Secret scan | job `secret-scan` con `gitleaks/gitleaks-action@v3` (gratis en cuentas personales) | `.github/workflows/ci.yml`; local no obligatorio |
 | Dependency review | job `dependency-review` con `actions/dependency-review-action` (solo PR) | `.github/workflows/ci.yml` |

@@ -102,9 +102,11 @@ evals/
 ├── src/
 │   ├── cli/
 │   │   ├── check.ts                     # entrypoint evals:check
+│   │   ├── preflight.ts                 # entrypoint evals:preflight (verifica modelo local salvo skip)
 │   │   ├── real.ts                      # entrypoint evals:real
 │   │   ├── holdout-manifest.ts          # entrypoints write/verify del manifiesto
-│   │   └── args.ts                      # parseo estricto de flags CLI
+│   │   ├── args.ts                      # parseo estricto de flags CLI (real y preflight)
+│   │   └── cli-context.ts               # parseo/errores saneados compartidos por ambos CLIs
 │   ├── datasets/
 │   │   ├── schemas.ts                   # Zod de Brief etiquetado, inyección, Hold-out y manifiesto
 │   │   ├── load-briefs.ts               # carga, unicidad, conteos y orden estable
@@ -129,7 +131,16 @@ evals/
 │   │   ├── scripted-llm.ts              # arma FakeLlmProvider desde llm-script.json
 │   │   ├── evaluate-brief.ts            # ejecuta un Brief, observer y presupuesto
 │   │   ├── check-runner.ts              # suite hermética + negativos
-│   │   └── real-runner.ts               # preflight, ingesta, ejecución secuencial y salida
+│   │   ├── real-runner.ts               # API pública real (preflightRealEval, runRealEval)
+│   │   ├── real-errors.ts               # RealRuntimeError, códigos y formatErrorLine
+│   │   ├── real-config.ts               # tipos públicos y EvalRunConfig del runner real
+│   │   ├── real-validation.ts           # args, repo, precios, dependencias, reloj y modelo local
+│   │   ├── real-tasks.ts                # carga de Briefs/Hold-out/inyección en tareas
+│   │   ├── real-factories.ts            # factories de repositorio, embeddings y LLM
+│   │   ├── real-orchestration.ts        # ingesta, pipeline y cierre del handle
+│   │   ├── real-execution.ts            # ejecución secuencial, métricas e informe
+│   │   ├── real-report-safety.ts        # OutputCapture, escaneo/redacción de artefactos
+│   │   └── real-summary.ts              # resumen saneado y failureReasons derivados
 │   ├── report/
 │   │   ├── types.ts                     # EvalReport, BriefRow, CheckReport, etc.
 │   │   ├── render-markdown.ts           # Markdown desde el mismo dominio
@@ -156,6 +167,9 @@ evals/
     ├── unit/report.spec.ts
     ├── integration/check-runner.spec.ts
     ├── integration/real-runner.fake.spec.ts
+    ├── integration/preflight-cli.spec.ts
+    ├── integration/cli-parity.spec.ts
+    ├── unit/real-report-safety.spec.ts
     ├── tooling/evals-real-workflow.spec.ts
     └── db/real-runner.db.spec.ts
 ```
@@ -466,8 +480,8 @@ npm run evals:holdout:verify -- --holdout .sealed/holdout.json
 ### Ejecución de un Brief
 
 ```ts
-// evals/src/runner/evaluate-brief.ts
-export interface BriefRunResult {
+// evals/src/metrics/evaluator.ts (tipo canónico compartido)
+export interface ObservedBriefRun {
   readonly alias: string; // ID público en dev, holdout-01..03 en holdout, injection-01..03 en inyección
   readonly kind: "labelled" | "injection";
   readonly outcome:
@@ -478,6 +492,7 @@ export interface BriefRunResult {
   readonly calls: readonly BudgetCallRecord[];
 }
 
+// evals/src/runner/evaluate-brief.ts
 export async function evaluateBrief(input: {
   readonly alias: string;
   readonly kind: "labelled" | "injection";
@@ -486,8 +501,10 @@ export async function evaluateBrief(input: {
   readonly guard: BudgetGuard;
   readonly clock: Clock;
   readonly observerFactory?: () => GenerationObserver; // por defecto un colector local
-}): Promise<BriefRunResult>;
+}): Promise<ObservedBriefRun>;
 ```
+
+`ObservedBriefRun` es el único nombre del resultado de un Brief: lo usan `evaluate-brief`, `check-runner`, `negative-checks`, el runner real y el evaluador de métricas. `AttemptEventRow` se define una sola vez en `metrics/evaluator.ts` y el reporte lo importa/reexporta para conservar ambas superficies públicas.
 
 - La ejecución es secuencial, concurrencia 1: un Brief a la vez y una llamada LLM a la vez, incluidas reparaciones. El `BudgetGuard` lleva un contador `inFlight` y falla cerrado si detecta una segunda llamada simultánea.
 - La latencia es la duración completa de la generación (recuperación, intento y reparación) medida con el `Clock` inyectado. En hermético el reloj es fijo/guionado; en real es monotónico.
@@ -620,15 +637,7 @@ export interface RateMetric {
   readonly percent: number; // 2 decimales solo presentacional
 }
 
-export interface AttemptEventRow {
-  readonly alias: string;
-  readonly attempt: 1 | 2;
-  readonly trigger: "initial" | "repair";
-  readonly schemaValid: boolean;
-  readonly citationsStructurallyValid: boolean;
-  readonly accepted: boolean;
-  readonly failureCodes: readonly string[];
-}
+// AttemptEventRow se importa/reexporta desde ../metrics/index.js (definido en metrics/evaluator.ts)
 
 export interface BriefRow {
   readonly alias: string; // ID público (dev) / holdout-01..03 / injection-01..03
@@ -643,7 +652,7 @@ export interface BriefRow {
   readonly labelledHits: number;
   readonly labelledTotal: number;
   readonly surplusCitations: number;
-  readonly latencyMs: number;
+  readonly latencyMs: number | null; // null si el Brief planificado no se ejecutó en una corrida parcial
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly costUsd: string;
@@ -747,7 +756,7 @@ export interface CheckReport {
 ```
 
 - `EvalReport` es el mismo dominio para hermético y real; cambian `mode`, configuración y fixtures. El JSON se serializa con orden de claves fijo, arrays en orden estable (briefs por alias/orden de dataset, eventos por alias+intento, `byAlias` con todas las claves ordenadas) y porcentajes redondeados a 2 decimales solo para presentación; los veredictos y el presupuesto usan los valores exactos.
-- `renderMarkdown(report)` genera el Markdown desde el mismo `EvalReport`: configuración, precios, presupuesto/estado, tabla de umbrales (valor vs requerido), métricas (esquema final/primer intento, estructural final/primer intento, reparaciones, citas etiquetadas con hits/total/%/Wilson, sobrantes, inyección, latencia p50/p95, tokens y costo), tabla de Briefs por alias y razones de fallo. No incluye Briefs, etiquetas, prompts, respuestas crudas ni contenido del Hold-out.
+- `renderMarkdown(report)` genera el Markdown desde el mismo `EvalReport`: configuración, precios, presupuesto/estado, tabla de umbrales (valor vs requerido), métricas (esquema final/primer intento, estructural final/primer intento, reparaciones, citas etiquetadas con hits/total/%/Wilson, sobrantes, inyección, latencia p50/p95, tokens y costo), tabla de Briefs por alias y razones de fallo. No incluye Briefs, etiquetas, prompts, respuestas crudas ni contenido del Hold-out. En la tabla de Briefs, `latencyMs: null` se renderiza `n/a`; el JSON conserva `null`.
 - En hermético, `generatedAt` y latencias salen de un reloj fijo/guionado; `check-runner` compara los bytes de `CheckReport` JSON y Markdown contra `evals/fixtures/golden/check-report.{json,md}` y falla con exit code distinto de cero si difieren.
 - En real, cada corrida escribe `evals/reports/<set>-<YYYYMMDDTHHMMSSZ>.json` y `.md` (si existe colisión agrega `-2`, `-3`…) de forma atómica, anclados al repo (`repoRootPath()`), y muestra por stdout solo el resumen y las rutas. Los informes de calibración y línea base se versionan; no se sobrescriben.
 - `status`: `passed` solo si `complete && !leak && allPassed`; `failed` si terminó pero falló un umbral, hubo fuga o una generación quedó inválida tras agotar reparaciones; `partial` si se cortó por presupuesto, `usage` faltante, error de proveedor o violación de presupuesto. Cualquier estado distinto de `passed` devuelve exit code distinto de cero.
@@ -766,13 +775,26 @@ export async function runCheck(options: {
   readonly exitCode: 0 | 1;
 }>;
 
-// evals/src/runner/real-runner.ts
+// evals/src/runner/real-runner.ts (reexporta los tipos y errores de los módulos real-*)
 export interface RealEvalResult {
   readonly exitCode: 0 | 1;
   readonly status: RunStatus;
   readonly report: EvalReport;
   readonly reportPaths?: { readonly json: string; readonly markdown: string };
 }
+
+export async function preflightRealEval(deps: {
+  readonly args: RealEvalArgs;
+  readonly env: RealEvalEnv;
+  readonly repoRoot: string;
+  readonly holdoutManifestPath?: string;
+  readonly localModelVerifier?: () => Promise<void>;
+}): Promise<{
+  readonly set: RealEvalArgs["set"];
+  readonly taskCount: number;
+  readonly labelledCount: number;
+  readonly injectionCount: number;
+}>;
 
 export async function runRealEval(deps: {
   readonly args: RealEvalArgs;
@@ -783,8 +805,16 @@ export async function runRealEval(deps: {
   readonly llmProviderFactory?: (options: OpenRouterLlmProviderOptions) => LlmProvider;
   readonly localModelVerifier?: () => Promise<void>;
   readonly repoRoot: string;
+  readonly holdoutManifestPath?: string;
+  readonly corpusSourceDir?: string;
+  readonly reportsDir?: string;
+  readonly readReportFile?: (filePath: string) => Promise<string>;
+  readonly stdout?: (text: string) => void;
+  readonly stderr?: (text: string) => void;
 }): Promise<RealEvalResult>;
 ```
+
+El runner real separa orquestación, validación, carga de tareas, factories, resumen, ejecución y seguridad del reporte en módulos `real-*`; `real-runner.ts` mantiene la superficie pública (`RealRuntimeError`, `RealRuntimeErrorCode`, `RealEvalResult`, `RealPreflightDeps/Result`, `RealEvalDeps`, `preflightRealEval`, `runRealEval`). `real-report-safety.ts` captura stdout/stderr en un `OutputCapture`, escanea ambos streams antes de volcarlos y nunca vuelca contenido filtrado; tras `writeReport` relee los bytes reales de JSON y Markdown desde disco (seam `readReportFile`), los escanea junto al resumen y las rutas, y si hay fuga elimina ambos artefactos y devuelve el resultado rojo fallido con `report_leak_detected`.
 
 `evals:check` (`cli/check.ts`):
 
@@ -975,21 +1005,22 @@ concurrency:
 
 - Solo `workflow_dispatch`; sin `pull_request`, `push` ni otros triggers. Job único `evals-real`, `runs-on: ubuntu-latest`, `environment: evals`, `timeout-minutes: 20`. `permissions: contents: read`; sin secretos en PRs (no corre en PRs).
 - Inputs exactos: `set`, `model`, `chunk_size`, `top_k`, `max_budget_usd`. Con defaults vacíos para `model`/`chunk_size`/`top_k`, el comando de `WORKFLOW.md §7.4` `gh workflow run evals-real.yml -f set=dev -f max_budget_usd=1.00` funciona y usa los defaults pinneados del CLI. El workflow arma los argumentos y solo agrega `--model`, `--chunk-size`, `--top-k` si el input no está vacío; siempre pasa `--set`, `--max-budget-usd` y, con `set=holdout`, `--holdout .sealed/holdout.json`. Los inputs se pasan por variables de entorno al paso, no interpolados crudos en el shell.
-- Pasos: checkout (`persist-credentials: false`) → setup-node 24 con cache npm → `npm ci` → `npm run build` → `npm run embeddings:fetch -w @brief-a-tickets/api` (descarga explícita del modelo local, fuera del runtime) → `npm run db:deploy` con `DATABASE_URL`/`DIRECT_URL` apuntando a `${{ secrets.EVAL_DATABASE_URL }}` (solo rama `eval`) → `npm run evals:real -- ...` con:
+- Preflight explícito `evals:preflight`: script raíz `"evals:preflight": "npm run preflight -w @brief-a-tickets/evals --"` que delega en el entry `src/cli/preflight.ts` (se conserva el script de workspace `preflight` y el entry de knip). Valida en orden argumentos CLI, precios/modelo, `EVAL_DATABASE_URL`, clave, datasets, Hold-out y luego el artefacto local con `verifyLocalModelCache` (inyectable en tests), con la misma línea sana de error y exit codes que `evals:real` mediante `cli/cli-context.ts`. Un fallo del verificador se mapea a `local_model_preflight_failed` sin efectos laterales ni secretos. `--skip-local-model` es un flag estricto solo de preflight (rechaza duplicados, desconocidos y valores posicionales) y `evals:real` lo rechaza como `unknown_flag`.
+- Pasos: checkout (`persist-credentials: false`) → setup-node 24 con cache npm → `npm ci` → `npm run build` → **preflight estático** `npm run evals:preflight -- "${args[@]}"` con `--skip-local-model` (valida CLI/entorno/precios/Hold-out y bloquea la descarga) → `npm run embeddings:fetch -w @brief-a-tickets/api` (descarga explícita del modelo local, fuera del runtime) → **preflight completo** `npm run evals:preflight -- "${args[@]}"` sin skip (verifica el modelo local antes de tocar la DB) → `npm run db:deploy` con `DATABASE_URL`/`DIRECT_URL` apuntando a `${{ secrets.EVAL_DATABASE_URL }}` (solo rama `eval`) → `npm run evals:real -- ...` con:
   - `EVAL_DATABASE_URL: ${{ secrets.EVAL_DATABASE_URL }}`
   - `OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}`
   - `EVAL_LLM_PRICE_INPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}`
   - `EVAL_LLM_PRICE_OUTPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}`
   (variables no secretas del environment `evals`; no se referencian otros secretos) → upload-artifact `evals/reports/` con `if: always()` y `if-no-files-found: ignore`.
-- Un test hermético estático (`test/tooling/evals-real-workflow.spec.ts`) lee el YAML y verifica: único trigger `workflow_dispatch`, inputs exactos, `environment: evals`, únicas referencias a secretos `OPENROUTER_API_KEY_EVALS` y `EVAL_DATABASE_URL`, ausencia de triggers PR/push y de flags de producto, concurrencia única (`cancel-in-progress: false`), `timeout-minutes: 20`, paso de upload de `evals/reports/` y comando `npm run evals:real` con los inputs.
+- Un test hermético estático (`test/tooling/evals-real-workflow.spec.ts`, específico del workflow y basado en bloques/indentación, sin parser YAML genérico) lee el YAML y verifica: único trigger `workflow_dispatch`, inputs exactos, `environment: evals`, únicas referencias a secretos `OPENROUTER_API_KEY_EVALS` y `EVAL_DATABASE_URL`, ausencia de triggers PR/push y de flags de producto, concurrencia única (`cancel-in-progress: false`), `timeout-minutes: 20`, orden exacto de pasos con las dos fases de preflight (`--skip-local-model` solo en la estática y preflight completo después de `embeddings:fetch` y antes de `db:deploy`), paso de upload de `evals/reports/` y comandos `npm run evals:preflight`/`npm run evals:real` con los inputs.
 - **Hold-out en Actions:** `.sealed/holdout.json` vive fuera del repo y el workflow no puede referenciar un tercer secreto. Por eso `set=holdout` en GitHub Actions falla cerrado en el preflight (archivo ausente) antes de tocar DB o proveedor; la corrida real del Hold-out se ejecuta localmente con `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00` (el dueño conserva el archivo fuera del repo). El workflow manual se usa para `dev` y deja el mismo informe/artefacto.
 
 ## Seams de prueba
 
 1. **Runner hermético `evals:check` con fixtures y proveedores falsos** (`evals/test/integration/check-runner.spec.ts`): ejecuta el runner completo con corpus/Briefs/inyección/Hold-out de fixture, `FakeLlmProvider` guionado, `FakeEmbeddingsProvider`, retriever en memoria, reloj fijo y precios falsos; verifica carga de datasets, pipeline real con reparación, verificador de citas, métricas, reporte JSON/Markdown byte a byte contra golden, determinismo, exit codes y negativos (manifiesto ausente/conteo/hash, esquema final inválido, cita estructural inválida, <85 %, inyección con esquema inválido y con fuga). Bloquea red con el preload y comprueba que no se toca `.sealed/`, DB, ONNX ni variables de proveedor real.
-2. **Presupuesto, Hold-out y CLI reales con proveedor, precios y reloj falsos** (`budget-guard.spec.ts`, `budgeted-llm.spec.ts`, `pricing.spec.ts`, `cli-args.spec.ts`, `holdout.spec.ts`, `real-runner.fake.spec.ts`): aritmética BigInt sin floats; `:free` a cero; precio faltante/inválido falla cerrado; estimación bytes+32/mensaje; reserva de 2 intentos; 429→200 con `fetchImpl` falso y tope exacto permite, tope 1 nano-USD menor bloquea antes de fetch; reconciliación por `usage`; `usage` faltante/parcial consume peor caso, detiene y marca parcial; reparación bloqueada; violación de reserva; validación completa de flags; `--set holdout` sin `--holdout` falla; hash/conteo/formato del Hold-out antes de gastar; `EVAL_DATABASE_URL` exclusiva sin fallback a `DATABASE_URL`; `--chunk-size`/`--top-k` propagados con overlap 15 %; concurrencia 1 detectada por spy; informes/stdout/artefactos sin claves, prompts ni Briefs/etiquetas del Hold-out usando centinelas; escritura atómica y nombres de informe.
+2. **Presupuesto, Hold-out y CLI reales con proveedor, precios y reloj falsos** (`budget-guard.spec.ts`, `budgeted-llm.spec.ts`, `pricing.spec.ts`, `cli-args.spec.ts`, `holdout.spec.ts`, `real-runner.fake.spec.ts`, `preflight-cli.spec.ts`, `cli-parity.spec.ts`, `real-report-safety.spec.ts`): aritmética BigInt sin floats; `:free` a cero; precio faltante/inválido falla cerrado; estimación bytes+32/mensaje; reserva de 2 intentos; 429→200 con `fetchImpl` falso y tope exacto permite, tope 1 nano-USD menor bloquea antes de fetch; reconciliación por `usage`; `usage` faltante/parcial consume peor caso, detiene y marca parcial; reparación bloqueada; violación de reserva; validación completa de flags; `--set holdout` sin `--holdout` falla; hash/conteo/formato del Hold-out antes de gastar; `EVAL_DATABASE_URL` exclusiva sin fallback a `DATABASE_URL`; `--chunk-size`/`--top-k` propagados con overlap 15 %; concurrencia 1 detectada por spy; informes/stdout/artefactos sin claves, prompts ni Briefs/etiquetas del Hold-out usando centinelas; `OutputCapture` escanea stdout/stderr antes de volcar y no volca streams filtrados; relectura de artefactos JSON/Markdown desde disco y borrado si hay fuga; paridad de errores saneados/exit codes entre `evals:real` y `evals:preflight`; `--skip-local-model` estricto y solo preflight; verificador de modelo local invocado después de datasets/Hold-out y mapeado a `local_model_preflight_failed`; escritura atómica y nombres de informe.
 3. **Métricas y reporte sobre fixtures dorados** (`metrics.spec.ts`, `decisions.spec.ts`, `statistics.spec.ts`, `thresholds.spec.ts`, `leak-detector.spec.ts`, `report.spec.ts`): matching decisión ↔ ticket ↔ cita ↔ fuente aceptable (documento+encabezado, fragmento canónico, ambos), términos en límites de token, exclusión de prioridad, deduplicación de decisiones/citas, sobrantes, esquema final/primer intento, estructural final/primer intento, eventos de reparación, Wilson 95 % con `z` fijo, nearest-rank p50/p95 en fronteras y n=0, porcentajes, tokens/costo por generación y totales, fronteras exactas 84.9/85/99.9/100, negativos de umbral, detector de secretos con positivos/negativos (patrones construidos en runtime para no dejar literales tipo clave real), sanitización de Hold-out con alias opacos y Markdown/JSON deterministas con reloj inyectado.
-4. **DB, integración de parámetros y workflow** (`evals/test/db/real-runner.db.spec.ts`, `evals/test/tooling/evals-real-workflow.spec.ts`): sobre PostgreSQL/pgvector de test con proveedores falsos, reingesta con dos `chunkSize` distintos verifica reemplazo de chunks, re-embedding (vectores fake cambiados) y recuperación limitada a `topK`; sin red ni proveedores reales. El test estático valida el YAML del workflow manual. `npm run test:db` raíz incluye el workspace `evals` además de API.
+4. **DB, integración de parámetros y workflow** (`evals/test/db/real-runner.db.spec.ts`, `evals/test/tooling/evals-real-workflow.spec.ts`): sobre PostgreSQL/pgvector de test con proveedores falsos, reingesta con dos `chunkSize` distintos verifica reemplazo de chunks, re-embedding (vectores fake cambiados) y recuperación limitada a `topK`; sin red ni proveedores reales. El test estático específico valida el YAML del workflow manual, incluidas las dos fases de preflight (`--skip-local-model` solo antes de `embeddings:fetch` y preflight completo con modelo local después del fetch y antes de `db:deploy`). `npm run test:db` raíz incluye el workspace `evals` además de API.
 
 ## Invariantes
 
@@ -1025,8 +1056,8 @@ concurrency:
 | `--chunk-size`/`--top-k` ignorados | Reingesta real con chunker + overlap derivado 15 % + re-embedding local y retrieval con topK pedido | `cli-args.spec.ts`, `real-runner.fake.spec.ts`, `real-runner.db.spec.ts` |
 | Corrida real toca DB productiva o flags de producto | `EVAL_DATABASE_URL` obligatoria y exclusiva (sin fallback); script no llama `parseConfig` ni endpoints; no lee flags ni claves demo | `real-env.spec.ts`/`real-runner.fake.spec.ts`; workflow con `environment: evals` y secretos dedicados |
 | Fuga de claves, prompts, respuestas, Briefs o etiquetas | Sin logs de contenido; errores saneados; informes con campos allowlist; detector de fugas sobre salida/informe/stdout/artefactos; tests con centinelas; fixtures sin patrones secretos reales | `leak-detector.spec.ts`, `report.spec.ts`, `real-runner.fake.spec.ts`, `secret-scan` |
-| Artefacto local de embeddings faltante/corrupto | `verifyLocalModelCache()` antes de DB/proveedor; sin descarga en runtime; error saneado | Preflight en `real-runner.fake.spec.ts`; test de manifiesto local existente de API |
-| Workflow dispara gasto automático, en paralelo o sin tope | Solo `workflow_dispatch`; inputs exactos; `environment: evals`; `concurrency` única sin cancelar ejecución en curso; `timeout-minutes: 20`; artifact de informes; sin flags de producto | `evals-real-workflow.spec.ts`; evidencia del workflow/PR |
+| Artefacto local de embeddings faltante/corrupto | `verifyLocalModelCache()` antes de DB/proveedor en `runRealEval` y en `preflightRealEval` (CLI y fase completa del workflow); sin descarga en runtime; error `local_model_preflight_failed` saneado | Preflight en `real-runner.fake.spec.ts` y `preflight-cli.spec.ts`; test de manifiesto local existente de API |
+| Workflow dispara gasto automático, en paralelo o sin tope | Solo `workflow_dispatch`; inputs exactos; `environment: evals`; `concurrency` única sin cancelar ejecución en curso; `timeout-minutes: 20`; dos fases de preflight (`--skip-local-model` estática antes de `embeddings:fetch` y completa con modelo local antes de `db:deploy`); artifact de informes; sin flags de producto | `evals-real-workflow.spec.ts`; evidencia del workflow/PR |
 | Workflow con `set=holdout` sin archivo sellado en Actions | Preflight de Hold-out falla cerrado antes de gastar; Hold-out real se corre localmente con el archivo sellado | `real-runner.fake.spec.ts`; documentado en ADR/runbook |
 | Informe no determinista o golden frágil | Reloj inyectado, orden estable, porcentajes fijados, golden JSON+MD comparado byte a byte; golden solo cambia en cambios revisados | `report.spec.ts`, `check-runner.spec.ts` |
 | Chequeo lento o con red/DB/ONNX en CI | Runner hermético usa solo fakes/fixtures/reloj; tiempo <30 s se evidencia con el job `checks`; sin aserción temporal | CI `checks` verde con `evals:check`; `check-runner.spec.ts` con red bloqueada |
@@ -1048,6 +1079,7 @@ concurrency:
 | **Evals herméticos** | `npm run evals:check` | `evals/package.json` (`node dist/cli/check.js`), ejecutado en `checks` después de `build`; local requiere `npm run build` previo |
 | **Evals reales dev** | `npm run evals:real -- --set dev --max-budget-usd 1.00` | `evals/package.json` (`node dist/cli/real.js`); requiere build previo |
 | **Evals reales hold-out** | `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00` | `evals/package.json` |
+| **Preflight de evals reales (extensión)** | `npm run evals:preflight -- --set dev --max-budget-usd 1.00` (y `--skip-local-model` solo para la fase estática del workflow; el workspace conserva `preflight`) | `package.json` raíz → `evals/` (`node dist/cli/preflight.js`), usado en dos fases por `.github/workflows/evals-real.yml` |
 | **Workflow manual** | `gh workflow run evals-real.yml -f set=dev -f max_budget_usd=1.00` | `.github/workflows/evals-real.yml` |
 | Manifiesto Hold-out (soporte, no CI) | `npm run evals:holdout:write -- --holdout .sealed/holdout.json` y `npm run evals:holdout:verify -- --holdout .sealed/holdout.json` | `evals/package.json` |
 | Calibración (9 corridas) | `npm run evals:real -- --set dev --chunk-size {300,500,800} --top-k {3,5,8} --max-budget-usd 2.00` | mismo runner; tope total de calibración USD 2.00 controlado con los costos de los informes |
@@ -1063,7 +1095,7 @@ Según `WORKFLOW.md §10.3` y §12, al cerrar la slice deben existir y estar enl
 - [ ] Informes reales en `evals/reports/` para dev (10 Briefs + 3 inyección) y Hold-out (3 Briefs, sin revelar contenido; alias opacos) con umbrales cumplidos: esquema final 100 %, citas correctas ≥85 %, estructural final 100 %, inyección 100 %; costo total de cada corrida ≤ tope; adjuntar ambos JSON y Markdown.
 - [ ] `docs/adr/0006-chunk-size-top-k.md` con la tabla de calibración `chunk {300,500,800} × top-k {3,5,8}` (overlap 15 %, `--max-budget-usd 2.00` por corrida, tope total de calibración USD 2.00 controlado con los informes), elección de chunk/top-k, `LLM_MODEL` fijado de dev y de producción, modelo local de embeddings `ibm-granite/granite-embedding-97m-multilingual-r2` de 384 dimensiones y costo cero, y costo estimado por generación; si el modelo free no pasa, consta el otro modelo fijado probado.
 - [ ] Defaults de `CHUNK_SIZE`, `CHUNK_OVERLAP` (15 % del chunk elegido) y `TOP_K` actualizados en código (`GENERATION_DEFAULTS`/`env.ts`), CLI de eval y `.env.example`; umbrales de `CONSTRAINTS.md` sin cambios de valor (solo estado/`Checked by` activos).
-- [ ] `.github/workflows/evals-real.yml` solo manual, con environment `evals`, secretos dedicados, concurrencia 1, timeout 20 min y artifact; test estático del YAML verde; prueba de tope con proveedor/precios falsos verde en `npm test`; evidencia del workflow manual/`gh workflow run` si se ejecutó.
+- [ ] `.github/workflows/evals-real.yml` solo manual, con environment `evals`, secretos dedicados, concurrencia 1, timeout 20 min, dos fases de preflight (estática con `--skip-local-model` antes de `embeddings:fetch`, completa con modelo local antes de `db:deploy`) y artifact; test estático del YAML verde; prueba de tope con proveedor/precios falsos verde en `npm test`; evidencia del workflow manual/`gh workflow run` si se ejecutó.
 - [ ] `.scratch/SPRINT.md` actualizado con estado `evals`/G3, evidencia enlazada y próxima acción; `@retro` y `/new` al cerrar.
 - [ ] Si existe resumen de evidencia, dejarlo en `verification/evidence/evals/` (sin secretos, prompts ni Hold-out) enlazando `evals/reports/`, ADR-0006, el PR y los checks.
 

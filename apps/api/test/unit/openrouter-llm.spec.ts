@@ -213,8 +213,31 @@ describe("OpenRouterLlmProvider", () => {
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts and serializes Number.MAX_SAFE_INTEGER as reasoning.max_tokens", async () => {
+    const { calls, fetchImpl } = createFetch(() =>
+      jsonResponse({ choices: [{ message: { content: "ok" } }] }),
+    );
+    const provider = makeProvider({ reasoningMaxTokens: Number.MAX_SAFE_INTEGER, fetchImpl });
+
+    await provider.generate(makeRequest());
+
+    const rawBody = calls[0]?.init.body;
+    const body = JSON.parse(typeof rawBody === "string" ? rawBody : "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(body.reasoning).toEqual({ max_tokens: Number.MAX_SAFE_INTEGER });
+  });
+
   it("rejects invalid reasoningMaxTokens at construction with a static message", () => {
-    for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const invalid of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
       let caught: unknown;
       try {
         makeProvider({ reasoningMaxTokens: invalid });

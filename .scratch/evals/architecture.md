@@ -70,7 +70,7 @@ apps/api/
 │   │   └── index.ts
 │   ├── llm/
 │   │   ├── fake-llm.provider.ts         # respond puede devolver string | LlmResult y recibe callIndex
-│   │   ├── openrouter-llm.provider.ts   # sin cambios funcionales
+│   │   ├── openrouter-llm.provider.ts   # reasoningMaxTokens opcional (emite reasoning.max_tokens)
 │   │   └── index.ts
 │   └── config/env.ts                    # GENERATION_DEFAULTS exportado y usado por el esquema
 ├── test/                                # se ajustan tests existentes por el refactor de pipeline/retrieval
@@ -628,6 +628,7 @@ export interface EvalRunConfig {
   readonly maxBudgetUsd: string;
   readonly maxTickets: number;
   readonly maxOutputTokens: number;
+  readonly reasoningMaxTokens?: number;
   readonly concurrency: 1;
 }
 
@@ -1006,7 +1007,7 @@ concurrency:
 
 - Solo `workflow_dispatch`; sin `pull_request`, `push` ni otros triggers. Job único `evals-real`, `runs-on: ubuntu-latest`, `environment: evals`, `timeout-minutes: 20`. `permissions: contents: read`; sin secretos en PRs (no corre en PRs).
 - Inputs exactos: `set`, `model`, `chunk_size`, `top_k`, `max_budget_usd`. Con defaults vacíos para `model`/`chunk_size`/`top_k`, el comando de `WORKFLOW.md §7.4` `gh workflow run evals-real.yml -f set=dev -f max_budget_usd=1.00` funciona y usa los defaults pinneados del CLI. El workflow arma los argumentos y solo agrega `--model`, `--chunk-size`, `--top-k` si el input no está vacío; siempre pasa `--set`, `--max-budget-usd` y, con `set=holdout`, `--holdout .sealed/holdout.json`. Los inputs se pasan por variables de entorno al paso, no interpolados crudos en el shell.
-- Preflight explícito `evals:preflight`: script raíz `"evals:preflight": "npm run preflight -w @brief-a-tickets/evals --"` que delega en el entry `src/cli/preflight.ts` (se conserva el script de workspace `preflight` y el entry de knip). Valida en orden argumentos CLI, `EVAL_DATABASE_URL`, clave, precios/modelo, datasets, Hold-out y luego el artefacto local con `verifyLocalModelCache` (inyectable en tests), con la misma línea sana de error y exit codes que `evals:real` mediante `cli/cli-context.ts`. Un fallo del verificador se mapea a `local_model_preflight_failed` sin efectos laterales ni secretos. Sin `--skip-local-model`, el verificador es obligatorio: si no se inyecta, `preflightRealEval` falla cerrado con `runtime_dependency_missing`. `--skip-local-model` es un flag estricto solo de preflight: se acepta únicamente en posición de flag (inicio, intermedio o final), rechaza duplicados como `duplicate_flag` y, como valor siguiente de un flag que toma valor (`--set`, `--holdout`, `--chunk-size`, `--top-k`, `--model`, `--max-budget-usd`), se rechaza como `missing_flag_value` porque el parser estricto de una sola pasada no consume tokens que empiezan con `--`; `evals:real` lo rechaza como `unknown_flag`.
+- Preflight explícito `evals:preflight`: script raíz `"evals:preflight": "npm run preflight -w @brief-a-tickets/evals --"` que delega en el entry `src/cli/preflight.ts` (se conserva el script de workspace `preflight` y el entry de knip). Valida en orden argumentos CLI, `EVAL_DATABASE_URL`, clave, `EVAL_LLM_REASONING_MAX_TOKENS` opcional, precios/modelo, datasets, Hold-out y luego el artefacto local con `verifyLocalModelCache` (inyectable en tests), con la misma línea sana de error y exit codes que `evals:real` mediante `cli/cli-context.ts`. Un fallo del verificador se mapea a `local_model_preflight_failed` sin efectos laterales ni secretos. Sin `--skip-local-model`, el verificador es obligatorio: si no se inyecta, `preflightRealEval` falla cerrado con `runtime_dependency_missing`. `--skip-local-model` es un flag estricto solo de preflight: se acepta únicamente en posición de flag (inicio, intermedio o final), rechaza duplicados como `duplicate_flag` y, como valor siguiente de un flag que toma valor (`--set`, `--holdout`, `--chunk-size`, `--top-k`, `--model`, `--max-budget-usd`), se rechaza como `missing_flag_value` porque el parser estricto de una sola pasada no consume tokens que empiezan con `--`; `evals:real` lo rechaza como `unknown_flag`.
 - Pasos: checkout (`persist-credentials: false`) → setup-node 24 con cache npm → `npm ci` → `npm run build` → **preflight estático** `npm run evals:preflight -- "${args[@]}"` con `--skip-local-model` (valida CLI/entorno/precios/Hold-out y bloquea la descarga) → `npm run embeddings:fetch -w @brief-a-tickets/api` (descarga explícita del modelo local, fuera del runtime) → **preflight completo** `npm run evals:preflight -- "${args[@]}"` sin skip (verifica el modelo local antes de tocar la DB) → `npm run db:deploy` con `DATABASE_URL`/`DIRECT_URL` apuntando a `${{ secrets.EVAL_DATABASE_URL }}` (solo rama `eval`) → `npm run evals:real -- ...` con:
   - `EVAL_DATABASE_URL: ${{ secrets.EVAL_DATABASE_URL }}`
   - `OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}`

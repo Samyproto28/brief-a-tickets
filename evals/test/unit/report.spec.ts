@@ -888,13 +888,46 @@ describe("report thresholds, failure reasons and status", () => {
     expect(report.briefs[0]).toMatchObject({
       alias: "brief-none",
       status: "partial",
-      latencyMs: 0,
+      latencyMs: null,
       costUsd: "0.000000000",
     });
+    const json = JSON.parse(renderReportJson(report)) as {
+      readonly briefs: readonly { readonly latencyMs: unknown }[];
+    };
+    expect(json.briefs[0]?.latencyMs).toBeNull();
     const markdown = renderMarkdown(report);
+    expect(markdown).toContain(
+      "| brief-none | labelled | partial | no | no | no | no | 0 | 0 | 0 | 1 | 0 | n/a | 0 | 0 | 0.000000000 | 0 |",
+    );
     expect(markdown).toContain("| p50 ms | n/a |");
     expect(markdown).toContain("| p95 ms | n/a |");
     expect(markdown).toContain("| Estimated cost USD per generation | n/a |");
+  });
+
+  it("renders n/a latency for briefs not executed in partial runs", () => {
+    const planned: PlannedGeneration[] = [
+      { kind: "labelled", alias: "brief-a", decisions: [makeDecision()] },
+      { kind: "labelled", alias: "brief-b", decisions: [makeDecision()] },
+    ];
+    const runs: ObservedBriefRun[] = [okRun("brief-a", "labelled", makeResponse(), { latencyMs: 42 })];
+    const metrics = evaluateMetrics({ planned, runs });
+    const report = reportFrom(metrics, [], { complete: false, stopReason: "budget_exceeded" });
+
+    expect(report.briefs.map((brief) => [brief.alias, brief.status, brief.latencyMs])).toEqual([
+      ["brief-a", "ok", 42],
+      ["brief-b", "partial", null],
+    ]);
+    const json = JSON.parse(renderReportJson(report)) as {
+      readonly briefs: readonly Record<string, unknown>[];
+    };
+    expect(json.briefs.find((brief) => brief.alias === "brief-b")?.latencyMs).toBeNull();
+    const markdown = renderMarkdown(report);
+    expect(markdown).toContain(
+      "| brief-b | labelled | partial | no | no | no | no | 0 | 0 | 0 | 1 | 0 | n/a | 0 | 0 | 0.000000000 | 0 |",
+    );
+    expect(markdown).toContain(
+      "| brief-a | labelled | ok | yes | yes | yes | yes | 0 | 0 | 1 | 1 | 0 | 42 | 0 | 0 | 0.000000000 | 0 |",
+    );
   });
 });
 

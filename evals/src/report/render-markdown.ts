@@ -260,7 +260,7 @@ function briefRow(brief: BriefRow): string {
     brief.structuralFirstAttempt,
   )} | ${brief.repairsAttempted} | ${brief.repairsSucceeded} | ${brief.labelledHits} | ${
     brief.labelledTotal
-  } | ${brief.surplusCitations} | ${brief.latencyMs} | ${brief.inputTokens} | ${
+  } | ${brief.surplusCitations} | ${brief.latencyMs ?? "n/a"} | ${brief.inputTokens} | ${
     brief.outputTokens
   } | ${escapeCell(brief.costUsd)} | ${brief.callCount} |`;
 }

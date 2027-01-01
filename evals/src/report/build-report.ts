@@ -126,7 +126,7 @@ export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
     labelledHits: row.labelledHits,
     labelledTotal: row.labelledTotal,
     surplusCitations: row.surplusCitations,
-    latencyMs: row.latencyMs ?? 0,
+    latencyMs: row.latencyMs,
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     costUsd: formatNanoUsd(row.costUsd),

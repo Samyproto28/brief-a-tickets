@@ -59,7 +59,7 @@ export interface BriefRow {
   readonly labelledHits: number;
   readonly labelledTotal: number;
   readonly surplusCitations: number;
-  readonly latencyMs: number;
+  readonly latencyMs: number | null;
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly costUsd: string;

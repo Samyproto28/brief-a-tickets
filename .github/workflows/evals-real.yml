@@ -56,7 +56,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Preflight real evals
+      - name: Preflight real evals (static)
         env:
           SET_INPUT: ${{ inputs.set }}
           MODEL_INPUT: ${{ inputs.model }}
@@ -82,8 +82,36 @@ jobs:
           if [ "$SET_INPUT" = "holdout" ]; then
             args+=(--holdout .sealed/holdout.json)
           fi
-          npm run preflight -w @brief-a-tickets/evals -- "${args[@]}"
+          args+=(--skip-local-model)
+          npm run evals:preflight -- "${args[@]}"
       - run: npm run embeddings:fetch -w @brief-a-tickets/api
+      - name: Preflight real evals (local model)
+        env:
+          SET_INPUT: ${{ inputs.set }}
+          MODEL_INPUT: ${{ inputs.model }}
+          CHUNK_SIZE_INPUT: ${{ inputs.chunk_size }}
+          TOP_K_INPUT: ${{ inputs.top_k }}
+          MAX_BUDGET_INPUT: ${{ inputs.max_budget_usd }}
+          EVAL_DATABASE_URL: ${{ secrets.EVAL_DATABASE_URL }}
+          OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}
+          EVAL_LLM_PRICE_INPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}
+          EVAL_LLM_PRICE_OUTPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}
+        run: |
+          set -euo pipefail
+          args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")
+          if [ -n "$MODEL_INPUT" ]; then
+            args+=(--model "$MODEL_INPUT")
+          fi
+          if [ -n "$CHUNK_SIZE_INPUT" ]; then
+            args+=(--chunk-size "$CHUNK_SIZE_INPUT")
+          fi
+          if [ -n "$TOP_K_INPUT" ]; then
+            args+=(--top-k "$TOP_K_INPUT")
+          fi
+          if [ "$SET_INPUT" = "holdout" ]; then
+            args+=(--holdout .sealed/holdout.json)
+          fi
+          npm run evals:preflight -- "${args[@]}"
       - run: npm run db:deploy
         env:
           DATABASE_URL: ${{ secrets.EVAL_DATABASE_URL }}
@@ -121,4 +149,4 @@ jobs:
         with:
           name: evals-real-report
           path: evals/reports/
-          if-no-files-found: ignore
+          "if-no-files-found": ignore

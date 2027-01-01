@@ -6,14 +6,27 @@ import { describe, expect, it } from "vitest";
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const WORKFLOW_PATH = path.join(REPO_ROOT, ".github", "workflows", "evals-real.yml");
 
-type YamlScalar = string;
-type YamlValue = YamlScalar | YamlMap | YamlValue[];
-
-interface YamlMap {
-  [key: string]: YamlValue;
+interface MappingEntry {
+  readonly key: string;
+  readonly value: string;
+  readonly block: readonly string[];
 }
 
-const ENTRY_PATTERN = /^([A-Za-z0-9_.-]+):(?:\s+(.*))?$/;
+interface ParsedStep {
+  readonly name?: string;
+  readonly uses?: string;
+  readonly if?: string;
+  readonly run?: string;
+  readonly with?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+const KEY_PATTERN = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+)):(?:\s+(.*))?$/;
+
+function readWorkflow(): { text: string; lines: readonly string[] } {
+  const text = readFileSync(WORKFLOW_PATH, "utf8");
+  return { text, lines: text.split(/\r?\n/) };
+}
 
 function indentOf(line: string): number {
   return line.length - line.trimStart().length;
@@ -24,19 +37,7 @@ function isIgnorable(line: string): boolean {
   return trimmed.length === 0 || trimmed.startsWith("#");
 }
 
-function findNextContent(lines: readonly string[], from: number): number {
-  let index = from;
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line !== undefined && !isIgnorable(line)) {
-      return index;
-    }
-    index += 1;
-  }
-  return lines.length;
-}
-
-function stripScalarQuotes(value: string): string {
+function stripQuotes(value: string): string {
   const trimmed = value.trim();
   if (trimmed.length >= 2) {
     const first = trimmed[0];
@@ -48,275 +49,131 @@ function stripScalarQuotes(value: string): string {
   return trimmed;
 }
 
-function parseScalar(raw: string): YamlValue {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    const inner = trimmed.slice(1, -1).trim();
-    if (inner.length === 0) {
-      return [];
-    }
-    return inner.split(",").map((item) => stripScalarQuotes(item));
-  }
-  return stripScalarQuotes(trimmed);
-}
-
-interface EntryText {
-  readonly key: string;
-  readonly rawValue: string | undefined;
-}
-
-function parseEntryText(text: string): EntryText | null {
-  const match = ENTRY_PATTERN.exec(text.trim());
-  if (match === null) {
-    return null;
-  }
-  const key = match[1];
-  if (key === undefined) {
-    return null;
-  }
-  return { key, rawValue: match[2] };
-}
-
-function isBlockScalarIndicator(raw: string): boolean {
-  return /^[|>][+-]?$/.test(raw.trim());
-}
-
-function parseBlockScalar(
-  lines: readonly string[],
-  start: number,
-  parentIndent: number,
-): { value: string; next: number } {
-  let index = start;
-  let contentIndent: number | null = null;
-  const collected: string[] = [];
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line === undefined) {
-      break;
-    }
-    if (line.trim().length === 0) {
-      collected.push("");
-      index += 1;
+function parseMappingEntries(lines: readonly string[], indent: number): readonly MappingEntry[] {
+  const entries: { key: string; value: string; block: string[] }[] = [];
+  let current: { key: string; value: string; block: string[] } | null = null;
+  for (const line of lines) {
+    if (isIgnorable(line)) {
       continue;
-    }
-    const indent = indentOf(line);
-    if (indent <= parentIndent) {
-      break;
-    }
-    if (contentIndent === null) {
-      contentIndent = indent;
-    }
-    collected.push(indent >= contentIndent ? line.slice(contentIndent) : line.trimStart());
-    index += 1;
-  }
-  return { value: `${collected.join("\n").replace(/\n+$/, "")}\n`, next: index };
-}
-
-function parseMappingEntry(
-  lines: readonly string[],
-  index: number,
-  indent: number,
-): { key: string; value: YamlValue; next: number } {
-  const line = lines[index];
-  if (line === undefined) {
-    throw new Error(`Unexpected end of workflow at line ${index + 1}`);
-  }
-  const entry = parseEntryText(line.slice(indent));
-  if (entry === null) {
-    throw new Error(`Invalid mapping entry at line ${index + 1}`);
-  }
-  const rawValue = entry.rawValue;
-  if (rawValue === undefined) {
-    const nextIndex = findNextContent(lines, index + 1);
-    const nextLine = lines[nextIndex];
-    if (nextLine === undefined || indentOf(nextLine) <= indent) {
-      return { key: entry.key, value: "", next: index + 1 };
-    }
-    const child = parseNode(lines, nextIndex, indentOf(nextLine));
-    return { key: entry.key, value: child.value, next: child.next };
-  }
-  if (isBlockScalarIndicator(rawValue)) {
-    const block = parseBlockScalar(lines, index + 1, indent);
-    return { key: entry.key, value: block.value, next: block.next };
-  }
-  return { key: entry.key, value: parseScalar(rawValue), next: index + 1 };
-}
-
-function parseMapping(
-  lines: readonly string[],
-  start: number,
-  indent: number,
-): { value: YamlMap; next: number } {
-  const map: YamlMap = {};
-  let index = findNextContent(lines, start);
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line === undefined) {
-      break;
     }
     const lineIndent = indentOf(line);
     if (lineIndent < indent) {
-      break;
+      throw new Error(`Unexpected indentation: ${line}`);
     }
-    if (lineIndent > indent) {
-      throw new Error(`Unexpected indentation at line ${index + 1}`);
+    if (lineIndent === indent) {
+      const match = KEY_PATTERN.exec(line.slice(lineIndent));
+      const key = match?.[1] ?? match?.[2] ?? match?.[3];
+      if (match === null || key === undefined) {
+        throw new Error(`Expected mapping entry: ${line}`);
+      }
+      if (entries.some((entry) => entry.key === key)) {
+        throw new Error(`Duplicate mapping key: ${key}`);
+      }
+      current = { key, value: match[4] ?? "", block: [] };
+      entries.push(current);
+      continue;
     }
-    const trimmed = line.trim();
-    if (trimmed.startsWith("- ") || trimmed === "-") {
-      break;
+    if (current === null) {
+      throw new Error(`Unexpected nested line: ${line}`);
     }
-    const parsed = parseMappingEntry(lines, index, indent);
-    map[parsed.key] = parsed.value;
-    index = findNextContent(lines, parsed.next);
+    current.block.push(line);
   }
-  return { value: map, next: index };
+  return entries;
 }
 
-function parseSequence(
+function parseScalarMap(
   lines: readonly string[],
-  start: number,
   indent: number,
-): { value: YamlValue[]; next: number } {
-  const items: YamlValue[] = [];
-  let index = findNextContent(lines, start);
-  while (index < lines.length) {
-    const line = lines[index];
-    if (line === undefined) {
-      break;
+  label: string,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const entry of parseMappingEntries(lines, indent)) {
+    if (entry.block.length > 0) {
+      throw new Error(`${label}.${entry.key} must be a scalar`);
     }
-    const lineIndent = indentOf(line);
-    if (lineIndent < indent) {
-      break;
-    }
-    if (lineIndent > indent) {
-      throw new Error(`Unexpected indentation at line ${index + 1}`);
-    }
-    const trimmed = line.trim();
-    if (!(trimmed.startsWith("- ") || trimmed === "-")) {
-      break;
-    }
-    const afterDash = trimmed === "-" ? "" : trimmed.slice(2).trim();
-    if (afterDash.length === 0) {
-      const nextIndex = findNextContent(lines, index + 1);
-      const nextLine = lines[nextIndex];
-      if (nextLine === undefined || indentOf(nextLine) <= indent) {
-        items.push("");
-        index += 1;
-        continue;
+    result[entry.key] = stripQuotes(entry.value);
+  }
+  return result;
+}
+
+function parseInlineList(value: string): readonly string[] {
+  if (!value.startsWith("[") || !value.endsWith("]")) {
+    throw new Error(`Expected inline list: ${value}`);
+  }
+  const inner = value.slice(1, -1).trim();
+  if (inner.length === 0) {
+    return [];
+  }
+  return inner.split(",").map((item) => stripQuotes(item));
+}
+
+function parseTopLevel(lines: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const sections = new Map<string, string[]>();
+  let current: string | null = null;
+  for (const line of lines) {
+    if (!isIgnorable(line) && indentOf(line) === 0) {
+      const match = KEY_PATTERN.exec(line);
+      const key = match?.[1] ?? match?.[2] ?? match?.[3];
+      if (match === null || key === undefined) {
+        throw new Error(`Invalid top-level line: ${line}`);
       }
-      const child = parseNode(lines, nextIndex, indentOf(nextLine));
-      items.push(child.value);
-      index = findNextContent(lines, child.next);
+      if (sections.has(key)) {
+        throw new Error(`Duplicate top-level key: ${key}`);
+      }
+      current = key;
+      sections.set(key, []);
       continue;
     }
-    const entry = parseEntryText(afterDash);
-    if (entry === null) {
-      items.push(parseScalar(afterDash));
-      index = findNextContent(lines, index + 1);
-      continue;
+    if (current !== null) {
+      sections.get(current)?.push(line);
     }
-    const item: YamlMap = {};
-    const rawValue = entry.rawValue;
-    let nextIndex: number;
-    if (rawValue === undefined) {
-      const candidateIndex = findNextContent(lines, index + 1);
-      const candidate = lines[candidateIndex];
-      if (candidate === undefined || indentOf(candidate) <= indent) {
-        item[entry.key] = "";
-        nextIndex = index + 1;
-      } else {
-        const child = parseNode(lines, candidateIndex, indentOf(candidate));
-        item[entry.key] = child.value;
-        nextIndex = child.next;
-      }
-    } else if (isBlockScalarIndicator(rawValue)) {
-      const block = parseBlockScalar(lines, index + 1, indent + 2);
-      item[entry.key] = block.value;
-      nextIndex = block.next;
+  }
+  return sections;
+}
+
+function blockScalar(block: readonly string[]): string {
+  const minIndent = Math.min(...block.map(indentOf));
+  return `${block.map((line) => line.slice(minIndent)).join("\n")}\n`;
+}
+
+function parseStep(stepLines: readonly string[]): ParsedStep {
+  const fields = parseMappingEntries(stepLines, 8);
+  const step: Record<string, unknown> = {};
+  for (const field of fields) {
+    if (field.key === "env" || field.key === "with") {
+      step[field.key] = parseScalarMap(field.block, 10, `step.${field.key}`);
+    } else if (field.key === "run" && field.value.trim() === "|") {
+      step.run = blockScalar(field.block);
+    } else if (field.block.length > 0) {
+      throw new Error(`Unexpected nested step field: ${field.key}`);
     } else {
-      item[entry.key] = parseScalar(rawValue);
-      nextIndex = index + 1;
+      step[field.key] = stripQuotes(field.value);
     }
-    const continuationIndex = findNextContent(lines, nextIndex);
-    const continuationLine = lines[continuationIndex];
-    if (
-      continuationLine !== undefined &&
-      indentOf(continuationLine) > indent &&
-      !continuationLine.trim().startsWith("- ")
-    ) {
-      const continuation = parseMapping(lines, continuationIndex, indentOf(continuationLine));
-      for (const [key, value] of Object.entries(continuation.value)) {
-        item[key] = value;
-      }
-      nextIndex = continuation.next;
+  }
+  return step as ParsedStep;
+}
+
+function parseSteps(stepLines: readonly string[]): readonly ParsedStep[] {
+  const steps: string[][] = [];
+  let current: string[] | null = null;
+  for (const line of stepLines) {
+    if (isIgnorable(line)) {
+      continue;
     }
-    items.push(item);
-    index = findNextContent(lines, nextIndex);
+    if (indentOf(line) === 6 && line.trimStart().startsWith("- ")) {
+      current = [`        ${line.trimStart().slice(2)}`];
+      steps.push(current);
+      continue;
+    }
+    if (current === null) {
+      throw new Error(`Unexpected step line: ${line}`);
+    }
+    current.push(line);
   }
-  return { value: items, next: index };
+  return steps.map(parseStep);
 }
 
-function parseNode(
-  lines: readonly string[],
-  start: number,
-  indent: number,
-): { value: YamlValue; next: number } {
-  const index = findNextContent(lines, start);
-  const line = lines[index];
-  if (line === undefined) {
-    return { value: "", next: lines.length };
-  }
-  const trimmed = line.trim();
-  if (trimmed.startsWith("- ") || trimmed === "-") {
-    return parseSequence(lines, index, indent);
-  }
-  return parseMapping(lines, index, indent);
-}
-
-function readWorkflowText(): string {
-  return readFileSync(WORKFLOW_PATH, "utf8");
-}
-
-function parseWorkflow(): YamlMap {
-  const lines = readWorkflowText().split(/\r?\n/);
-  const parsed = parseNode(lines, 0, 0);
-  return asMap(parsed.value, "workflow root");
-}
-
-function asMap(value: YamlValue | undefined, label: string): YamlMap {
-  if (value === undefined || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${label} must be a mapping`);
-  }
-  return value;
-}
-
-function asString(value: YamlValue | undefined, label: string): string {
-  if (typeof value !== "string") {
-    throw new Error(`${label} must be a scalar`);
-  }
-  return value;
-}
-
-function asArray(value: YamlValue | undefined, label: string): YamlValue[] {
-  if (!Array.isArray(value)) {
-    throw new Error(`${label} must be a sequence`);
-  }
-  return value;
-}
-
-function mapAt(map: YamlMap, key: string, label: string): YamlMap {
-  return asMap(map[key], `${label}.${key}`);
-}
-
-function stringAt(map: YamlMap, key: string, label: string): string {
-  return asString(map[key], `${label}.${key}`);
-}
-
-function arrayAt(map: YamlMap, key: string, label: string): YamlValue[] {
-  return asArray(map[key], `${label}.${key}`);
-}
-
-function stepAt(steps: readonly YamlMap[], index: number): YamlMap {
+function readStep(steps: readonly ParsedStep[], index: number): ParsedStep {
   const step = steps[index];
   if (step === undefined) {
     throw new Error(`Missing workflow step ${index + 1}`);
@@ -324,7 +181,14 @@ function stepAt(steps: readonly YamlMap[], index: number): YamlMap {
   return step;
 }
 
-const EXPECTED_INPUTS: Record<string, YamlMap> = {
+function requiredString(value: unknown, label: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`${label} must be a string`);
+  }
+  return value;
+}
+
+const EXPECTED_INPUTS: Record<string, Readonly<Record<string, string | readonly string[]>>> = {
   set: {
     description: "Set de evaluación (dev|holdout)",
     required: "false",
@@ -358,16 +222,24 @@ const EXPECTED_INPUTS: Record<string, YamlMap> = {
   },
 };
 
-describe("manual real evals workflow", () => {
-  it("exists and parses as a structural mapping", () => {
-    expect(existsSync(WORKFLOW_PATH)).toBe(true);
-    const root = parseWorkflow();
-    expect(stringAt(root, "name", "root")).toBe("Evals reales");
-  });
+const EXPECTED_ARGS_ENV = {
+  SET_INPUT: "${{ inputs.set }}",
+  MODEL_INPUT: "${{ inputs.model }}",
+  CHUNK_SIZE_INPUT: "${{ inputs.chunk_size }}",
+  TOP_K_INPUT: "${{ inputs.top_k }}",
+  MAX_BUDGET_INPUT: "${{ inputs.max_budget_usd }}",
+  EVAL_DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",
+  OPENROUTER_API_KEY_EVALS: "${{ secrets.OPENROUTER_API_KEY_EVALS }}",
+  EVAL_LLM_PRICE_INPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}",
+  EVAL_LLM_PRICE_OUTPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}",
+};
 
-  it("only accepts manual workflow_dispatch with exact inputs, permissions and concurrency", () => {
-    const root = parseWorkflow();
-    expect(Object.keys(root).sort()).toEqual([
+describe("manual real evals workflow", () => {
+  it("exists with the expected manual trigger, exact inputs, permissions, concurrency, env and job", () => {
+    expect(existsSync(WORKFLOW_PATH)).toBe(true);
+    const { text, lines } = readWorkflow();
+    const root = parseTopLevel(lines);
+    expect([...root.keys()].sort()).toEqual([
       "concurrency",
       "env",
       "jobs",
@@ -375,83 +247,87 @@ describe("manual real evals workflow", () => {
       "on",
       "permissions",
     ]);
+    expect(lines.find((line) => line.startsWith("name:"))).toBe("name: Evals reales");
 
-    const triggers = mapAt(root, "on", "root");
-    expect(Object.keys(triggers)).toEqual(["workflow_dispatch"]);
-    for (const forbiddenTrigger of [
-      "pull_request",
-      "push",
-      "schedule",
-      "workflow_call",
-      "workflow_run",
-      "release",
-      "repository_dispatch",
-    ]) {
-      expect(triggers[forbiddenTrigger]).toBeUndefined();
-    }
-    expect(readWorkflowText()).not.toMatch(
-      /^\s*(?:pull_request|push|schedule|workflow_call|workflow_run):/m,
+    const onLines = root.get("on") ?? [];
+    const triggers = parseMappingEntries(onLines, 2);
+    expect(triggers.map((entry) => entry.key)).toEqual(["workflow_dispatch"]);
+    expect(text).not.toMatch(
+      /^\s*(?:pull_request|push|schedule|workflow_call|workflow_run|release|repository_dispatch):/m,
+    );
+    const dispatch = triggers[0];
+    const dispatchFields = parseMappingEntries(dispatch?.block ?? [], 4);
+    expect(dispatchFields.map((entry) => entry.key)).toEqual(["inputs"]);
+    const inputEntries = parseMappingEntries(dispatchFields[0]?.block ?? [], 6);
+    expect(inputEntries.map((entry) => entry.key).sort()).toEqual(
+      Object.keys(EXPECTED_INPUTS).sort(),
     );
 
-    const dispatch = mapAt(triggers, "workflow_dispatch", "on");
-    expect(Object.keys(dispatch)).toEqual(["inputs"]);
-    const inputs = mapAt(dispatch, "inputs", "workflow_dispatch");
-    expect(Object.keys(inputs).sort()).toEqual([
-      "chunk_size",
-      "max_budget_usd",
-      "model",
-      "set",
-      "top_k",
-    ]);
-    for (const [name, expected] of Object.entries(EXPECTED_INPUTS)) {
-      expect(inputs[name], `input ${name}`).toEqual(expected);
+    const parsedInputs: Record<string, Record<string, string | readonly string[]>> = {};
+    for (const inputEntry of inputEntries) {
+      const input: Record<string, string | readonly string[]> = {};
+      for (const field of parseMappingEntries(inputEntry.block, 8)) {
+        if (field.block.length > 0) {
+          throw new Error(`Unexpected nested input field: ${field.key}`);
+        }
+        input[field.key] =
+          field.key === "options" ? parseInlineList(field.value) : stripQuotes(field.value);
+      }
+      parsedInputs[inputEntry.key] = input;
     }
-    const setInput = mapAt(inputs, "set", "inputs");
-    expect(arrayAt(setInput, "options", "inputs.set")).toEqual(["dev", "holdout"]);
+    expect(parsedInputs).toEqual(EXPECTED_INPUTS);
 
-    expect(mapAt(root, "permissions", "root")).toEqual({ contents: "read" });
-    expect(mapAt(root, "concurrency", "root")).toEqual({
+    expect(parseScalarMap(root.get("permissions") ?? [], 2, "permissions")).toEqual({
+      contents: "read",
+    });
+    expect(parseScalarMap(root.get("concurrency") ?? [], 2, "concurrency")).toEqual({
       group: "evals-real",
       "cancel-in-progress": "false",
     });
-    expect(mapAt(root, "env", "root")).toEqual({
+    expect(parseScalarMap(root.get("env") ?? [], 2, "env")).toEqual({
       NEXT_TELEMETRY_DISABLED: "1",
       ONNXRUNTIME_NODE_INSTALL_CUDA: "skip",
     });
 
-    const jobs = mapAt(root, "jobs", "root");
-    expect(Object.keys(jobs)).toEqual(["evals-real"]);
-    const job = mapAt(jobs, "evals-real", "jobs");
-    expect(Object.keys(job).sort()).toEqual(["environment", "runs-on", "steps", "timeout-minutes"]);
-    expect(stringAt(job, "runs-on", "job")).toBe("ubuntu-latest");
-    expect(stringAt(job, "environment", "job")).toBe("evals");
-    expect(stringAt(job, "timeout-minutes", "job")).toBe("20");
+    const jobs = parseMappingEntries(root.get("jobs") ?? [], 2);
+    expect(jobs.map((entry) => entry.key)).toEqual(["evals-real"]);
+    const job = parseMappingEntries(jobs[0]?.block ?? [], 4);
+    expect(job.map((entry) => entry.key).sort()).toEqual([
+      "environment",
+      "runs-on",
+      "steps",
+      "timeout-minutes",
+    ]);
+    const jobFields = Object.fromEntries(job.map((entry) => [entry.key, stripQuotes(entry.value)]));
+    expect(jobFields["runs-on"]).toBe("ubuntu-latest");
+    expect(jobFields.environment).toBe("evals");
+    expect(jobFields["timeout-minutes"]).toBe("20");
   });
 
-  it("references only the two eval secrets and price variables without product flags", () => {
-    const workflowText = readWorkflowText();
-    const secretRefs = [...workflowText.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}/g)]
+  it("references only the two eval secrets, price variables and workflow inputs", () => {
+    const { text } = readWorkflow();
+    const secretRefs = [...text.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}/g)]
       .map((match) => match[1])
       .filter((name): name is string => name !== undefined);
     expect([...new Set(secretRefs)].sort()).toEqual([
       "EVAL_DATABASE_URL",
       "OPENROUTER_API_KEY_EVALS",
     ]);
-    const secretTokens = workflowText.match(/\bsecrets\.[A-Za-z0-9_]+/g) ?? [];
-    expect(secretTokens).toHaveLength((workflowText.match(/\bsecrets\b/g) ?? []).length);
+    const secretTokens = text.match(/\bsecrets\.[A-Za-z0-9_]+/g) ?? [];
+    expect(secretTokens).toHaveLength((text.match(/\bsecrets\b/g) ?? []).length);
     for (const token of secretTokens) {
       expect(["secrets.EVAL_DATABASE_URL", "secrets.OPENROUTER_API_KEY_EVALS"]).toContain(token);
     }
 
-    const variableRefs = [...workflowText.matchAll(/\$\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}/g)]
+    const variableRefs = [...text.matchAll(/\$\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}/g)]
       .map((match) => match[1])
       .filter((name): name is string => name !== undefined);
     expect([...new Set(variableRefs)].sort()).toEqual([
       "EVAL_LLM_PRICE_INPUT_PER_MTOK",
       "EVAL_LLM_PRICE_OUTPUT_PER_MTOK",
     ]);
-    const variableTokens = workflowText.match(/\bvars\.[A-Za-z0-9_]+/g) ?? [];
-    expect(variableTokens).toHaveLength((workflowText.match(/\bvars\b/g) ?? []).length);
+    const variableTokens = text.match(/\bvars\.[A-Za-z0-9_]+/g) ?? [];
+    expect(variableTokens).toHaveLength((text.match(/\bvars\b/g) ?? []).length);
     for (const token of variableTokens) {
       expect([
         "vars.EVAL_LLM_PRICE_INPUT_PER_MTOK",
@@ -459,21 +335,22 @@ describe("manual real evals workflow", () => {
       ]).toContain(token);
     }
 
-    const inputExpressions = [
-      ...workflowText.matchAll(/\$\{\{\s*inputs\.[A-Za-z0-9_]+\s*\}\}/g),
-    ].map((match) => match[0]);
-    expect(inputExpressions.sort()).toEqual([
-      "${{ inputs.chunk_size }}",
-      "${{ inputs.chunk_size }}",
-      "${{ inputs.max_budget_usd }}",
-      "${{ inputs.max_budget_usd }}",
-      "${{ inputs.model }}",
-      "${{ inputs.model }}",
-      "${{ inputs.set }}",
-      "${{ inputs.set }}",
-      "${{ inputs.top_k }}",
-      "${{ inputs.top_k }}",
-    ]);
+    const allExpressions = [...text.matchAll(/\$\{\{[^}]*\}\}/g)].map((match) => match[0]);
+    expect(allExpressions.length).toBeGreaterThan(0);
+    for (const expression of allExpressions) {
+      expect(expression).toMatch(
+        /^\$\{\{\s*(?:inputs\.(?:set|model|chunk_size|top_k|max_budget_usd)|secrets\.(?:EVAL_DATABASE_URL|OPENROUTER_API_KEY_EVALS)|vars\.(?:EVAL_LLM_PRICE_INPUT_PER_MTOK|EVAL_LLM_PRICE_OUTPUT_PER_MTOK))\s*\}\}$/,
+      );
+    }
+
+    const inputExpressions = [...text.matchAll(/\$\{\{\s*inputs\.[A-Za-z0-9_]+\s*\}\}/g)].map(
+      (match) => match[0],
+    );
+    expect(inputExpressions.sort()).toEqual(
+      ["chunk_size", "max_budget_usd", "model", "set", "top_k"]
+        .flatMap((name) => Array.from({ length: 3 }, () => `\${{ inputs.${name} }}`))
+        .sort(),
+    );
 
     for (const forbidden of [
       "GENERATION_ENABLED",
@@ -486,58 +363,49 @@ describe("manual real evals workflow", () => {
       "APP_ENV",
       "LLM_MODEL",
     ]) {
-      expect(workflowText).not.toContain(forbidden);
+      expect(text).not.toContain(forbidden);
     }
-    expect(workflowText).not.toMatch(/\bLLM_PRICE_INPUT_PER_MTOK\b/);
-    expect(workflowText).not.toMatch(/\bLLM_PRICE_OUTPUT_PER_MTOK\b/);
-    expect(workflowText).not.toMatch(/holdout\.manifest|HOLDOUT_SECRET/i);
-    expect((workflowText.match(/\.sealed/g) ?? []).length).toBe(2);
+    expect(text).not.toMatch(/\bLLM_PRICE_INPUT_PER_MTOK\b/);
+    expect(text).not.toMatch(/\bLLM_PRICE_OUTPUT_PER_MTOK\b/);
+    expect(text).not.toMatch(/holdout\.manifest|HOLDOUT_SECRET/i);
+    expect((text.match(/\.sealed/g) ?? []).length).toBe(3);
   });
 
-  it("runs the ordered pipeline, deploys only the eval database and forwards inputs through env", () => {
-    const root = parseWorkflow();
-    const jobs = mapAt(root, "jobs", "root");
-    const job = mapAt(jobs, "evals-real", "jobs");
-    const steps = arrayAt(job, "steps", "job").map((step, index) =>
-      asMap(step, `step ${index + 1}`),
-    );
-    expect(steps).toHaveLength(9);
+  it("runs static preflight, fetch, local-model preflight, DB deploy and evals in exact order", () => {
+    const { lines } = readWorkflow();
+    const root = parseTopLevel(lines);
+    const jobs = parseMappingEntries(root.get("jobs") ?? [], 2);
+    const job = parseMappingEntries(jobs[0]?.block ?? [], 4);
+    const stepsEntry = job.find((entry) => entry.key === "steps");
+    const steps = parseSteps(stepsEntry?.block ?? []);
+    expect(steps).toHaveLength(10);
 
-    const checkout = stepAt(steps, 0);
-    expect(checkout).toEqual({
+    expect(readStep(steps, 0)).toEqual({
       uses: "actions/checkout@v7",
       with: { "persist-credentials": "false" },
     });
-    const setupNode = stepAt(steps, 1);
-    expect(setupNode).toEqual({
+    expect(readStep(steps, 1)).toEqual({
       uses: "actions/setup-node@v7",
       with: { "node-version": "24", cache: "npm" },
     });
+    expect(readStep(steps, 2)).toEqual({ run: "npm ci" });
+    expect(readStep(steps, 3)).toEqual({ run: "npm run build" });
 
-    expect(stepAt(steps, 2)).toEqual({ run: "npm ci" });
-    expect(stepAt(steps, 3)).toEqual({ run: "npm run build" });
+    const staticPreflight = readStep(steps, 4);
+    expect(staticPreflight.name).toBe("Preflight real evals (static)");
+    expect(staticPreflight.env).toEqual(EXPECTED_ARGS_ENV);
+    expect(Object.keys(staticPreflight).sort()).toEqual(["env", "name", "run"]);
 
-    const expectedArgsEnv = {
-      SET_INPUT: "${{ inputs.set }}",
-      MODEL_INPUT: "${{ inputs.model }}",
-      CHUNK_SIZE_INPUT: "${{ inputs.chunk_size }}",
-      TOP_K_INPUT: "${{ inputs.top_k }}",
-      MAX_BUDGET_INPUT: "${{ inputs.max_budget_usd }}",
-      EVAL_DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",
-      OPENROUTER_API_KEY_EVALS: "${{ secrets.OPENROUTER_API_KEY_EVALS }}",
-      EVAL_LLM_PRICE_INPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}",
-      EVAL_LLM_PRICE_OUTPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}",
-    };
+    expect(readStep(steps, 5)).toEqual({
+      run: "npm run embeddings:fetch -w @brief-a-tickets/api",
+    });
 
-    const preflightStep = stepAt(steps, 4);
-    expect(preflightStep.name).toBe("Preflight real evals");
-    expect(asMap(preflightStep.env, "preflight step env")).toEqual(expectedArgsEnv);
+    const fullPreflight = readStep(steps, 6);
+    expect(fullPreflight.name).toBe("Preflight real evals (local model)");
+    expect(fullPreflight.env).toEqual(EXPECTED_ARGS_ENV);
+    expect(Object.keys(fullPreflight).sort()).toEqual(["env", "name", "run"]);
 
-    const embeddingsStep = stepAt(steps, 5);
-    expect(embeddingsStep).toEqual({ run: "npm run embeddings:fetch -w @brief-a-tickets/api" });
-
-    const dbDeploy = stepAt(steps, 6);
-    expect(dbDeploy).toEqual({
+    expect(readStep(steps, 7)).toEqual({
       run: "npm run db:deploy",
       env: {
         DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",
@@ -545,35 +413,44 @@ describe("manual real evals workflow", () => {
       },
     });
 
-    const evalStep = stepAt(steps, 7);
+    const evalStep = readStep(steps, 8);
     expect(evalStep.name).toBe("Run real evals");
-    expect(asMap(evalStep.env, "eval step env")).toEqual(expectedArgsEnv);
+    expect(evalStep.env).toEqual(EXPECTED_ARGS_ENV);
+    expect(Object.keys(evalStep).sort()).toEqual(["env", "name", "run"]);
 
     for (const [index, step] of steps.entries()) {
       const run = step.run;
       if (typeof run === "string") {
         expect(run, `step ${index + 1} run script`).not.toContain("${{");
       }
-      if (index !== 4 && index !== 6 && index !== 7) {
+      if ([4, 6, 7, 8].includes(index)) {
+        expect(step.env, `step ${index + 1} env`).toBeDefined();
+      } else {
         expect(step.env, `step ${index + 1} env`).toBeUndefined();
       }
     }
 
-    const preflightScript = stringAt(preflightStep, "run", "preflight step");
-    const script = stringAt(evalStep, "run", "eval step");
-    expect(preflightScript).toContain(
-      'npm run preflight -w @brief-a-tickets/evals -- "${args[@]}"',
-    );
-    expect(script).toContain('npm run evals:real -- "${args[@]}"');
-    expect(preflightScript).toBe(
-      script.replace(
+    const staticScript = requiredString(staticPreflight.run, "static preflight run");
+    const fullScript = requiredString(fullPreflight.run, "local model preflight run");
+    const evalScript = requiredString(evalStep.run, "real evals run");
+    expect(fullScript).toBe(
+      evalScript.replace(
         'npm run evals:real -- "${args[@]}"',
-        'npm run preflight -w @brief-a-tickets/evals -- "${args[@]}"',
+        'npm run evals:preflight -- "${args[@]}"',
       ),
     );
-    for (const [label, candidate] of [
-      ["preflight", preflightScript],
-      ["eval", script],
+    expect(staticScript.replace("args+=(--skip-local-model)\n", "")).toBe(fullScript);
+    expect(staticScript).toContain('npm run evals:preflight -- "${args[@]}"');
+    expect(fullScript).toContain('npm run evals:preflight -- "${args[@]}"');
+    expect(evalScript).toContain('npm run evals:real -- "${args[@]}"');
+    expect((staticScript.match(/--skip-local-model/g) ?? []).length).toBe(1);
+    expect(fullScript).not.toContain("--skip-local-model");
+    expect(evalScript).not.toContain("--skip-local-model");
+
+    for (const [label, candidate, command] of [
+      ["static preflight", staticScript, "npm run evals:preflight"],
+      ["local model preflight", fullScript, "npm run evals:preflight"],
+      ["eval", evalScript, "npm run evals:real"],
     ] as const) {
       expect(candidate, `${label} args line`).toContain(
         'args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")',
@@ -590,9 +467,7 @@ describe("manual real evals workflow", () => {
       expect(candidate, `${label} holdout`).toMatch(
         /if \[ "\$SET_INPUT" = "holdout" \]; then\s+args\+=\(--holdout \.sealed\/holdout\.json\)\s+fi/,
       );
-      expect(candidate.indexOf("--set")).toBeLessThan(
-        candidate.indexOf(label === "preflight" ? "npm run preflight" : "npm run evals:real"),
-      );
+      expect(candidate.indexOf("--set")).toBeLessThan(candidate.indexOf(command));
       expect((candidate.match(/--model/g) ?? []).length).toBe(1);
       expect((candidate.match(/--chunk-size/g) ?? []).length).toBe(1);
       expect((candidate.match(/--top-k/g) ?? []).length).toBe(1);
@@ -600,19 +475,22 @@ describe("manual real evals workflow", () => {
       expect(candidate).not.toMatch(/\b(?:DATABASE_URL|DIRECT_URL)\b/);
     }
 
-    const preflightIndex = steps.findIndex((step) => step.name === "Preflight real evals");
-    const embeddingsIndex = steps.findIndex(
+    const staticIndex = steps.findIndex((step) => step.name === "Preflight real evals (static)");
+    const fetchIndex = steps.findIndex(
       (step) => step.run === "npm run embeddings:fetch -w @brief-a-tickets/api",
     );
+    const fullIndex = steps.findIndex((step) => step.name === "Preflight real evals (local model)");
     const dbDeployIndex = steps.findIndex((step) => step.run === "npm run db:deploy");
     const evalIndex = steps.findIndex((step) => step.name === "Run real evals");
-    expect(preflightIndex).toBeGreaterThan(3);
-    expect(preflightIndex).toBeLessThan(embeddingsIndex);
-    expect(embeddingsIndex).toBeLessThan(dbDeployIndex);
+    expect(staticIndex).toBeGreaterThan(3);
+    expect(staticIndex).toBeLessThan(fetchIndex);
+    expect(fetchIndex).toBeLessThan(fullIndex);
+    expect(fullIndex).toBeLessThan(dbDeployIndex);
     expect(dbDeployIndex).toBeLessThan(evalIndex);
+    expect(fullIndex).toBeLessThan(dbDeployIndex);
+    expect(staticIndex).toBeLessThan(dbDeployIndex);
 
-    const upload = stepAt(steps, 8);
-    expect(upload).toEqual({
+    expect(readStep(steps, 9)).toEqual({
       name: "Upload eval reports",
       if: "always()",
       uses: "actions/upload-artifact@v7",

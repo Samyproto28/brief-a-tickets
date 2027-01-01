@@ -183,6 +183,75 @@ describe("OpenRouterLlmProvider", () => {
     expect(rawBody).not.toContain("SENTINEL_MESSAGE_EXTRA");
   });
 
+  it("sends reasoning max_tokens only when configured and reuses the exact body on retry", async () => {
+    const sleep = vi.fn(async () => {});
+    const { calls, fetchImpl } = createFetch((_call, index) =>
+      index === 0
+        ? new Response(SENTINEL_BODY, { status: 429 })
+        : jsonResponse({ choices: [{ message: { content: "ok after retry" } }] }),
+    );
+    const provider = makeProvider({ reasoningMaxTokens: 64, fetchImpl, sleep });
+
+    const result = await provider.generate(makeRequest());
+
+    expect(result.text).toBe("ok after retry");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.init.body).toBe(calls[1]?.init.body);
+    for (const call of calls) {
+      const rawBody = typeof call.init.body === "string" ? call.init.body : "";
+      const body = JSON.parse(rawBody) as Record<string, unknown>;
+      expect(body).toEqual({
+        model: "google/gemma-4-26b-a4b-it:free",
+        messages: [
+          { role: "system", content: SENTINEL_PROMPT },
+          { role: "user", content: `Brief: ${SENTINEL_MESSAGE}` },
+        ],
+        max_tokens: 200,
+        reasoning: { max_tokens: 64 },
+      });
+    }
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts and serializes Number.MAX_SAFE_INTEGER as reasoning.max_tokens", async () => {
+    const { calls, fetchImpl } = createFetch(() =>
+      jsonResponse({ choices: [{ message: { content: "ok" } }] }),
+    );
+    const provider = makeProvider({ reasoningMaxTokens: Number.MAX_SAFE_INTEGER, fetchImpl });
+
+    await provider.generate(makeRequest());
+
+    const rawBody = calls[0]?.init.body;
+    const body = JSON.parse(typeof rawBody === "string" ? rawBody : "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(body.reasoning).toEqual({ max_tokens: Number.MAX_SAFE_INTEGER });
+  });
+
+  it("rejects invalid reasoningMaxTokens at construction with a static message", () => {
+    for (const invalid of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      let caught: unknown;
+      try {
+        makeProvider({ reasoningMaxTokens: invalid });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(RangeError);
+      if (!(caught instanceof RangeError)) {
+        throw caught;
+      }
+      expect(caught.message).toBe("reasoningMaxTokens must be a positive safe integer");
+    }
+  });
+
   it("bounds max_tokens by the min of request and config and falls back to config for invalid values", async () => {
     const cases: readonly {
       readonly request: number;

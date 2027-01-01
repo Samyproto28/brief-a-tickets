@@ -83,6 +83,9 @@ export function createRunConfig(context: RunConfigContext): EvalRunConfig {
     maxBudgetUsd: context.canonicalBudgetUsd,
     maxTickets: GENERATION_DEFAULTS.maxTickets,
     maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens,
+    ...(context.env.reasoningMaxTokens !== undefined
+      ? { reasoningMaxTokens: context.env.reasoningMaxTokens }
+      : {}),
     concurrency: 1,
   };
 }

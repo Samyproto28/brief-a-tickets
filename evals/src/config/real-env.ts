@@ -16,6 +16,7 @@ export interface RealEvalEnv {
   readonly databaseUrl: string;
   readonly apiKey: string;
   readonly pricing: ResolvedPricing;
+  readonly reasoningMaxTokens?: number;
 }
 
 export type RealEnvErrorCode =
@@ -23,6 +24,7 @@ export type RealEnvErrorCode =
   | "database_url_missing"
   | "database_url_invalid"
   | "api_key_missing"
+  | "reasoning_max_tokens_invalid"
   | "pricing_missing"
   | "pricing_invalid";
 
@@ -31,6 +33,7 @@ const REAL_ENV_MESSAGES: Record<RealEnvErrorCode, string> = {
   database_url_missing: "EVAL_DATABASE_URL is required",
   database_url_invalid: "EVAL_DATABASE_URL must be a valid postgres:// or postgresql:// URL",
   api_key_missing: "OPENROUTER_API_KEY_EVALS is required",
+  reasoning_max_tokens_invalid: "EVAL_LLM_REASONING_MAX_TOKENS must be a positive safe integer",
   pricing_missing: "Evaluation LLM prices are missing for a non-free model",
   pricing_invalid: "Evaluation LLM prices are invalid",
 };
@@ -47,6 +50,7 @@ export class RealEnvError extends Error {
 
 const DATABASE_URL_KEY = "EVAL_DATABASE_URL";
 const API_KEY_ENV_KEY = "OPENROUTER_API_KEY_EVALS";
+const REASONING_MAX_TOKENS_ENV_KEY = "EVAL_LLM_REASONING_MAX_TOKENS";
 const CONTROL_OR_WHITESPACE_PATTERN = /[\s\u0000-\u001F\u007F]/;
 
 export function readRealEvalEnv(input: ReadRealEvalEnvInput): RealEvalEnv {
@@ -57,9 +61,15 @@ export function readRealEvalEnv(input: ReadRealEvalEnvInput): RealEvalEnv {
 
   const databaseUrl = readDatabaseUrl(env);
   const apiKey = readApiKey(env);
+  const reasoningMaxTokens = readReasoningMaxTokens(env);
   const pricing = readPricing(input.model, env);
 
-  return { databaseUrl, apiKey, pricing };
+  return {
+    databaseUrl,
+    apiKey,
+    pricing,
+    ...(reasoningMaxTokens !== undefined ? { reasoningMaxTokens } : {}),
+  };
 }
 
 function readDatabaseUrl(env: RealEnvSource): string {
@@ -93,6 +103,21 @@ function readApiKey(env: RealEnvSource): string {
     throw new RealEnvError("api_key_missing");
   }
   return trimmed;
+}
+
+function readReasoningMaxTokens(env: RealEnvSource): number | undefined {
+  const rawValue = env[REASONING_MAX_TOKENS_ENV_KEY];
+  if (rawValue === undefined || rawValue === "") {
+    return undefined;
+  }
+  if (!/^\d+$/.test(rawValue)) {
+    throw new RealEnvError("reasoning_max_tokens_invalid");
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new RealEnvError("reasoning_max_tokens_invalid");
+  }
+  return parsed;
 }
 
 function readPricing(model: string, env: RealEnvSource): ResolvedPricing {

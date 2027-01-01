@@ -280,6 +280,13 @@ describe("evals:preflight CLI", () => {
         forbidden: [DB_URL, DB_PASSWORD],
       },
       {
+        label: "invalid reasoning max tokens",
+        argv: ["--set", "dev", "--max-budget-usd", "1.00"],
+        env: defaultEnv({ EVAL_LLM_REASONING_MAX_TOKENS: sentinel }),
+        code: "reasoning_max_tokens_invalid",
+        forbidden: [sentinel, DB_URL, DB_PASSWORD, API_KEY],
+      },
+      {
         label: "missing paid prices",
         argv: ["--set", "dev", "--model", "test/paid-model", "--max-budget-usd", "1.00"],
         env: defaultEnv(),
@@ -457,8 +464,17 @@ describe("evals:preflight CLI", () => {
       "evals:preflight error [dataset_invalid]: Evaluation dataset preflight failed\n",
     );
 
+    const absentHoldoutDir = makeTempDir();
     const sealedHoldout = makeOptions({
-      argv: ["--set", "holdout", "--holdout", ".sealed/holdout.json", "--max-budget-usd", "1.00"],
+      argv: [
+        "--set",
+        "holdout",
+        "--holdout",
+        path.join(absentHoldoutDir, "holdout.json"),
+        "--max-budget-usd",
+        "1.00",
+      ],
+      manifestPath: path.join(absentHoldoutDir, "holdout.manifest.json"),
       repoRoot: REPO_ROOT,
     });
     const sealedResult = await runPreflightCli(sealedHoldout.options);

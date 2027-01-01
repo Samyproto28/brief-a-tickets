@@ -35,7 +35,9 @@ export async function preflightRealEval(deps: RealPreflightDeps): Promise<RealPr
       ? { holdoutManifestPath: deps.holdoutManifestPath }
       : {}),
   });
-  await runLocalModelVerifier(deps.localModelVerifier);
+  if (deps.skipLocalModel !== true) {
+    await runLocalModelVerifier(deps.localModelVerifier);
+  }
   return {
     set: deps.args.set,
     taskCount: loaded.tasks.length,

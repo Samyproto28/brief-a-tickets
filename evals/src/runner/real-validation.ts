@@ -95,7 +95,7 @@ export async function runLocalModelVerifier(
   verifier: (() => Promise<void>) | undefined,
 ): Promise<void> {
   if (typeof verifier !== "function") {
-    return;
+    throw new RealRuntimeError("runtime_dependency_missing");
   }
   try {
     await verifier();

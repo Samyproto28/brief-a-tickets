@@ -629,8 +629,14 @@ describe("preflightRealEval", () => {
   it("loads dev and fixture holdout tasks with sanitized counts only", async () => {
     const freeArgs = makeArgs(["--set", "dev", "--max-budget-usd", "1.00"]);
     const env = readRealEvalEnv({ model: DEFAULT_MODEL, env: defaultEnv() });
+    const localModelVerifier = async (): Promise<void> => undefined;
 
-    const dev = await preflightRealEval({ args: freeArgs, env, repoRoot: REPO_ROOT });
+    const dev = await preflightRealEval({
+      args: freeArgs,
+      env,
+      repoRoot: REPO_ROOT,
+      localModelVerifier,
+    });
     expect(dev).toEqual({
       set: "dev",
       taskCount: 13,
@@ -651,11 +657,48 @@ describe("preflightRealEval", () => {
       env,
       repoRoot: REPO_ROOT,
       holdoutManifestPath: FIXTURE_HOLDOUT_MANIFEST_PATH,
+      localModelVerifier,
     });
     expect(holdout).toEqual({
       set: "holdout",
       taskCount: 6,
       labelledCount: 3,
+      injectionCount: 3,
+    });
+  });
+
+  it("requires the local model verifier unless skipLocalModel is explicitly true", async () => {
+    const freeArgs = makeArgs(["--set", "dev", "--max-budget-usd", "1.00"]);
+    const env = readRealEvalEnv({ model: DEFAULT_MODEL, env: defaultEnv() });
+
+    for (const deps of [
+      { args: freeArgs, env, repoRoot: REPO_ROOT },
+      { args: freeArgs, env, repoRoot: REPO_ROOT, skipLocalModel: false },
+    ]) {
+      let caught: unknown;
+      try {
+        await preflightRealEval(deps);
+      } catch (error) {
+        caught = error;
+      }
+      expectRuntimeError(caught, "runtime_dependency_missing");
+    }
+
+    let verifierCalls = 0;
+    const skipped = await preflightRealEval({
+      args: freeArgs,
+      env,
+      repoRoot: REPO_ROOT,
+      skipLocalModel: true,
+      localModelVerifier: async () => {
+        verifierCalls += 1;
+      },
+    });
+    expect(verifierCalls).toBe(0);
+    expect(skipped).toEqual({
+      set: "dev",
+      taskCount: 13,
+      labelledCount: 10,
       injectionCount: 3,
     });
   });

@@ -59,6 +59,7 @@ export async function runPreflightCli(
       env,
       repoRoot: options.repoRoot ?? repoRootPath(),
       ...(options.manifestPath !== undefined ? { holdoutManifestPath: options.manifestPath } : {}),
+      ...(args.skipLocalModel ? { skipLocalModel: true } : {}),
       ...(localModelVerifier !== undefined ? { localModelVerifier } : {}),
     });
     writeStdout(

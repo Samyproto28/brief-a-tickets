@@ -27,6 +27,7 @@ export interface RealPreflightDeps {
   readonly env: RealEvalEnv;
   readonly repoRoot: string;
   readonly holdoutManifestPath?: string;
+  readonly skipLocalModel?: boolean;
   readonly localModelVerifier?: () => Promise<void>;
 }
 

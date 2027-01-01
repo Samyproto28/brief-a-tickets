@@ -141,6 +141,7 @@ describe("parseRealArgs", () => {
       [["--max-budget-usd", "1"], "missing_required_flag"],
       [["--set", "dev"], "missing_required_flag"],
       [["--set", "dev", "--max-budget-usd", "1", "--verbose"], "unknown_flag"],
+      [["--skip-local-model", "--set", "dev", "--max-budget-usd", "1"], "unknown_flag"],
       [["--set=dev", "--max-budget-usd", "1"], "unknown_flag"],
       [["--set", "dev", "--max-budget-usd=1"], "unknown_flag"],
       [["--set", "dev", "--max-budget-usd", "1", "extra"], "unexpected_positional"],
@@ -301,15 +302,21 @@ describe("parsePreflightArgs", () => {
       skipLocalModel: false,
     });
 
-    const withSkip = parsePreflightArgs(
+    const withSkipPositions = [
       ["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"],
-      DEFAULTS,
+      ["--set", "dev", "--skip-local-model", "--max-budget-usd", "1.00"],
+      ["--set", "dev", "--max-budget-usd", "1.00", "--skip-local-model"],
+    ];
+    for (const argv of withSkipPositions) {
+      const parsed = parsePreflightArgs(argv, DEFAULTS);
+      expect(parsed.skipLocalModel).toBe(true);
+      expect(parsed.set).toBe("dev");
+      expect(parsed.maxBudgetUsd).toBe("1.000000000");
+    }
+    expectArgsError(
+      ["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"],
+      "unknown_flag",
     );
-    expect(withSkip.skipLocalModel).toBe(true);
-    expect(withSkip.set).toBe("dev");
-    expect(() =>
-      parseRealArgs(["--skip-local-model", "--set", "dev", "--max-budget-usd", "1.00"], DEFAULTS),
-    ).toThrow(RealArgsError);
   });
 
   it("rejects duplicate, unknown, valueless and positional skip-local-model forms", () => {
@@ -343,6 +350,18 @@ describe("parsePreflightArgs", () => {
       ["--set", "holdout", "--skip-local-model", "--max-budget-usd", "1"],
       "holdout_required",
     );
+
+    const valuePositionCases = [
+      ["--set", "--skip-local-model", "dev", "--max-budget-usd", "1"],
+      ["--model", "--skip-local-model", "test/model", "--set", "dev", "--max-budget-usd", "1"],
+      ["--set", "holdout", "--holdout", "--skip-local-model", "--max-budget-usd", "1"],
+      ["--set", "dev", "--chunk-size", "--skip-local-model", "--max-budget-usd", "1"],
+      ["--set", "dev", "--top-k", "--skip-local-model", "--max-budget-usd", "1"],
+      ["--set", "dev", "--max-budget-usd", "--skip-local-model"],
+    ];
+    for (const argv of valuePositionCases) {
+      expectPreflightError(argv, "missing_flag_value");
+    }
   });
 });
 

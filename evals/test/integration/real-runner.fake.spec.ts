@@ -1193,6 +1193,15 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.status).toBe("partial");
+    expect(result.report.thresholdResults).toEqual({
+      schemaFinal: false,
+      structuralFinal: false,
+      labelledCitations: false,
+      injection: false,
+      allPassed: false,
+    });
+    expect(result.report.metrics.citations.labelled.passed).toBe(false);
+    expect(result.report.metrics.injection.passedThreshold).toBe(false);
     expect(result.reportPaths).toBeDefined();
     expect(result.report.complete).toBe(false);
     expect(result.report.stopReason).toBe("budget_exceeded");
@@ -1212,6 +1221,9 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(harness.repo.closeCalls).toBe(1);
     expect(harness.stdout.text()).toContain("evals:real set=holdout status=partial");
     expect(harness.stdout.text()).toContain("failureReasons");
+    expect(harness.stdout.text()).toContain(
+      "evals:real thresholds schemaFinal=fail structuralFinal=fail labelledCitations=fail injection=fail all=fail",
+    );
     const reportPaths = result.reportPaths;
     if (reportPaths === undefined) {
       throw new Error("Expected report paths");
@@ -1353,6 +1365,15 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
       expect(label).toBeTruthy();
       expect(result.exitCode).toBe(1);
       expect(result.status).toBe("partial");
+      expect(result.report.thresholdResults).toEqual({
+        schemaFinal: false,
+        structuralFinal: false,
+        labelledCitations: false,
+        injection: false,
+        allPassed: false,
+      });
+      expect(result.report.metrics.citations.labelled.passed).toBe(false);
+      expect(result.report.metrics.injection.passedThreshold).toBe(false);
       expect(result.reportPaths).toBeDefined();
       expect(result.report.complete).toBe(false);
       expect(result.report.stopReason).toBe("usage_missing");
@@ -1362,6 +1383,9 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
       expect(result.report.failureReasons).toContain("USAGE_MISSING");
       expect(harness.llm.requests).toHaveLength(1);
       expect(harness.repo.closeCalls).toBe(1);
+      expect(harness.stdout.text()).toContain(
+        "evals:real thresholds schemaFinal=fail structuralFinal=fail labelledCitations=fail injection=fail all=fail",
+      );
     }
   });
 

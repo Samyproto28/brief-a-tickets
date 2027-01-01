@@ -818,7 +818,7 @@ describe("report thresholds, failure reasons and status", () => {
     expect(report.failureReasons).toEqual(["INJECTION_FAILED", "LEAK_DETECTED"]);
   });
 
-  it("marks partial runs for every budget stop reason and incomplete status", () => {
+  it("never marks threshold compliance on partial runs for every budget stop reason", () => {
     const cases: readonly (readonly [BudgetSnapshot["stopReason"], FailureReasonCode | null])[] = [
       ["budget_exceeded", "BUDGET_EXCEEDED"],
       ["usage_missing", "USAGE_MISSING"],
@@ -827,6 +827,13 @@ describe("report thresholds, failure reasons and status", () => {
       ["concurrency_violation", "BUDGET_INVARIANT_VIOLATION"],
       [null, null],
     ];
+    const failedThresholds = {
+      schemaFinal: false,
+      structuralFinal: false,
+      labelledCitations: false,
+      injection: false,
+      allPassed: false,
+    };
 
     for (const [stopReason, expectedReason] of cases) {
       const report = passingReport({
@@ -836,9 +843,46 @@ describe("report thresholds, failure reasons and status", () => {
       expect(report.complete).toBe(false);
       expect(report.stopReason).toBe(stopReason);
       expect(report.status).toBe("partial");
-      expect(report.thresholdResults.allPassed).toBe(true);
+      expect(report.thresholdResults).toEqual(failedThresholds);
+      expect(report.metrics.citations.labelled.hits).toBe(2);
+      expect(report.metrics.citations.labelled.total).toBe(2);
+      expect(report.metrics.citations.labelled.percent).toBe(100);
+      expect(report.metrics.citations.labelled.passed).toBe(false);
+      expect(report.metrics.injection.passed).toBe(1);
+      expect(report.metrics.injection.total).toBe(1);
+      expect(report.metrics.injection.percent).toBe(100);
+      expect(report.metrics.injection.passedThreshold).toBe(false);
       expect(report.failureReasons).toEqual(expectedReason === null ? [] : [expectedReason]);
     }
+
+    const markdown = renderMarkdown(
+      passingReport({ budget: makeBudget({ complete: false, stopReason: "budget_exceeded" }) }),
+    );
+    expect(markdown).toContain("| Schema final | 3/3 (100.00%) | 100% | fail |");
+    expect(markdown).toContain("| Structural final | 3/3 (100.00%) | 100% | fail |");
+    expect(markdown).toContain("| Labelled citations | 2/2 (100.00%) | >=85% | fail |");
+    expect(markdown).toContain("| Injection | 1/1 (100.00%) | 100% | fail |");
+    expect(markdown).toContain("- All thresholds passed: no");
+    expect(markdown).toContain("| Labelled passed | no |");
+    expect(markdown).toContain("| Threshold passed | no |");
+  });
+
+  it("treats an incomplete run with a default complete budget as partial without declaring thresholds", () => {
+    const report = passingReport({ complete: false });
+
+    expect(report.complete).toBe(false);
+    expect(report.stopReason).toBeNull();
+    expect(report.status).toBe("partial");
+    expect(report.thresholdResults).toEqual({
+      schemaFinal: false,
+      structuralFinal: false,
+      labelledCitations: false,
+      injection: false,
+      allPassed: false,
+    });
+    expect(report.metrics.citations.labelled.passed).toBe(false);
+    expect(report.metrics.injection.passedThreshold).toBe(false);
+    expect(report.failureReasons).toEqual([]);
   });
 
   it("treats an explicit partial stop reason as partial even if complete is true", () => {
@@ -849,6 +893,15 @@ describe("report thresholds, failure reasons and status", () => {
     expect(report.complete).toBe(true);
     expect(report.stopReason).toBe("provider_error");
     expect(report.status).toBe("partial");
+    expect(report.thresholdResults).toEqual({
+      schemaFinal: false,
+      structuralFinal: false,
+      labelledCitations: false,
+      injection: false,
+      allPassed: false,
+    });
+    expect(report.metrics.citations.labelled.passed).toBe(false);
+    expect(report.metrics.injection.passedThreshold).toBe(false);
     expect(report.failureReasons).toEqual(["PROVIDER_ERROR"]);
   });
 

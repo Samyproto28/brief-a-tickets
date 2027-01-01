@@ -90,35 +90,25 @@ export function parsePreflightArgs(
   argv: readonly string[],
   defaults: RealArgsDefaults,
 ): PreflightEvalArgs {
-  if (!Array.isArray(argv)) {
-    throw new RealArgsError("invalid_argv");
-  }
-
-  let skipLocalModel = false;
-  const remaining: string[] = [];
-  for (const token of argv) {
-    if (typeof token !== "string") {
-      throw new RealArgsError("invalid_argv");
-    }
-    if (token === FLAG_SKIP_LOCAL_MODEL) {
-      if (skipLocalModel) {
-        throw new RealArgsError("duplicate_flag");
-      }
-      skipLocalModel = true;
-      continue;
-    }
-    remaining.push(token);
-  }
-
-  return { ...parseRealArgs(remaining, defaults), skipLocalModel };
+  const parsed = parseArgs(argv, defaults, true);
+  return { ...parsed.args, skipLocalModel: parsed.skipLocalModel };
 }
 
 export function parseRealArgs(argv: readonly string[], defaults: RealArgsDefaults): RealEvalArgs {
+  return parseArgs(argv, defaults, false).args;
+}
+
+function parseArgs(
+  argv: readonly string[],
+  defaults: RealArgsDefaults,
+  allowSkipLocalModel: boolean,
+): { readonly args: RealEvalArgs; readonly skipLocalModel: boolean } {
   if (!Array.isArray(argv)) {
     throw new RealArgsError("invalid_argv");
   }
 
   const values = new Map<string, string>();
+  let skipLocalModel = false;
   let index = 0;
   while (index < argv.length) {
     const token: unknown = argv[index];
@@ -127,6 +117,14 @@ export function parseRealArgs(argv: readonly string[], defaults: RealArgsDefault
     }
     if (!token.startsWith("-")) {
       throw new RealArgsError("unexpected_positional");
+    }
+    if (allowSkipLocalModel && token === FLAG_SKIP_LOCAL_MODEL) {
+      if (skipLocalModel) {
+        throw new RealArgsError("duplicate_flag");
+      }
+      skipLocalModel = true;
+      index += 1;
+      continue;
     }
     if (!KNOWN_FLAGS.has(token)) {
       throw new RealArgsError("unknown_flag");
@@ -181,12 +179,15 @@ export function parseRealArgs(argv: readonly string[], defaults: RealArgsDefault
   }
 
   return {
-    set,
-    holdoutPath: rawHoldout,
-    chunkSize,
-    topK,
-    model,
-    maxBudgetUsd,
+    args: {
+      set,
+      holdoutPath: rawHoldout,
+      chunkSize,
+      topK,
+      model,
+      maxBudgetUsd,
+    },
+    skipLocalModel,
   };
 }
 

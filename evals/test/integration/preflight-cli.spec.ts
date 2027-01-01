@@ -252,6 +252,13 @@ describe("evals:preflight CLI", () => {
         forbidden: [sentinel, DB_URL, DB_PASSWORD, API_KEY],
       },
       {
+        label: "skip-local-model as flag value",
+        argv: ["--set", "--skip-local-model", "dev", "--max-budget-usd", "1.00"],
+        env: defaultEnv(),
+        code: "missing_flag_value",
+        forbidden: ["--skip-local-model", DB_URL, DB_PASSWORD, API_KEY],
+      },
+      {
         label: "missing eval database url",
         argv: ["--set", "dev", "--max-budget-usd", "1.00"],
         env: { DATABASE_URL: DECOY_URL, DIRECT_URL: DECOY_URL, OPENROUTER_API_KEY_EVALS: API_KEY },

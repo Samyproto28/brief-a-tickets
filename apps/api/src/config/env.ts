@@ -22,7 +22,6 @@ export interface AppConfig {
     readonly apiKeyDemo: string | undefined;
     readonly timeoutMs: number;
     readonly maxOutputTokens: number;
-    readonly reasoningMaxTokens?: number;
   };
   readonly embeddings: {
     readonly provider: EmbeddingsProvider;
@@ -88,7 +87,6 @@ const EMBEDDINGS_TIMEOUT_MS_ERROR =
   "EMBEDDINGS_TIMEOUT_MS must be an integer between 1 and 2147483647";
 const MAX_TICKETS_ERROR = "MAX_TICKETS must be an integer between 1 and 8";
 const MAX_OUTPUT_TOKENS_ERROR = "MAX_OUTPUT_TOKENS must be an integer between 1 and 3500";
-const LLM_REASONING_MAX_TOKENS_ERROR = "LLM_REASONING_MAX_TOKENS must be a positive safe integer";
 const ADMIN_INGEST_TOKEN_ERROR = "ADMIN_INGEST_TOKEN must be a string";
 const ADMIN_INGEST_TOKEN_WHITESPACE_ERROR = "ADMIN_INGEST_TOKEN must not contain whitespace";
 const WHITESPACE_PATTERN = /\s/;
@@ -217,25 +215,6 @@ const maxOutputTokensSchema = integerEnvSchema({
   message: MAX_OUTPUT_TOKENS_ERROR,
 });
 
-const llmReasoningMaxTokensSchema = z
-  .string({ error: LLM_REASONING_MAX_TOKENS_ERROR })
-  .optional()
-  .transform((value) => (value === undefined || value.trim().length === 0 ? undefined : value))
-  .refine(
-    (value) => {
-      if (value === undefined) {
-        return true;
-      }
-      if (!/^\d+$/.test(value)) {
-        return false;
-      }
-      const parsed = Number(value);
-      return Number.isSafeInteger(parsed) && parsed > 0;
-    },
-    { message: LLM_REASONING_MAX_TOKENS_ERROR },
-  )
-  .transform((value) => (value === undefined ? undefined : Number(value)));
-
 function parseWebOrigins(raw: string): readonly string[] | undefined {
   const candidates = raw.split(",").map((part) => part.trim());
   if (candidates.length === 0 || candidates.some((candidate) => candidate.length === 0)) {
@@ -305,7 +284,6 @@ const envSchema = z
     LLM_MODEL: llmModelSchema,
     LLM_TIMEOUT_MS: llmTimeoutMsSchema,
     MAX_OUTPUT_TOKENS: maxOutputTokensSchema,
-    LLM_REASONING_MAX_TOKENS: llmReasoningMaxTokensSchema,
     EMBEDDINGS_TIMEOUT_MS: embeddingsTimeoutMsSchema,
     CHUNK_SIZE: chunkSizeSchema,
     CHUNK_OVERLAP: chunkOverlapSchema,
@@ -419,9 +397,6 @@ export function parseConfig(source: EnvSource): AppConfig {
       apiKeyDemo: env.OPENROUTER_API_KEY_DEMO,
       timeoutMs: env.LLM_TIMEOUT_MS,
       maxOutputTokens: env.MAX_OUTPUT_TOKENS,
-      ...(env.LLM_REASONING_MAX_TOKENS !== undefined
-        ? { reasoningMaxTokens: env.LLM_REASONING_MAX_TOKENS }
-        : {}),
     },
     embeddings: {
       provider: env.EMBEDDINGS_PROVIDER,

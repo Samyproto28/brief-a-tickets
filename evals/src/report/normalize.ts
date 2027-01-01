@@ -58,6 +58,9 @@ function normalizeConfig(config: EvalRunConfig): EvalRunConfig {
     maxBudgetUsd: config.maxBudgetUsd,
     maxTickets: config.maxTickets,
     maxOutputTokens: config.maxOutputTokens,
+    ...(config.reasoningMaxTokens !== undefined
+      ? { reasoningMaxTokens: config.reasoningMaxTokens }
+      : {}),
     concurrency: config.concurrency,
   };
 }

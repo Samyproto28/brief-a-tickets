@@ -116,6 +116,13 @@ const CASES: readonly ParityCase[] = [
     forbidden: [DB_URL, DB_PASSWORD],
   },
   {
+    label: "invalid reasoning max tokens",
+    argv: ["--set", "dev", "--max-budget-usd", "1.00"],
+    env: { ...DEFAULT_ENV, EVAL_LLM_REASONING_MAX_TOKENS: SENTINEL },
+    code: "reasoning_max_tokens_invalid",
+    forbidden: [SENTINEL, DB_URL, DB_PASSWORD, API_KEY],
+  },
+  {
     label: "missing paid prices",
     argv: ["--set", "dev", "--model", "test/paid-model", "--max-budget-usd", "1.00"],
     env: DEFAULT_ENV,

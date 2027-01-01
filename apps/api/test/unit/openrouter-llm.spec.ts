@@ -213,6 +213,22 @@ describe("OpenRouterLlmProvider", () => {
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects invalid reasoningMaxTokens at construction with a static message", () => {
+    for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      let caught: unknown;
+      try {
+        makeProvider({ reasoningMaxTokens: invalid });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(RangeError);
+      if (!(caught instanceof RangeError)) {
+        throw caught;
+      }
+      expect(caught.message).toBe("reasoningMaxTokens must be a positive safe integer");
+    }
+  });
+
   it("bounds max_tokens by the min of request and config and falls back to config for invalid values", async () => {
     const cases: readonly {
       readonly request: number;

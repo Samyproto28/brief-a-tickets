@@ -469,12 +469,14 @@ describe("hermetic evals:check", () => {
 
     const sentinelKey = ["sentinel", "openrouter", "key"].join("_");
     const sentinelDatabase = ["sentinel", "database", "url"].join("_");
+    const sentinelReasoning = ["sentinel", "reasoning", "max", "tokens"].join("_");
     const envKeys = [
       "OPENROUTER_API_KEY_EVALS",
       "EVAL_DATABASE_URL",
       "DATABASE_URL",
       "EVAL_LLM_PRICE_INPUT_PER_MTOK",
       "EVAL_LLM_PRICE_OUTPUT_PER_MTOK",
+      "EVAL_LLM_REASONING_MAX_TOKENS",
     ] as const;
     const previousEnv = new Map<string, string | undefined>();
     for (const key of envKeys) {
@@ -485,6 +487,7 @@ describe("hermetic evals:check", () => {
     process.env.DATABASE_URL = sentinelDatabase;
     process.env.EVAL_LLM_PRICE_INPUT_PER_MTOK = "99";
     process.env.EVAL_LLM_PRICE_OUTPUT_PER_MTOK = "199";
+    process.env.EVAL_LLM_REASONING_MAX_TOKENS = sentinelReasoning;
 
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
       throw new Error("network fetch must not be called");
@@ -511,6 +514,7 @@ describe("hermetic evals:check", () => {
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(stdout).not.toContain(sentinelKey);
       expect(stdout).not.toContain(sentinelDatabase);
+      expect(stdout).not.toContain(sentinelReasoning);
       expect(stdout).not.toContain(NEGATIVE_LEAK_SENTINEL);
       expect(stderr).not.toContain(NEGATIVE_LEAK_SENTINEL);
 
@@ -518,9 +522,11 @@ describe("hermetic evals:check", () => {
       const goldenMarkdown = await readFile(path.join(GOLDEN_ROOT, "check-report.md"), "utf8");
       expect(goldenJson).not.toContain(sentinelKey);
       expect(goldenJson).not.toContain(sentinelDatabase);
+      expect(goldenJson).not.toContain(sentinelReasoning);
       expect(goldenJson).not.toContain(NEGATIVE_LEAK_SENTINEL);
       expect(goldenJson).toContain('"inputUsdPerMtok": "0.2"');
       expect(goldenMarkdown).not.toContain(sentinelKey);
+      expect(goldenMarkdown).not.toContain(sentinelReasoning);
       expect(goldenMarkdown).not.toContain(NEGATIVE_LEAK_SENTINEL);
       expect(process.env.OPENROUTER_API_KEY_EVALS).toBe(sentinelKey);
     } finally {

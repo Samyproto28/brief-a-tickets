@@ -38,6 +38,12 @@ export class OpenRouterLlmProvider implements LlmProvider {
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(options: OpenRouterLlmProviderOptions) {
+    if (
+      options.reasoningMaxTokens !== undefined &&
+      (!Number.isSafeInteger(options.reasoningMaxTokens) || options.reasoningMaxTokens <= 0)
+    ) {
+      throw new RangeError("reasoningMaxTokens must be a positive safe integer");
+    }
     this.apiKey = options.apiKey;
     this.model = options.model;
     this.timeoutMs = options.timeoutMs;

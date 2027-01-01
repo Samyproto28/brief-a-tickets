@@ -277,6 +277,21 @@ describe("readRealEvalEnv", () => {
     );
   });
 
+  it("validates env errors in documented precedence order", () => {
+    expectEnvError(
+      () => readEnv(PAID_MODEL, { [REASONING_KEY]: "0", OPENROUTER_API_KEY_EVALS: API_KEY }),
+      "database_url_missing",
+    );
+    expectEnvError(
+      () => readEnv(PAID_MODEL, { EVAL_DATABASE_URL: DB_URL, [REASONING_KEY]: "0" }),
+      "api_key_missing",
+    );
+    expectEnvError(
+      () => readEnv(PAID_MODEL, baseEnv({ [REASONING_KEY]: "0" })),
+      "reasoning_max_tokens_invalid",
+    );
+  });
+
   it("reads only EVAL_* keys and ignores product flags, demo keys and product prices", () => {
     const productEnv: RealEnvSource = {
       ...baseEnv(),

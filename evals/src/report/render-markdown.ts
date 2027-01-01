@@ -66,6 +66,9 @@ function renderReportBody(report: EvalReport, title: string, headingLevel: numbe
     tableRow("Max budget USD", report.config.maxBudgetUsd),
     tableRow("Max tickets", report.config.maxTickets),
     tableRow("Max output tokens", report.config.maxOutputTokens),
+    ...(report.config.reasoningMaxTokens !== undefined
+      ? [tableRow("Reasoning max tokens", report.config.reasoningMaxTokens)]
+      : []),
     tableRow("Concurrency", report.config.concurrency),
     "",
     section("Budget"),

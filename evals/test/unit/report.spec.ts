@@ -610,6 +610,31 @@ describe("report assembly and rendering", () => {
     expect(renderMarkdown(scrambled)).toBe(markdown);
   });
 
+  it("records reasoningMaxTokens in config only when configured", () => {
+    const withoutCap = passingReport();
+    const withoutJson = renderReportJson(withoutCap);
+    const withoutMarkdown = renderMarkdown(withoutCap);
+    const parsedWithout = JSON.parse(withoutJson) as {
+      readonly config: Record<string, unknown>;
+    };
+    expect("reasoningMaxTokens" in parsedWithout.config).toBe(false);
+    expect(withoutJson).not.toContain("reasoningMaxTokens");
+    expect(withoutMarkdown).not.toContain("Reasoning max tokens");
+
+    const withCap = passingReport({ config: makeConfig({ reasoningMaxTokens: 64 }) });
+    const withJson = renderReportJson(withCap);
+    const withMarkdown = renderMarkdown(withCap);
+    const parsedWith = JSON.parse(withJson) as {
+      readonly config: Record<string, unknown>;
+    };
+    expect(parsedWith.config.reasoningMaxTokens).toBe(64);
+    expect(withMarkdown).toContain("| Reasoning max tokens | 64 |");
+
+    const scrambled = reverseKeys(withCap) as EvalReport;
+    expect(renderReportJson(scrambled)).toBe(withJson);
+    expect(renderMarkdown(scrambled)).toBe(withMarkdown);
+  });
+
   it("renders Markdown covering configuration, budget, thresholds, metrics, briefs and reasons", () => {
     const report = passingReport();
     const markdown = renderMarkdown(report);

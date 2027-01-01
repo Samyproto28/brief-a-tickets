@@ -435,6 +435,16 @@ describe("evals:real CLI wiring with injected fakes", () => {
         });
       }
       expectSanitized([harness.stdout.text(), harness.stderr.text()], [DB_URL, API_KEY]);
+
+      const reportConfig = firstReportJson(reportsDir).config as Record<string, unknown>;
+      const markdown = firstReportMarkdown(reportsDir);
+      if (testCase.expected === undefined) {
+        expect("reasoningMaxTokens" in reportConfig).toBe(false);
+        expect(markdown).not.toContain("Reasoning max tokens");
+      } else {
+        expect(reportConfig.reasoningMaxTokens).toBe(testCase.expected);
+        expect(markdown).toContain(`| Reasoning max tokens | ${testCase.expected} |`);
+      }
     }
   });
 
@@ -717,4 +727,12 @@ function firstReportJson(reportsDir: string): Record<string, unknown> {
     throw new Error("Expected a JSON report file");
   }
   return JSON.parse(readFileSync(path.join(reportsDir, file), "utf8")) as Record<string, unknown>;
+}
+
+function firstReportMarkdown(reportsDir: string): string {
+  const file = listIfExists(reportsDir).find((name) => name.endsWith(".md"));
+  if (file === undefined) {
+    throw new Error("Expected a Markdown report file");
+  }
+  return readFileSync(path.join(reportsDir, file), "utf8");
 }

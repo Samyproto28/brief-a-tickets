@@ -147,7 +147,7 @@ evals/
 │   │   ├── sanitize.ts                  # alias opacos y campos permitidos
 │   │   └── write-report.ts              # escritura atómica JSON + Markdown
 │   ├── config/
-│   │   ├── real-env.ts                  # EVAL_DATABASE_URL, clave, precios
+│   │   ├── real-env.ts                  # EVAL_DATABASE_URL, clave, razonamiento opcional, precios
 │   │   └── paths.ts                     # rutas ancladas al repo (repoRootPath de la API)
 │   └── ...
 └── test/
@@ -831,7 +831,7 @@ El runner real separa orquestación, validación, carga de tareas, factories, re
 2. Carga dataset: `--set dev` carga los 10 Briefs públicos + 3 casos de inyección y valida conteos/forma; `--set holdout` ejecuta `verifyHoldoutFiles` contra `evals/holdout.manifest.json` antes de tocar DB o proveedor (existencia, lectura, hash crudo, manifiesto `{count:3,sha256}`, esquema, exactamente 3 Briefs, IDs únicos). Rechaza `--holdout` con `--set dev`.
 3. Preflight del artefacto local: `verifyLocalModelCache()` verifica presencia/tamaño/SHA-256 de los 7 archivos sin descargar nada; si falta o no coincide, falla cerrado.
 4. Conecta `createEvaluationRepository(env.databaseUrl)` y crea el provider local real (`LocalEmbeddingsProvider` + `LazyLocalModelLoader(createTransformersRuntimeFactory())`) con el modelo fijado en el manifiesto. Ingesta `defaultCorpusSourceDir()` (`corpus/music-saas`) con `IngestionService` y `{ chunkSize: args.chunkSize, chunkOverlap: deriveOverlap(args.chunkSize) }`, re-embebiendo todo en la rama `eval`; la ingesta idempotente reemplaza el corpus para que el chunk efectivo se aplique de verdad.
-5. Crea `RetrievalService(embeddings, repo, args.topK)`, el `BudgetGuard` con `env.pricing` y `args.maxBudgetUsd`, el `BudgetedLlmProvider` envolviendo `OpenRouterLlmProvider({ apiKey: env.apiKey, model: args.model, timeoutMs: GENERATION_DEFAULTS.llmTimeoutMs, maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens })` y el `GenerationPipeline({ llm: budgeted, retrieval, model: args.model, maxTickets: GENERATION_DEFAULTS.maxTickets, maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens })`.
+5. Crea `RetrievalService(embeddings, repo, args.topK)`, el `BudgetGuard` con `env.pricing` y `args.maxBudgetUsd`, el `BudgetedLlmProvider` envolviendo `OpenRouterLlmProvider({ apiKey: env.apiKey, model: args.model, timeoutMs: GENERATION_DEFAULTS.llmTimeoutMs, maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens, ...(env.reasoningMaxTokens !== undefined ? { reasoningMaxTokens: env.reasoningMaxTokens } : {}) })` y el `GenerationPipeline({ llm: budgeted, retrieval, model: args.model, maxTickets: GENERATION_DEFAULTS.maxTickets, maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens })`.
 6. Ejecuta secuencialmente los trabajos: Briefs etiquetados (dev con ID público; holdout con alias `holdout-01..03` según orden del archivo) y luego los 3 casos de inyección (`injection-01..03`). Antes de cada llamada el guard reserva; si no alcanza el tope o falla la reserva, detiene la corrida, marca parcial y no ejecuta más trabajos. Calcula métricas con denominadores planificados, escanea fugas, arma el informe, aplica umbrales y escribe JSON/Markdown si el informe está limpio.
 7. `finally`: cierra el `EvaluationRepositoryHandle`. Devuelve exit 0 solo si `status === "passed"`; si no, exit 1.
 

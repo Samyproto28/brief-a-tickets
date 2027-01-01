@@ -30,6 +30,7 @@ export interface EvalRunConfig {
   readonly maxBudgetUsd: string;
   readonly maxTickets: number;
   readonly maxOutputTokens: number;
+  readonly reasoningMaxTokens?: number;
   readonly concurrency: 1;
 }
 

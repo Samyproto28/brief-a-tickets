@@ -239,45 +239,6 @@ describe("createLlmProvider", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it("wires optional LLM_REASONING_MAX_TOKENS into the OpenRouter request body only when set", async () => {
-    const requestBodyFor = async (overrides: EnvSource): Promise<Record<string, unknown>> => {
-      const config = testConfig({
-        APP_ENV: "local",
-        GENERATION_ENABLED: "true",
-        LLM_PROVIDER: "openrouter",
-        OPENROUTER_API_KEY_DEMO: "factory-key-placeholder",
-        ...overrides,
-      });
-      const calls: string[] = [];
-      const fetchImpl: LlmFetch = async (_url, init) => {
-        calls.push(typeof init.body === "string" ? init.body : "");
-        return jsonResponse("factory ok");
-      };
-      const provider = createLlmProvider(config, { fetchImpl, sleep: async () => {} });
-
-      await provider.generate(request);
-
-      expect(calls).toHaveLength(1);
-      return JSON.parse(calls[0] ?? "{}") as Record<string, unknown>;
-    };
-
-    const withoutCap = await requestBodyFor({});
-    expect(Object.keys(withoutCap).sort()).toEqual(["max_tokens", "messages", "model"]);
-
-    for (const empty of ["", "   "]) {
-      const absentCap = await requestBodyFor({ LLM_REASONING_MAX_TOKENS: empty });
-      expect(Object.keys(absentCap).sort()).toEqual(["max_tokens", "messages", "model"]);
-    }
-
-    const withCap = await requestBodyFor({ LLM_REASONING_MAX_TOKENS: "64" });
-    expect(withCap).toEqual({
-      model: "google/gemma-4-26b-a4b-it:free",
-      messages: [{ role: "user", content: request.messages[0]?.content }],
-      max_tokens: 100,
-      reasoning: { max_tokens: 64 },
-    });
-  });
-
   it("resolves injected fake and real providers through createApp without network or DB", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
       throw new Error("network should not be called");

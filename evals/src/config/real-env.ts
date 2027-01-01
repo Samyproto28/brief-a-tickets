@@ -61,8 +61,8 @@ export function readRealEvalEnv(input: ReadRealEvalEnvInput): RealEvalEnv {
 
   const databaseUrl = readDatabaseUrl(env);
   const apiKey = readApiKey(env);
-  const pricing = readPricing(input.model, env);
   const reasoningMaxTokens = readReasoningMaxTokens(env);
+  const pricing = readPricing(input.model, env);
 
   return {
     databaseUrl,

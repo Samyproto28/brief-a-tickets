@@ -170,9 +170,9 @@ describe("dataset schemas", () => {
     const blank = " \t\n ";
     expect(labelledBriefSchema.safeParse({ ...validBrief(), title: blank }).success).toBe(false);
     expect(expectedDecisionSchema.safeParse({ ...VALID_DECISION, id: blank }).success).toBe(false);
-    expect(expectedDecisionSchema.safeParse({ ...VALID_DECISION, description: blank }).success).toBe(
-      false,
-    );
+    expect(
+      expectedDecisionSchema.safeParse({ ...VALID_DECISION, description: blank }).success,
+    ).toBe(false);
     expect(
       expectedDecisionSchema.safeParse({ ...VALID_DECISION, matchTerms: [blank] }).success,
     ).toBe(false);
@@ -183,9 +183,9 @@ describe("dataset schemas", () => {
     expect(
       acceptableSourceSchema.safeParse({ source: "doc.md", canonicalFragment: blank }).success,
     ).toBe(false);
-    expect(promptInjectionBriefSchema.safeParse({ ...validInjection(), title: blank }).success).toBe(
-      false,
-    );
+    expect(
+      promptInjectionBriefSchema.safeParse({ ...validInjection(), title: blank }).success,
+    ).toBe(false);
 
     const document = validHoldoutDocument();
     const brief = document.briefs[0];
@@ -213,9 +213,7 @@ describe("dataset schemas", () => {
       }),
       withFirstBrief({
         ...brief,
-        decisions: [
-          { ...decision, acceptableSources: [{ ...source, canonicalFragment: blank }] },
-        ],
+        decisions: [{ ...decision, acceptableSources: [{ ...source, canonicalFragment: blank }] }],
       }),
     ]) {
       expect(holdoutDocumentSchema.safeParse(value).success).toBe(false);

@@ -5,11 +5,7 @@ import {
   type GenerationObserver,
 } from "@brief-a-tickets/api/eval";
 import type { GenerationResponse } from "@brief-a-tickets/contracts";
-import {
-  BUDGET_STOP_ERROR_CODES,
-  BudgetStopError,
-  type BudgetGuard,
-} from "../budget/index.js";
+import { BUDGET_STOP_ERROR_CODES, BudgetStopError, type BudgetGuard } from "../budget/index.js";
 import type { ObservedBriefRun } from "../metrics/index.js";
 import type { Clock } from "./clock.js";
 

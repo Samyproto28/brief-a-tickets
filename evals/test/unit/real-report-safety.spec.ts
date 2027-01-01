@@ -125,9 +125,9 @@ describe("report leak scanning helpers", () => {
     expect(hasWrittenReportLeak({ ...input, paths: { ...paths, json: `/tmp/${SENTINEL}` } })).toBe(
       true,
     );
-    expect(hasWrittenReportLeak({ ...input, paths: { ...paths, markdown: `/tmp/${SENTINEL}` } })).toBe(
-      true,
-    );
+    expect(
+      hasWrittenReportLeak({ ...input, paths: { ...paths, markdown: `/tmp/${SENTINEL}` } }),
+    ).toBe(true);
     expect(hasWrittenReportLeak({ ...input, artifactJson: `disk ${SENTINEL}` })).toBe(true);
     expect(hasWrittenReportLeak({ ...input, artifactMarkdown: `disk ${SENTINEL}` })).toBe(true);
   });

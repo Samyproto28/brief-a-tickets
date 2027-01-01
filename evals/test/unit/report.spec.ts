@@ -909,7 +909,9 @@ describe("report thresholds, failure reasons and status", () => {
       { kind: "labelled", alias: "brief-a", decisions: [makeDecision()] },
       { kind: "labelled", alias: "brief-b", decisions: [makeDecision()] },
     ];
-    const runs: ObservedBriefRun[] = [okRun("brief-a", "labelled", makeResponse(), { latencyMs: 42 })];
+    const runs: ObservedBriefRun[] = [
+      okRun("brief-a", "labelled", makeResponse(), { latencyMs: 42 }),
+    ];
     const metrics = evaluateMetrics({ planned, runs });
     const report = reportFrom(metrics, [], { complete: false, stopReason: "budget_exceeded" });
 

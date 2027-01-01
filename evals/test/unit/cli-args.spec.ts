@@ -290,10 +290,7 @@ describe("parseRealArgs", () => {
 
 describe("parsePreflightArgs", () => {
   it("parses the preflight-only skip-local-model flag alongside the strict real args", () => {
-    const withoutSkip = parsePreflightArgs(
-      ["--set", "dev", "--max-budget-usd", "1.00"],
-      DEFAULTS,
-    );
+    const withoutSkip = parsePreflightArgs(["--set", "dev", "--max-budget-usd", "1.00"], DEFAULTS);
     expect(withoutSkip).toEqual({
       set: "dev",
       holdoutPath: undefined,

@@ -3,7 +3,7 @@ import { RealEnvError, readRealEvalEnv, type RealEvalEnv } from "../config/real-
 import { RealRuntimeError } from "../runner/real-errors.js";
 import { RealArgsError, type RealArgsDefaults, type RealEvalArgs } from "./args.js";
 
-export const CLI_ARGS_DEFAULTS: RealArgsDefaults = {
+const CLI_ARGS_DEFAULTS: RealArgsDefaults = {
   chunkSize: GENERATION_DEFAULTS.chunkSize,
   topK: GENERATION_DEFAULTS.topK,
   model: GENERATION_DEFAULTS.llmModel,

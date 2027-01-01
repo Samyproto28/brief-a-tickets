@@ -16,10 +16,7 @@ import {
   validateArgs,
 } from "./real-validation.js";
 
-export {
-  RealRuntimeError,
-  type RealRuntimeErrorCode,
-} from "./real-errors.js";
+export { RealRuntimeError, type RealRuntimeErrorCode } from "./real-errors.js";
 export type {
   RealEvalDeps,
   RealEvalResult,

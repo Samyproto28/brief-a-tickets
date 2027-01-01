@@ -552,7 +552,9 @@ describe("evals:preflight CLI", () => {
     const duplicateResult = await runPreflightCli(duplicate.options);
     expect(duplicateResult.exitCode).toBe(1);
     expect(duplicate.stdout.text()).toBe("");
-    expect(duplicate.stderr.text()).toBe("evals:preflight error [duplicate_flag]: Duplicate CLI flag\n");
+    expect(duplicate.stderr.text()).toBe(
+      "evals:preflight error [duplicate_flag]: Duplicate CLI flag\n",
+    );
   });
 
   it("declares the evals:preflight root script, preflight package script and knip entry", () => {

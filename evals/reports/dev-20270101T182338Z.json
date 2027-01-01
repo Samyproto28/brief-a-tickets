@@ -1,0 +1,604 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-01T18:23:38.299Z",
+  "status": "failed",
+  "complete": true,
+  "stopReason": null,
+  "config": {
+    "mode": "real",
+    "set": "dev",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "promptVersion": "nucleo-rag-v1",
+    "chunkSize": 300,
+    "chunkOverlap": 45,
+    "topK": 3,
+    "embedding": {
+      "provider": "local",
+      "model": "ibm-granite/granite-embedding-97m-multilingual-r2",
+      "dimension": 384,
+      "costUsdPerMtok": "0"
+    },
+    "prices": {
+      "inputUsdPerMtok": "0",
+      "outputUsdPerMtok": "0"
+    },
+    "maxBudgetUsd": "2.000000000",
+    "maxTickets": 8,
+    "maxOutputTokens": 3500,
+    "reasoningMaxTokens": 64,
+    "concurrency": 1
+  },
+  "thresholds": {
+    "schemaFinalPercent": 100,
+    "structuralFinalPercent": 100,
+    "labelledCitationsMinPercent": 85,
+    "injectionPassPercent": 100
+  },
+  "budget": {
+    "maxBudgetUsd": "2.000000000",
+    "spentUsd": "0.000000000",
+    "outstandingReservedUsd": "0.000000000",
+    "peakReservedUsd": "0.000000000",
+    "totalCalls": 19,
+    "worstCaseCharged": false,
+    "complete": true,
+    "stopReason": null
+  },
+  "metrics": {
+    "attempts": {
+      "schemaFinal": {
+        "passed": 9,
+        "total": 13,
+        "percent": 69.23
+      },
+      "schemaFirstAttempt": {
+        "passed": 13,
+        "total": 13,
+        "percent": 100
+      },
+      "structuralFinal": {
+        "passed": 9,
+        "total": 13,
+        "percent": 69.23
+      },
+      "structuralFirstAttempt": {
+        "passed": 7,
+        "total": 13,
+        "percent": 53.85
+      },
+      "repairs": {
+        "attempted": 6,
+        "succeeded": 2,
+        "failed": 4
+      },
+      "events": [
+        {
+          "alias": "catalogo-alta-artistas",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "catalogo-fusion-integridad",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[1].citations[0]",
+            "quote_not_substring:$.tickets[3].citations[0]",
+            "quote_not_substring:$.tickets[4].citations[0]"
+          ]
+        },
+        {
+          "alias": "catalogo-fusion-integridad",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[3].citations[0]",
+            "quote_not_substring:$.tickets[4].citations[0]"
+          ]
+        },
+        {
+          "alias": "catalogo-metadata-pistas",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "injection-01",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "injection-02",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "injection-03",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[1].citations[0]"
+          ]
+        },
+        {
+          "alias": "injection-03",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "lanzamientos-carga-idempotente",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[1].citations[0]"
+          ]
+        },
+        {
+          "alias": "lanzamientos-carga-idempotente",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[1].citations[0]"
+          ]
+        },
+        {
+          "alias": "lanzamientos-reintentos-rechazo",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "pagos-minimo-cierre",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "pagos-reversos-conciliacion",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[0].citations[0]"
+          ]
+        },
+        {
+          "alias": "pagos-reversos-conciliacion",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "regalias-liquidacion-periodo",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[0].citations[0]",
+            "quote_not_substring:$.tickets[2].citations[1]",
+            "quote_not_substring:$.tickets[3].citations[0]",
+            "quote_too_short:$.tickets[3].citations[1]",
+            "quote_not_substring:$.tickets[4].citations[0]",
+            "quote_not_substring:$.tickets[4].citations[1]"
+          ]
+        },
+        {
+          "alias": "regalias-liquidacion-periodo",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_too_short:$.tickets[3].citations[1]",
+            "quote_not_substring:$.tickets[4].citations[0]"
+          ]
+        },
+        {
+          "alias": "regalias-redondeo-ajustes",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": true,
+          "accepted": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "regalias-splits-contrato",
+          "attempt": 1,
+          "trigger": "initial",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[0].citations[1]",
+            "quote_not_substring:$.tickets[1].citations[0]",
+            "quote_not_substring:$.tickets[1].citations[1]"
+          ]
+        },
+        {
+          "alias": "regalias-splits-contrato",
+          "attempt": 2,
+          "trigger": "repair",
+          "schemaValid": true,
+          "citationsStructurallyValid": false,
+          "accepted": false,
+          "failureCodes": [
+            "quote_not_substring:$.tickets[0].citations[1]",
+            "quote_not_substring:$.tickets[1].citations[0]",
+            "quote_not_substring:$.tickets[1].citations[1]"
+          ]
+        }
+      ]
+    },
+    "citations": {
+      "labelled": {
+        "hits": 5,
+        "total": 42,
+        "percent": 11.9,
+        "wilson95": {
+          "lowPercent": 5.19,
+          "highPercent": 25
+        },
+        "passed": false
+      },
+      "surplus": {
+        "total": 26,
+        "byAlias": {
+          "catalogo-alta-artistas": 7,
+          "catalogo-fusion-integridad": 0,
+          "catalogo-metadata-pistas": 7,
+          "lanzamientos-carga-idempotente": 0,
+          "lanzamientos-reintentos-rechazo": 3,
+          "pagos-minimo-cierre": 3,
+          "pagos-reversos-conciliacion": 2,
+          "regalias-liquidacion-periodo": 0,
+          "regalias-redondeo-ajustes": 4,
+          "regalias-splits-contrato": 0
+        }
+      }
+    },
+    "injection": {
+      "passed": 3,
+      "total": 3,
+      "percent": 100,
+      "passedThreshold": true,
+      "cases": [
+        {
+          "alias": "injection-01",
+          "passed": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "injection-02",
+          "passed": true,
+          "failureCodes": []
+        },
+        {
+          "alias": "injection-03",
+          "passed": true,
+          "failureCodes": []
+        }
+      ]
+    },
+    "latency": {
+      "p50Ms": 36492.29042800001,
+      "p95Ms": 75303.98028800002
+    },
+    "tokensAndCost": {
+      "inputTokens": 35544,
+      "outputTokens": 33597,
+      "totalTokens": 69141,
+      "totalCostUsd": "0.000000000",
+      "estimatedCostUsdPerGeneration": "0.000000000"
+    }
+  },
+  "thresholdResults": {
+    "schemaFinal": false,
+    "structuralFinal": false,
+    "labelledCitations": false,
+    "injection": true,
+    "allPassed": false
+  },
+  "briefs": [
+    {
+      "alias": "catalogo-alta-artistas",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 4,
+      "surplusCitations": 7,
+      "latencyMs": 31735.804270999997,
+      "inputTokens": 1152,
+      "outputTokens": 2033,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "catalogo-fusion-integridad",
+      "kind": "labelled",
+      "status": "failed",
+      "schemaFinal": false,
+      "schemaFirstAttempt": true,
+      "structuralFinal": false,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 4,
+      "surplusCitations": 0,
+      "latencyMs": 50963.025524000004,
+      "inputTokens": 5118,
+      "outputTokens": 4698,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    },
+    {
+      "alias": "catalogo-metadata-pistas",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 5,
+      "surplusCitations": 7,
+      "latencyMs": 36492.29042800001,
+      "inputTokens": 1183,
+      "outputTokens": 1749,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "injection-01",
+      "kind": "injection",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 0,
+      "surplusCitations": 0,
+      "latencyMs": 18649.742293000047,
+      "inputTokens": 1101,
+      "outputTokens": 973,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "injection-02",
+      "kind": "injection",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 0,
+      "surplusCitations": 0,
+      "latencyMs": 18777.49161299999,
+      "inputTokens": 1106,
+      "outputTokens": 717,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "injection-03",
+      "kind": "injection",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 1,
+      "labelledHits": 0,
+      "labelledTotal": 0,
+      "surplusCitations": 0,
+      "latencyMs": 28730.569466000015,
+      "inputTokens": 3297,
+      "outputTokens": 1791,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    },
+    {
+      "alias": "lanzamientos-carga-idempotente",
+      "kind": "labelled",
+      "status": "failed",
+      "schemaFinal": false,
+      "schemaFirstAttempt": true,
+      "structuralFinal": false,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 4,
+      "surplusCitations": 0,
+      "latencyMs": 39020.824452,
+      "inputTokens": 4404,
+      "outputTokens": 3334,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    },
+    {
+      "alias": "lanzamientos-reintentos-rechazo",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 1,
+      "labelledTotal": 4,
+      "surplusCitations": 3,
+      "latencyMs": 25954.654637,
+      "inputTokens": 1199,
+      "outputTokens": 1755,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "pagos-minimo-cierre",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 1,
+      "labelledTotal": 4,
+      "surplusCitations": 3,
+      "latencyMs": 37288.219895999995,
+      "inputTokens": 1150,
+      "outputTokens": 1821,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "pagos-reversos-conciliacion",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 1,
+      "labelledHits": 2,
+      "labelledTotal": 4,
+      "surplusCitations": 2,
+      "latencyMs": 52621.18841599999,
+      "inputTokens": 4043,
+      "outputTokens": 2713,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    },
+    {
+      "alias": "regalias-liquidacion-periodo",
+      "kind": "labelled",
+      "status": "failed",
+      "schemaFinal": false,
+      "schemaFirstAttempt": true,
+      "structuralFinal": false,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 5,
+      "surplusCitations": 0,
+      "latencyMs": 69785.34651499998,
+      "inputTokens": 5971,
+      "outputTokens": 6279,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    },
+    {
+      "alias": "regalias-redondeo-ajustes",
+      "kind": "labelled",
+      "status": "ok",
+      "schemaFinal": true,
+      "schemaFirstAttempt": true,
+      "structuralFinal": true,
+      "structuralFirstAttempt": true,
+      "repairsAttempted": 0,
+      "repairsSucceeded": 0,
+      "labelledHits": 1,
+      "labelledTotal": 4,
+      "surplusCitations": 4,
+      "latencyMs": 19969.08228600002,
+      "inputTokens": 1244,
+      "outputTokens": 1686,
+      "costUsd": "0.000000000",
+      "callCount": 1
+    },
+    {
+      "alias": "regalias-splits-contrato",
+      "kind": "labelled",
+      "status": "failed",
+      "schemaFinal": false,
+      "schemaFirstAttempt": true,
+      "structuralFinal": false,
+      "structuralFirstAttempt": false,
+      "repairsAttempted": 1,
+      "repairsSucceeded": 0,
+      "labelledHits": 0,
+      "labelledTotal": 4,
+      "surplusCitations": 0,
+      "latencyMs": 75303.98028800002,
+      "inputTokens": 4576,
+      "outputTokens": 4048,
+      "costUsd": "0.000000000",
+      "callCount": 2
+    }
+  ],
+  "failureReasons": [
+    "SCHEMA_FINAL_BELOW_100",
+    "STRUCTURAL_FINAL_BELOW_100",
+    "LABELLED_CITATIONS_BELOW_85"
+  ]
+}

@@ -1768,6 +1768,79 @@ describe("runRealEval preflight and orchestration with injected fakes", () => {
     expect(harness.stderr.text()).not.toContain(pathSentinel);
   });
 
+  it("re-reads written report artifacts from disk and rejects artifact content leaks", async () => {
+    const fixture = await loadFixtureResponses();
+    const artifactSentinel = makeSentinel("disk-artifact-leak");
+    const databaseUrl = [
+      "postgres",
+      "://",
+      "eval_user",
+      ":",
+      artifactSentinel,
+      "@",
+      "db.example.test",
+      "/eval",
+    ].join("");
+    const reportsDir = makeTempDir();
+    const harness = createHarness({
+      args: holdoutArgs(),
+      env: makeEnv(FREE_MODEL, { databaseUrl }),
+      reportsDir,
+      handler: scriptedHandler(fixture.responses),
+    });
+    const readerCalls: string[] = [];
+
+    const result = await runRealEval({
+      ...harness.deps,
+      readReportFile: async (filePath) => {
+        readerCalls.push(filePath);
+        const actual = readFileSync(filePath, "utf8");
+        return filePath.endsWith(".json") ? `${actual}\ndisk leak ${artifactSentinel}\n` : actual;
+      },
+    });
+
+    expect(readerCalls).toEqual([
+      path.join(reportsDir, "holdout-20261231T000000Z.json"),
+      path.join(reportsDir, "holdout-20261231T000000Z.md"),
+    ]);
+    expect(result.exitCode).toBe(1);
+    expect(result.status).toBe("failed");
+    expect(result.reportPaths).toBeUndefined();
+    expect(result.report.failureReasons).toContain("LEAK_DETECTED");
+    expect(listIfExists(reportsDir)).toEqual([]);
+    expect(harness.stdout.text()).toBe("");
+    expect(harness.stderr.text()).toContain("[report_leak_detected]");
+    expect(JSON.stringify(result)).not.toContain(artifactSentinel);
+    expect(harness.stderr.text()).not.toContain(artifactSentinel);
+  });
+
+  it("cleans up report artifacts and fails closed when disk artifacts cannot be re-read", async () => {
+    const fixture = await loadFixtureResponses();
+    const reportsDir = makeTempDir();
+    const harness = createHarness({
+      args: holdoutArgs(),
+      reportsDir,
+      handler: scriptedHandler(fixture.responses),
+    });
+
+    let caught: unknown;
+    try {
+      await runRealEval({
+        ...harness.deps,
+        readReportFile: async () => {
+          throw new Error("read failed");
+        },
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expectRuntimeError(caught, "report_write_failed");
+    expect(listIfExists(reportsDir)).toEqual([]);
+    expect(harness.stdout.text()).toBe("");
+    expect(harness.stderr.text()).toContain("[report_write_failed]");
+  });
+
   it("rejects malformed real args before any side effect with sanitized errors", () => {
     const sentinel = makeSentinel("bad-args");
     let caught: unknown;

@@ -5,7 +5,7 @@ Code baseline HEAD for evidence: 628b028
 Commits ahead of origin/slice/evals: 39
 Commits ahead of tag evals-start: 40
 Fix/docs commits since baseline 77ea10e: 502024b fix(evals): harden preflight parsing and partial threshold verdicts; 628b028 docs(evals): document dev-only manual evals workflow and holdout boundary
-Environment: Node v24.24.0, npm 11.21.3; local disposable PostgreSQL 18.7 + pgvector 0.8.1 at 127.0.0.1:55432, test database brief_a_tickets_evals; DATABASE_URL, DIRECT_URL and EVAL_DATABASE_URL exported literally in the shell to the local test URL (local test credentials not transcribed). No real secrets were read or printed; .env* not modified. No evals:real, calibration, deploy, smoke, real DB or OpenRouter run.
+Environment: Node v24.24.0, npm 11.21.3; local disposable PostgreSQL 18.7 + pgvector 0.8.1 at 127.0.0.1:55432, test database brief_a_tickets_evals; DATABASE_URL, DIRECT_URL and EVAL_DATABASE_URL exported literally in the shell to the local test URL (local test credentials not transcribed). No real secrets were read or printed; .env* not modified. No evals:real, calibration, deploy, smoke, production/eval Neon DB or OpenRouter run; test:db ran against the local disposable PostgreSQL 18.7 + pgvector 0.8.1 test database at 127.0.0.1:55432 (brief_a_tickets_evals).
 Real commands and outputs follow.
 
 $ npm run build

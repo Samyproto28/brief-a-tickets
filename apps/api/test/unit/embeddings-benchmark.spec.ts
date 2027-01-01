@@ -86,10 +86,17 @@ describe("ticket 01 deploy guardrails", () => {
     expect(evalsWorkflow).toMatch(/^\s*workflow_dispatch:/m);
     expect(evalsWorkflow).not.toMatch(/^\s*pull_request:/m);
     expect(evalsWorkflow).not.toMatch(/^\s*push:/m);
-    const preflightIndex = evalsWorkflow.indexOf("npm run preflight -w @brief-a-tickets/evals");
+    const preflightCommand = 'npm run evals:preflight -- "${args[@]}"';
+    const staticPreflightIndex = evalsWorkflow.indexOf(preflightCommand);
     const fetchIndex = evalsWorkflow.indexOf("npm run embeddings:fetch -w @brief-a-tickets/api");
-    expect(preflightIndex).toBeGreaterThan(-1);
-    expect(fetchIndex).toBeGreaterThan(preflightIndex);
+    const localModelPreflightIndex = evalsWorkflow.lastIndexOf(preflightCommand);
+    expect(staticPreflightIndex).toBeGreaterThan(-1);
+    expect(fetchIndex).toBeGreaterThan(staticPreflightIndex);
+    expect(localModelPreflightIndex).toBeGreaterThan(fetchIndex);
+    const beforeFetch = evalsWorkflow.slice(0, fetchIndex);
+    const afterFetch = evalsWorkflow.slice(fetchIndex, localModelPreflightIndex);
+    expect(beforeFetch).toContain("--skip-local-model");
+    expect(afterFetch).not.toContain("--skip-local-model");
 
     const ciWorkflow = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
     expect(ciWorkflow).not.toContain("embeddings:fetch");

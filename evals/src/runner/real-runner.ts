@@ -37,6 +37,7 @@ import {
   scanGeneratedResponse,
   type InjectionCaseResult,
   type LeakDetector,
+  type ObservedBriefRun,
   type PlannedGeneration,
 } from "../metrics/index.js";
 import {
@@ -52,7 +53,7 @@ import {
   type WrittenReportPaths,
 } from "../report/index.js";
 import type { Clock } from "./clock.js";
-import { evaluateBrief, type BriefRunResult } from "./evaluate-brief.js";
+import { evaluateBrief } from "./evaluate-brief.js";
 
 export type RealRuntimeErrorCode =
   | "invalid_arguments"
@@ -517,7 +518,7 @@ function createLlmProvider(
 }
 
 async function executeEvaluation(context: ExecutionContext): Promise<RealEvalResult> {
-  const runs: BriefRunResult[] = [];
+  const runs: ObservedBriefRun[] = [];
   const observedInjectionCases: InjectionCaseResult[] = [];
   let generatedLeak = false;
 
@@ -639,7 +640,7 @@ function finishReportLeak(
   return { exitCode: 1, status: "failed", report: redactedReport };
 }
 
-function deriveRunFailureReasons(runs: readonly BriefRunResult[]): readonly FailureReasonCode[] {
+function deriveRunFailureReasons(runs: readonly ObservedBriefRun[]): readonly FailureReasonCode[] {
   for (const run of runs) {
     if (
       !run.outcome.ok &&

@@ -14,8 +14,9 @@ import {
   resolvePricing,
   type BudgetCallRecord,
 } from "../../src/budget/index.js";
+import type { ObservedBriefRun } from "../../src/metrics/index.js";
 import type { Clock } from "../../src/runner/clock.js";
-import { evaluateBrief, type BriefRunResult } from "../../src/runner/evaluate-brief.js";
+import { evaluateBrief } from "../../src/runner/evaluate-brief.js";
 
 const MODEL = "test/model";
 const MAX_BUDGET = "10.000000000";
@@ -138,7 +139,7 @@ async function runWithProvider(
     readonly retrieval?: { retrieve(text: string): Promise<readonly RetrievedChunk[]> };
     readonly observerFactory?: () => { observeAttempt: () => void };
   } = {},
-): Promise<BriefRunResult> {
+): Promise<ObservedBriefRun> {
   const guard = options.guard ?? makeGuard();
   const pipeline = makePipeline(
     new BudgetedLlmProvider({ inner: provider, guard }),

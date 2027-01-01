@@ -8,21 +8,10 @@ import type { GenerationResponse } from "@brief-a-tickets/contracts";
 import {
   BUDGET_STOP_ERROR_CODES,
   BudgetStopError,
-  type BudgetCallRecord,
   type BudgetGuard,
 } from "../budget/index.js";
+import type { ObservedBriefRun } from "../metrics/index.js";
 import type { Clock } from "./clock.js";
-
-export interface BriefRunResult {
-  readonly alias: string;
-  readonly kind: "labelled" | "injection";
-  readonly outcome:
-    | { readonly ok: true; readonly response: GenerationResponse }
-    | { readonly ok: false; readonly errorCode: string };
-  readonly attempts: readonly GenerationAttemptObservation[];
-  readonly latencyMs: number;
-  readonly calls: readonly BudgetCallRecord[];
-}
 
 export interface EvaluateBriefInput {
   readonly alias: string;
@@ -36,7 +25,7 @@ export interface EvaluateBriefInput {
 
 const UNKNOWN_ERROR_CODE = "UNKNOWN_ERROR";
 
-export async function evaluateBrief(input: EvaluateBriefInput): Promise<BriefRunResult> {
+export async function evaluateBrief(input: EvaluateBriefInput): Promise<ObservedBriefRun> {
   const attempts: GenerationAttemptObservation[] = [];
   let extraObserver: GenerationObserver | undefined;
   const observer: GenerationObserver = {
@@ -68,7 +57,7 @@ export async function evaluateBrief(input: EvaluateBriefInput): Promise<BriefRun
   const endTime = input.clock.monotonicMs();
   const latencyMs = Math.max(0, endTime - startTime);
   const calls = input.guard.records().slice(recordsStart);
-  const outcome: BriefRunResult["outcome"] =
+  const outcome: ObservedBriefRun["outcome"] =
     errorCode === undefined && response !== undefined
       ? { ok: true, response }
       : { ok: false, errorCode: errorCode ?? UNKNOWN_ERROR_CODE };

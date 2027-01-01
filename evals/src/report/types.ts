@@ -1,6 +1,9 @@
 import type { BudgetStopReason } from "../budget/index.js";
+import type { AttemptEventRow } from "../metrics/index.js";
 import type { InjectionCaseResult } from "../metrics/injection.js";
 import { THRESHOLDS } from "../metrics/thresholds.js";
+
+export type { AttemptEventRow };
 
 export type EvalMode = "check" | "real";
 export type EvalSet = "dev" | "holdout";
@@ -34,16 +37,6 @@ export interface RateMetric {
   readonly passed: number;
   readonly total: number;
   readonly percent: number;
-}
-
-export interface AttemptEventRow {
-  readonly alias: string;
-  readonly attempt: 1 | 2;
-  readonly trigger: "initial" | "repair";
-  readonly schemaValid: boolean;
-  readonly citationsStructurallyValid: boolean;
-  readonly accepted: boolean;
-  readonly failureCodes: readonly string[];
 }
 
 export interface BriefRow {

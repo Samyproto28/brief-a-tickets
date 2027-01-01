@@ -32,6 +32,7 @@ import {
   evaluateMetrics,
   type InjectionCaseResult,
   type LeakDetector,
+  type ObservedBriefRun,
   type PlannedGeneration,
 } from "../metrics/index.js";
 import {
@@ -47,7 +48,7 @@ import {
   type RunStatus,
 } from "../report/index.js";
 import type { Clock } from "./clock.js";
-import { evaluateBrief, type BriefRunResult } from "./evaluate-brief.js";
+import { evaluateBrief } from "./evaluate-brief.js";
 import { InMemoryChunkRepository } from "./in-memory-repository.js";
 import {
   runNegativeChecks,
@@ -372,7 +373,7 @@ async function runSuite(input: RunSuiteInput): Promise<EvalReport> {
     pricing: input.pricing,
     model: CHECK_LLM_MODEL,
   });
-  const runs: BriefRunResult[] = [];
+  const runs: ObservedBriefRun[] = [];
 
   for (const task of input.tasks) {
     const inner = createScriptedLlmProvider(input.script, task.scriptBriefId);

@@ -6,7 +6,6 @@ import { repoRootPath } from "@brief-a-tickets/api/eval";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   briefsDirPath,
-  evalsRootPath,
   fixturesDirPath,
   holdoutManifestPath,
   promptInjectionDirPath,
@@ -31,7 +30,6 @@ afterEach(() => {
 describe("evals repo-anchored paths", () => {
   it("resolves datasets, fixtures, reports, and manifest under the repo evals directory", () => {
     expect(repoRootPath()).toBe(REPO_ROOT);
-    expect(evalsRootPath()).toBe(path.join(REPO_ROOT, "evals"));
     expect(briefsDirPath()).toBe(path.join(REPO_ROOT, "evals", "briefs"));
     expect(promptInjectionDirPath()).toBe(path.join(REPO_ROOT, "evals", "prompt-injection"));
     expect(fixturesDirPath()).toBe(path.join(REPO_ROOT, "evals", "fixtures"));
@@ -44,7 +42,6 @@ describe("evals repo-anchored paths", () => {
     const otherDir = makeTempDir();
     try {
       process.chdir(otherDir);
-      expect(evalsRootPath()).toBe(path.join(REPO_ROOT, "evals"));
       expect(briefsDirPath()).toBe(path.join(REPO_ROOT, "evals", "briefs"));
       expect(promptInjectionDirPath()).toBe(path.join(REPO_ROOT, "evals", "prompt-injection"));
       expect(fixturesDirPath()).toBe(path.join(REPO_ROOT, "evals", "fixtures"));

@@ -1034,6 +1034,13 @@ describe("report sanitization and holdout aliases", () => {
     expect(collectForbiddenReportKeys({ config: { promptVersion: "v1" } })).toEqual([]);
   });
 
+  it("returns built reports that pass the production forbidden-key guard", () => {
+    const report = passingReport();
+    expect(() => assertSanitized(report)).not.toThrow();
+    expect(collectForbiddenReportKeys(report)).toEqual([]);
+    expect(collectForbiddenReportKeys(JSON.parse(renderReportJson(report)))).toEqual([]);
+  });
+
   it("provides a usable system clock", () => {
     const clock = createSystemClock();
     const before = Date.now();

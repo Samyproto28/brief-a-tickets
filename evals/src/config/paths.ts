@@ -5,10 +5,6 @@ function evalsPath(...segments: readonly string[]): string {
   return path.join(repoRootPath(), "evals", ...segments);
 }
 
-export function evalsRootPath(): string {
-  return evalsPath();
-}
-
 export function briefsDirPath(): string {
   return evalsPath("briefs");
 }

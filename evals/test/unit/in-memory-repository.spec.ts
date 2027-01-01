@@ -200,30 +200,16 @@ describe("InMemoryChunkRepository replacement", () => {
     ]);
   });
 
-  it("replaces a single source without touching other sources", async () => {
-    const repository = new InMemoryChunkRepository();
-    const e0 = makeVector({ 0: 1 });
-    await repository.replaceCorpus([
-      { source: "source-a", chunks: [makeChunk("a1", e0)] },
-      { source: "source-b", chunks: [makeChunk("b1", e0)] },
-    ]);
-
-    const replaced = await repository.replaceSource("source-a", [makeChunk("a2", e0)]);
-
-    expect(replaced).toBe(1);
-    expect((await repository.searchByEmbedding(e0, 10)).map((item) => item.chunkId)).toEqual([
-      "a2",
-      "b1",
-    ]);
-  });
-
   it("rejects duplicate chunk ids and invalid embeddings without mutating state", async () => {
     const repository = new InMemoryChunkRepository();
     const e0 = makeVector({ 0: 1 });
     await repository.replaceCorpus([{ source: "source-a", chunks: [makeChunk("chunk-a", e0)] }]);
 
     await expect(
-      repository.replaceSource("source-b", [makeChunk("chunk-a", e0), makeChunk("chunk-b", e0)]),
+      repository.replaceCorpus([
+        { source: "source-b", chunks: [makeChunk("chunk-b", e0)] },
+        { source: "source-c", chunks: [makeChunk("chunk-b", e0)] },
+      ]),
     ).rejects.toThrow("Duplicate chunk id");
     await expect(
       repository.replaceCorpus([{ source: "source-a", chunks: [makeChunk("chunk-x", [1, 2, 3])] }]),

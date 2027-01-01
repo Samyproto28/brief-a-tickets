@@ -11,6 +11,7 @@ import {
 } from "../metrics/index.js";
 import { THRESHOLDS, passes100, passesAtLeast85 } from "../metrics/thresholds.js";
 import { normalizeEvalReport, sortFailureReasons } from "./normalize.js";
+import { assertSanitized } from "./sanitize.js";
 import type {
   AttemptEventRow,
   BriefRow,
@@ -133,7 +134,7 @@ export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
     callCount: row.callCount,
   }));
 
-  return normalizeEvalReport({
+  const report = normalizeEvalReport({
     schemaVersion: 1,
     generatedAt: input.generatedAt,
     status,
@@ -219,6 +220,8 @@ export function buildEvalReport(input: BuildEvalReportInput): EvalReport {
     briefs,
     failureReasons: sortFailureReasons([...failureReasons]),
   });
+  assertSanitized(report);
+  return report;
 }
 
 function addStopReasonReasons(target: Set<FailureReasonCode>, reason: string | null): void {

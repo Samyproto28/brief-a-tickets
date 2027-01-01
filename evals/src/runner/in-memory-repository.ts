@@ -51,26 +51,6 @@ export class InMemoryChunkRepository implements ChunkSearchRepository, ChunkWrit
     return inserted;
   }
 
-  async replaceSource(source: string, chunks: readonly PersistableChunk[]): Promise<number> {
-    const next = new Map(this.chunks);
-    for (const [chunkId, chunk] of next) {
-      if (chunk.source === source) {
-        next.delete(chunkId);
-      }
-    }
-
-    const prepared = chunks.map((chunk) => prepareChunk(source, chunk));
-    for (const chunk of prepared) {
-      if (next.has(chunk.chunkId)) {
-        throw new RangeError(DUPLICATE_CHUNK_ERROR);
-      }
-      next.set(chunk.chunkId, chunk);
-    }
-
-    this.chunks = next;
-    return prepared.length;
-  }
-
   async searchByEmbedding(
     embedding: readonly number[],
     topK: number,

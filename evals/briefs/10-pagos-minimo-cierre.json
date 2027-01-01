@@ -1,0 +1,94 @@
+{
+  "id": "pagos-minimo-cierre",
+  "title": "Cierre mensual, pago mínimo y reintento de pagos",
+  "brief": "Un sello ficticio cierra el mes y no quiere emitir pagos parciales. El servicio de pagos debe crear un Payout solo para estados de cuenta approved con neto positivo después del arrastre y del pago mínimo de 1.00; si el neto queda por debajo, el saldo pasa a favor del periodo siguiente. Los pagos recorren pending, processing, paid y failed, y un fallo de confirmación se reintenta con el mismo identificador. El cierre concilia cada pago contra su estado de cuenta y no reabre estados ya aprobados.",
+  "decisions": [
+    {
+      "id": "d1-pago-minimo-y-saldo-favor",
+      "description": "Aplicar pago mínimo de 1.00 y trasladar el saldo menor al periodo siguiente sin pago parcial",
+      "matchTerms": [
+        "pago mínimo",
+        "saldo a favor",
+        "periodo siguiente",
+        "no se emite pago parcial"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Arrastre negativo y pago mínimo",
+          "canonicalFragment": "el pago mínimo por operación es de"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de cierre mensual",
+          "canonicalFragment": "el saldo queda a favor para el periodo"
+        }
+      ]
+    },
+    {
+      "id": "d2-payout-estados",
+      "description": "Recorrer los estados pending, processing, paid y failed con reintento del mismo identificador",
+      "matchTerms": ["estados del pago", "pending", "processing", "payout"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Visión general de servicios > Servicio de pagos",
+          "canonicalFragment": "los estados de un pago son"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de pago y reverso",
+          "canonicalFragment": "reintentarse con el mismo identificador"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "enum PayoutStatus"
+        }
+      ]
+    },
+    {
+      "id": "d3-cierre-concilia-no-reabre",
+      "description": "Cerrar el periodo conciliando pagos sin reabrir estados aprobados",
+      "matchTerms": [
+        "cierre mensual",
+        "concilia cada pago",
+        "no reabrir estados",
+        "cerrar el periodo"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de cierre mensual",
+          "canonicalFragment": "el periodo sin reabrir estados ya aprobados"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Observabilidad > Salud y operación",
+          "canonicalFragment": "solo se corrigen con ajustes"
+        }
+      ]
+    },
+    {
+      "id": "d4-pago-no-reabre-pagado",
+      "description": "No reabrir estado pagado ni duplicar un pago confirmado en reintentos",
+      "matchTerms": ["pago confirmado", "estado de cuenta pagado", "duplicar"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de reintentos y recuperación",
+          "canonicalFragment": "nunca reabren un estado de cuenta pagado"
+        },
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Estados de liquidación",
+          "canonicalFragment": "es definitivo y no se edita ni se elimina"
+        },
+        {
+          "source": "corpus/music-saas/arquitectura.md",
+          "heading": "Arquitectura — SaaS musical sintético > Modelo de datos > Consistencia y transacciones",
+          "canonicalFragment": "los recálculos y los pagos son idempotentes"
+        }
+      ]
+    }
+  ]
+}

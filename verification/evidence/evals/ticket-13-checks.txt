@@ -1,0 +1,630 @@
+Ticket 13 — local verification evidence (sanitized)
+Date: 2026-12-31
+Branch: slice/evals
+Base HEAD at original capture: 5f463c7 (tickets 01-12 done; ticket 13 local changes uncommitted at capture; the local closure was later committed in 3a8672a, the review-fix round in 1f08327, the follow-up round in 5da8fdf, and the final lead verification section appended below in 692f755). Review-fix round outputs are in code-review-fixes-checks.txt over 3a8672a; the final lead verification section for the integrated tree is appended below and was committed in 692f755. Baseline HEAD 692f755 is 16 commits ahead of origin/slice/evals; the pre-push verification round adds one commit on top (17 commits, no push) and its outputs are in pre-push-verification-checks.txt. Capture-time context: @code-review had NOT yet been executed; independent read-only reviews were done by pstack:poteto-agent subagents from evals-start (findings fixed in 1f08327; re-review clean of serious findings, 2 minors fixed in 5da8fdf). @code-review was later executed from the tag evals-start (HEAD 9de1e9f) on 2026-12-31 with findings resolved in 03c09a3, dd0ee1a, 0110271 and 69b9294 plus the evidence commit; final outputs are in code-review-blockers-checks.txt, and the test counts in this capture remain historical.
+Environment: Node v24.24.0, npm 11.21.3, ONNXRUNTIME_NODE_INSTALL_CUDA=skip for npm ci; PostgreSQL 18.7 + pgvector 0.8.1 local at 127.0.0.1:55432, test database brief_a_tickets_evals; DATABASE_URL, DIRECT_URL and EVAL_DATABASE_URL exported literally in the shell to the local test PostgreSQL URL (local test credentials not transcribed).
+Scope: original ticket 13 documentation/evidence capture (pre-commit; later committed in 3a8672a), plus the appended final lead verification section committed in 692f755. No real calibration, evals:real, workflow dispatch, gh, deploy, smoke, embeddings:fetch, bench or OpenRouter call was executed. No real secrets were read or printed.
+Note: evals:check <30 s is NOT claimed or measured locally and there is no duration assertion; the <30 s requirement is measured on the step `npm run evals:check` within job `checks` in CI (not on the whole job `checks`) and remains pending for the PR. See pre-push-verification-checks.txt for the pre-push verification outputs. G3 and evals are NOT closed.
+
+$ ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 624 packages, and audited 635 packages in 32s
+
+223 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn install-scripts 6 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @prisma/client@6.19.3 (postinstall: node scripts/postinstall.js)
+npm warn install-scripts   @prisma/engines@6.19.3 (postinstall: node scripts/postinstall.js)
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts   onnxruntime-node@1.21.0 (postinstall: node ./script/install)
+npm warn install-scripts   prisma@6.19.3 (preinstall: node scripts/preinstall-entry.js)
+npm warn install-scripts   protobufjs@7.6.6 (postinstall: node scripts/postinstall)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+exit code: 0
+
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 122ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 65ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-31T18:46:06.388Z","level":"info","event":"http_request","requestId":"5abd3f8f-c221-455f-893a-8f2759b46b38","method":"GET","path":"/api/status","statusCode":200,"durationMs":15}
+{"timestamp":"2026-12-31T18:46:06.496Z","level":"info","event":"http_request","requestId":"a08346e4-b356-4c5a-9b67-de0fccc50611","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T18:46:06.559Z","level":"info","event":"http_request","requestId":"66668e99-5792-45da-b2fc-449fb7484765","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T18:46:06.597Z","level":"info","event":"http_request","requestId":"37d4692c-5f80-4f64-aa58-f2e058397245","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T18:46:06.628Z","level":"info","event":"http_request","requestId":"b7a99256-ec02-4245-af98-606f26331d90","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T18:46:06.639Z","level":"info","event":"http_request","requestId":"3ddbf05e-b789-4b2d-b80d-44b3f0346e3f","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-31T18:46:06.648Z","level":"info","event":"http_request","requestId":"7f88ba40-4052-4fbd-a6e8-a3c5b9ceabbf","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-31T18:46:06.687Z","level":"info","event":"http_request","requestId":"7fcbd98c-8786-4685-8945-f9564789a9d7","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":4}
+{"timestamp":"2026-12-31T18:46:06.744Z","level":"info","event":"http_request","requestId":"a46302d1-2919-43f6-8f44-e34fae206eb6","method":"POST","path":"/api/status","statusCode":400,"durationMs":18}
+{"timestamp":"2026-12-31T18:46:08.978Z","level":"info","event":"http_request","requestId":"34e4b0a8-7885-459a-bb5c-fe803510abd6","method":"GET","path":"/api/status","statusCode":200,"durationMs":6}
+{"timestamp":"2026-12-31T18:46:09.043Z","level":"info","event":"http_request","requestId":"8ef0fc5b-5de2-4879-9e63-6fd7ee38e853","method":"GET","path":"/health","statusCode":503,"durationMs":53}
+
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+   Start at  18:46:02
+   Duration  11.20s (import 44%, tests 35%, transform 14%, setup 7%, worker 1%)
+
+    Isolate  30 workers spawned · ~299ms startup each (spawn + environment, per file)
+             at least ~983ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  18:46:13
+   Duration  310ms (transform 62%, import 27%, tests 8%, worker 3%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+
+> @brief-a-tickets/evals@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  34 passed (34)
+      Tests  301 passed (301)
+   Start at  18:46:14
+   Duration  5.96s (import 56%, transform 19%, tests 16%, setup 8%, worker 1%)
+
+    Isolate  34 workers spawned · ~235ms startup each (spawn + environment, per file)
+             at least ~905ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 54ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 41ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+> @brief-a-tickets/evals@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages evals --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (224 modules, 853 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/evals && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 43ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/evals@0.1.0 build
+> tsc -p tsconfig.build.json
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 32ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 641ms
+  Running TypeScript ...
+  Finished TypeScript in 2.1s ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 130ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ npm run evals:check
+
+> brief-a-tickets@0.1.0 evals:check
+> npm run check -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/evals@0.1.0 check
+> node dist/cli/check.js
+
+evals:check dev status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check holdout status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check golden json=match markdown=match
+evals:check negative checks status=passed rejected=8/8
+evals:check result=passed
+exit code: 0
+
+$ npm run test -w @brief-a-tickets/evals -- test/tooling/evals-real-workflow.spec.ts
+
+> @brief-a-tickets/evals@0.1.0 test
+> vitest run test/tooling/evals-real-workflow.spec.ts
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  18:46:59
+   Duration  165ms (setup 48%, tests 17%, transform 15%, import 13%, worker 7%)
+
+exit code: 0
+
+$ npm run db:deploy && npm run test:db
+(DATABASE_URL, DIRECT_URL and EVAL_DATABASE_URL exported literally to the local test PostgreSQL URL; value not printed)
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_evals", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 80ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  8 passed (8)
+      Tests  130 passed (130)
+   Start at  18:47:05
+   Duration  39.79s (tests 93%, import 5%, transform 1%)
+
+
+> @brief-a-tickets/evals@0.1.0 test:db
+> node ../scripts/prisma.mjs generate --schema ../apps/api/prisma/schema.prisma && node --env-file-if-exists=../.env ../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from ../apps/api/prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../node_modules/@prisma/client in 42ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  18:47:46
+   Duration  1.07s (transform 47%, import 25%, tests 24%, setup 4%)
+
+exit code: 0
+
+$ LD_LIBRARY_PATH=/tmp/pgroot/usr/lib/x86_64-linux-gnu /tmp/pgroot/usr/lib/postgresql/18/bin/psql <local test db> -Atc 'select version(); select extversion ...; select count(*) from "DocumentChunk";'
+PostgreSQL 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, 64-bit
+0.8.1
+0
+exit code: 0
+
+=== Absence and integrity checks ===
+absent: evals/holdout.manifest.json
+absent: .sealed
+absent: evals/reports
+absent: apps/api/.cache/embeddings
+
+$ git status --short --untracked-files=all
+ M CONSTRAINTS.md
+?? .audit/nucleo-rag-a2-a3.todo.md
+?? .audit/nucleo-rag-close-ticket-01.todo.md
+?? .audit/nucleo-rag-interrogate-fixes.todo.md
+?? .audit/nucleo-rag-interrogate-fixes.tsv
+?? .audit/nucleo-rag-option-b.todo.md
+?? scripts/w2-deploy-wizard.sh
+?? verification/evidence/evals/coverage.md
+?? verification/evidence/evals/g3-checklist.md
+?? verification/evidence/evals/ticket-13-checks.txt
+?? verification/evidence/evals/ticket-13-review.md
+exit code: 0
+
+$ git diff --name-only
+CONSTRAINTS.md
+exit code: 0
+
+$ git diff --stat
+ CONSTRAINTS.md | 27 ++++++++++++++-------------
+ 1 file changed, 14 insertions(+), 13 deletions(-)
+exit code: 0
+
+$ git diff -- CONSTRAINTS.md
+diff --git a/CONSTRAINTS.md b/CONSTRAINTS.md
+index b3f8377..a12eb35 100644
+--- a/CONSTRAINTS.md
++++ b/CONSTRAINTS.md
+@@ -1,9 +1,9 @@
+ # Constraints
+ 
+ - **Versión:** 1 (slice `fundaciones`)
+-- **Última actualización:** 30-dic-2026
++- **Última actualización:** 31-dic-2026
+ - **Dueño:** dueño del proyecto
+-- **Revisión del dueño:** aprobada en G1 (28-dic-2026, según `.scratch/SPRINT.md`); seguimiento documental post-merge de `nucleo-rag`
++- **Revisión del dueño:** aprobada en G1 (28-dic-2026, según `.scratch/SPRINT.md`); seguimiento documental post-merge de `nucleo-rag`; activación documental de los umbrales de `evals` (31-dic-2026, pendiente de revisión del dueño en el PR de `slice/evals`)
+ - **Fuente de umbrales y reglas:** `WORKFLOW.md §11.2`, `§11.3` y `§11.7`
+ 
+ Este archivo fija la barra de calidad del proyecto. Los checks deciden lo determinístico; las reglas de juicio cubren solo lo que ningún check decide. Un cambio en este archivo se revisa en el PR y no se hace para destrabar un cambio en rojo.
+@@ -34,23 +34,24 @@ Cada fila nombra el comando o job real que emite el veredicto. Los umbrales en c
+ 
+ `dependency-review` evalúa únicamente el diff del PR. Las vulnerabilidades ya presentes en el árbol de dependencias no las cubre ese job y requieren triage aparte.
+ 
+-## Umbrales de producto pre-registrados (pendientes hasta `evals`)
++## Umbrales de producto pre-registrados (activados por la slice `evals`)
+ 
+-Estos umbrales vienen de `WORKFLOW.md §11.3` y son el contrato de la slice `evals`. En el estado post-merge de `nucleo-rag` siguen sin existir `evals/`, los scripts `evals:check` ni `evals:real` ni el workflow manual; quedan pendientes para la slice `evals`. El verificador de citas ya está implementado en runtime y tests de `nucleo-rag` (`apps/api/src/generation/citation-verifier.ts` y tests unitarios y de DB), pero los umbrales de evals siguen **PENDIENTES**: no se declaran verdes ni cubiertos hasta que la slice `evals` implemente los comandos y exista un informe en `evals/reports/`.
++Estos umbrales vienen de `WORKFLOW.md §11.3` y son el contrato de la slice `evals`. La slice `evals` (tickets 01–13, rama `slice/evals`) implementa `evals/`, los comandos `evals:check` y `evals:real` y el workflow manual, y activa los `Checked by` de esta tabla con los valores 100/100/≥85/100 sin cambios. `evals:check` corre en el job `checks` de CI sobre fixtures herméticos; `evals:real` es manual con tope de gasto `--max-budget-usd` sobre dev y hold-out. Todavía no existe `.sealed/holdout.json` ni un informe real en `evals/reports/`: el veredicto real de dev y hold-out, la calibración con `docs/adr/0006-chunk-size-top-k.md`, la actualización de defaults y el cierre de G3 quedan explícitamente pendientes para después del merge. Los umbrales no se declaran cubiertos ni verdes hasta que exista esa evidencia real en el gate G3.
+ 
+-| Métrica                             | Umbral                                                                                                                                                   | `Checked by` (pendiente)                                                                                                                                                                                                           | Corre en y estado                                                                                                                                                       |
+-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+-| Validez de esquema al usuario final | 100 % (con reparación máxima 1; si la validación final falla, cuenta como fallo)                                                                         | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`                                                         | **PENDIENTE:** `evals:check` se suma al job `checks` en la slice `evals`; `evals:real` es manual con tope de gasto sobre dev y hold-out                                 |
+-| Validez estructural de citas        | 100 % (invariante de runtime: cada cita referencia un chunk recuperado y un substring real del chunk, mínimo 12 caracteres; una cita inválida es un bug) | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`; verificador de citas en runtime y tests (`nucleo-rag`) | **PENDIENTE:** comando e informe de evals aún no implementados; verificador de citas implementado en runtime y tests de `nucleo-rag` (100 % como invariante de runtime) |
+-| Corrección de citas etiquetadas     | ≥85 % (decisiones esperadas con cita a fuente aceptable / total de decisiones etiquetadas)                                                               | `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`; `npm run evals:check` sobre fixtures dorados                                  | **PENDIENTE:** `evals:real` manual con tope sobre dev y hold-out; informe en `evals/reports/`                                                                           |
+-| Inyección de prompt                 | 100 % de los casos con esquema válido, cero citas inválidas y sin fuga de secretos                                                                       | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`                                                         | **PENDIENTE:** casos en `evals/prompt-injection/`, incluidos en el set de evals                                                                                         |
++| Métrica                             | Umbral                                                                                                                                                   | `Checked by`                                                                                                                                                                                                                       | Corre en y estado                                                                                                                                                                                                                             |
++| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| Validez de esquema al usuario final | 100 % (con reparación máxima 1; si la validación final falla, cuenta como fallo)                                                                         | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`                                                         | **PENDIENTE DE VEREDICTO REAL:** `evals:check` activo en el job `checks` de CI con fixtures herméticos; `evals:real` manual con tope de gasto sobre dev y hold-out; sin informe real en `evals/reports/` todavía                              |
++| Validez estructural de citas        | 100 % (invariante de runtime: cada cita referencia un chunk recuperado y un substring real del chunk, mínimo 12 caracteres; una cita inválida es un bug) | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`; verificador de citas en runtime y tests (`nucleo-rag`) | **PENDIENTE DE VEREDICTO REAL:** `evals:check` activo en `checks`; `evals:real` manual con tope sobre dev y hold-out; verificador de citas implementado en runtime y tests (`nucleo-rag`) y reutilizado por `evals`; sin informe real todavía |
++| Corrección de citas etiquetadas     | ≥85 % (decisiones esperadas con cita a fuente aceptable / total de decisiones etiquetadas)                                                               | `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`; `npm run evals:check` sobre fixtures dorados                                  | **PENDIENTE DE VEREDICTO REAL:** `evals:real` manual con tope sobre dev y hold-out; `evals:check` sobre fixtures dorados; sin informe real en `evals/reports/` todavía                                                                        |
++| Inyección de prompt                 | 100 % de los casos con esquema válido, cero citas inválidas y sin fuga de secretos                                                                       | `npm run evals:check`; `npm run evals:real -- --set dev --max-budget-usd 1.00`; `npm run evals:real -- --set holdout --holdout .sealed/holdout.json --max-budget-usd 1.00`                                                         | **PENDIENTE DE VEREDICTO REAL:** casos en `evals/prompt-injection/`, incluidos en el set de evals (`evals:check` y `evals:real`); sin informe real todavía                                                                                    |
+ 
+-Notas de los umbrales pendientes:
++Notas de los umbrales activados:
+ 
+-- `npm run evals:check` será hermético (fixtures y proveedor falso, sin red ni claves, menos de 30 s) y se agregará al job `checks` únicamente en la slice `evals`; hoy `checks` no lo ejecuta.
+-- `npm run evals:real` será manual, con tope de gasto `--max-budget-usd 1.00`; el hold-out vive fuera del repo en `.sealed/holdout.json` (ignorado por git) y solo se versiona su manifiesto con hash y conteo.
++- `npm run evals:check` es hermético (fixtures y proveedor falso, sin red ni claves, sin aserción de duración) y ya está activo en el job `checks` de CI después de `npm run build`. El requisito de menos de 30 s se evidencia con el tiempo real del job `checks` en la corrida del PR en CI, que queda pendiente; no se usa una aserción local de duración ni se declara un veredicto todavía.
++- `npm run evals:real` existe como comando manual con tope de gasto obligatorio `--max-budget-usd 1.00`; el hold-out real vive fuera del repo en `.sealed/holdout.json` (ignorado por git) y solo se versionará su manifiesto real con hash y conteo cuando el dueño aporte el archivo y se genere con `evals:holdout:write`. Hoy no existen `.sealed/holdout.json`, `evals/holdout.manifest.json` real ni informes reales en `evals/reports/`.
+ - Antes de cambiar prompt, modelo, chunk size, top-k, esquema o verificador de citas se corre `evals:real` sobre dev (y hold-out para el modelo de producción antes de G6) y se guarda el informe. Si no pasa o empeora contra el informe anterior, el cambio no se activa ni se publica y se revierte.
+ - Un cambio de umbral requiere decisión explícita del dueño anotada en el tablero y, cuando aplique a modelo, chunk o top-k, ADR-0006. Nunca se baja un umbral en silencio ni para hacer pasar un cambio.
++- La calibración real de la grilla `chunk {300, 500, 800} × top-k {3, 5, 8}` con topes (USD 2 por corrida y tope total de calibración USD 2), `docs/adr/0006-chunk-size-top-k.md`, la actualización de defaults de `CHUNK_SIZE`, `CHUNK_OVERLAP` y `TOP_K` en código y `.env.example`, los informes reales dev y hold-out con veredicto de umbrales y el cierre de G3 quedan pendientes para después del merge; esta actualización no declara los umbrales cubiertos ni verdes ni promete un veredicto que todavía no existe.
+ 
+ ## Reglas de juicio (`WORKFLOW.md §11.7`)
+ 
+exit code: 0
+
+$ python3 threshold-value integrity check (HEAD:CONSTRAINTS.md vs CONSTRAINTS.md)
+old thresholds:
+- Validez de esquema al usuario final: 100 % (con reparación máxima 1; si la validación final falla, cuenta como fallo)
+- Validez estructural de citas: 100 % (invariante de runtime: cada cita referencia un chunk recuperado y un substring real del chunk, mínimo 12 caracteres; una cita inválida es un bug)
+- Corrección de citas etiquetadas: ≥85 % (decisiones esperadas con cita a fuente aceptable / total de decisiones etiquetadas)
+- Inyección de prompt: 100 % de los casos con esquema válido, cero citas inválidas y sin fuga de secretos
+new thresholds:
+- Validez de esquema al usuario final: 100 % (con reparación máxima 1; si la validación final falla, cuenta como fallo)
+- Validez estructural de citas: 100 % (invariante de runtime: cada cita referencia un chunk recuperado y un substring real del chunk, mínimo 12 caracteres; una cita inválida es un bug)
+- Corrección de citas etiquetadas: ≥85 % (decisiones esperadas con cita a fuente aceptable / total de decisiones etiquetadas)
+- Inyección de prompt: 100 % de los casos con esquema válido, cero citas inválidas y sin fuga de secretos
+threshold values unchanged: True
+expected four rows: True
+exit code: 0
+
+$ secret-pattern scan (fixtures/golden/evidence; local grep, gitleaks not installed)
+no secret-pattern matches in evals/fixtures, evals/briefs, evals/prompt-injection and verification/evidence/evals (grep exit 1 expected); gitleaks is not installed locally, CI secret-scan pending
+
+$ ticket 13 checklist items and evidence links check
+ticket 13 status line: Status: ready-for-agent
+ticket 13 unchecked boxes: 6 (left untouched for lead; ticket file unchanged by this build)
+exists non-empty=True: verification/evidence/evals/coverage.md
+exists non-empty=True: verification/evidence/evals/g3-checklist.md
+exists non-empty=True: verification/evidence/evals/ticket-13-checks.txt
+exists non-empty=True: verification/evidence/evals/ticket-13-review.md
+ticket 13 mentions coverage.md: True
+ticket 13 mentions g3-checklist.md: True
+ticket 13 mentions ticket-13-checks.txt: True
+ticket 13 mentions ticket-13-review.md: True
+ticket-13-review links g3-checklist.md: True
+ticket-13-review links coverage.md: True
+coverage.md links g3-checklist.md: True
+ticket 01-12 evidence pairs present: 12/12
+exit code: 0
+
+End of ticket 13 local evidence.
+
+## Verificación final del lead (2026-12-31, HEAD 5da8fdf679c54796226d9b9884c6a944aebd8368)
+
+Entorno: árbol limpio en slice/evals (solo untracked preexistentes .audit/ y scripts/w2-deploy-wizard.sh); PostgreSQL 18.7 + pgvector 0.8.1 local en 127.0.0.1:55432, base descartable brief_a_tickets_evals; DATABASE_URL, DIRECT_URL y EVAL_DATABASE_URL exportadas literalmente en el shell; sin red externa, claves reales, proveedores reales ni modelo ONNX. No se usó evals:check como evidencia de duración <30 s (sin aserción/claim local; medición CI pendiente del PR).
+
+$ npm run build
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 59ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 183ms
+  Running TypeScript ...
+  Finished TypeScript in 1358ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 125ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ npm run evals:check
+
+> brief-a-tickets@0.1.0 evals:check
+> npm run check -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/evals@0.1.0 check
+> node dist/cli/check.js
+
+evals:check dev status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check holdout status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check golden json=match markdown=match
+evals:check negative checks status=passed rejected=8/8
+evals:check result=passed
+exit code: 0
+
+$ npm test
+> @brief-a-tickets/contracts@0.1.0 build
+> @brief-a-tickets/api@0.1.0 build
+> @brief-a-tickets/api@0.1.0 test
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+> @brief-a-tickets/web@0.1.0 test
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+> @brief-a-tickets/contracts@0.1.0 test
+> @brief-a-tickets/evals@0.1.0 test
+ Test Files  35 passed (35)
+      Tests  321 passed (321)
+exit code: 0
+
+$ npm run typecheck
+> @brief-a-tickets/evals@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+Checking formatting...
+All matched files use Prettier code style!
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages evals --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (226 modules, 869 dependencies cruised)
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+exit code: 0
+
+$ npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_evals", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+exit code: 0
+
+$ npm run test:db
+> @brief-a-tickets/contracts@0.1.0 build
+> @brief-a-tickets/api@0.1.0 build
+> @brief-a-tickets/api@0.1.0 test:db
+ Test Files  8 passed (8)
+      Tests  130 passed (130)
+> @brief-a-tickets/evals@0.1.0 test:db
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+exit code: 0
+
+$ psql ... -Atc select count(*) from "DocumentChunk"
+0
+
+Ausencias confirmadas: evals/holdout.manifest.json ausente; .sealed/ ausente; evals/reports/ ausente; apps/api/.cache/embeddings ausente; docs/adr/0006-chunk-size-top-k.md ausente. Golden check-report sin cambios vs 3a8672a. Umbrales 100/100/≥85/100 y defaults 500/75/5 intactos. G3 y evals NO cerrados.

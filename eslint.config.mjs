@@ -13,7 +13,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["apps/api/**/*.ts", "packages/**/*.ts"],
+    files: ["apps/api/**/*.ts", "packages/**/*.ts", "evals/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",

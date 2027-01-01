@@ -1,0 +1,79 @@
+import {
+  GenerationPipeline,
+  GenerationPipelineError,
+  type GenerationAttemptObservation,
+  type GenerationObserver,
+} from "@brief-a-tickets/api/eval";
+import type { GenerationResponse } from "@brief-a-tickets/contracts";
+import { BUDGET_STOP_ERROR_CODES, BudgetStopError, type BudgetGuard } from "../budget/index.js";
+import type { ObservedBriefRun } from "../metrics/index.js";
+import type { Clock } from "./clock.js";
+
+export interface EvaluateBriefInput {
+  readonly alias: string;
+  readonly kind: "labelled" | "injection";
+  readonly briefText: string;
+  readonly pipeline: GenerationPipeline;
+  readonly guard: BudgetGuard;
+  readonly clock: Clock;
+  readonly observerFactory?: () => GenerationObserver;
+}
+
+const UNKNOWN_ERROR_CODE = "UNKNOWN_ERROR";
+
+export async function evaluateBrief(input: EvaluateBriefInput): Promise<ObservedBriefRun> {
+  const attempts: GenerationAttemptObservation[] = [];
+  let extraObserver: GenerationObserver | undefined;
+  const observer: GenerationObserver = {
+    observeAttempt(observation: GenerationAttemptObservation): void {
+      attempts.push(observation);
+      extraObserver?.observeAttempt(observation);
+    },
+  };
+
+  const startTime = input.clock.monotonicMs();
+  const recordsStart = input.guard.records().length;
+  let briefBegan = false;
+  let response: GenerationResponse | undefined;
+  let errorCode: string | undefined;
+
+  try {
+    extraObserver = input.observerFactory?.();
+    input.guard.beginBrief(input.alias);
+    briefBegan = true;
+    response = await input.pipeline.generate(input.briefText, observer);
+  } catch (error) {
+    errorCode = mapErrorCode(error);
+  } finally {
+    if (briefBegan) {
+      input.guard.endBrief();
+    }
+  }
+
+  const endTime = input.clock.monotonicMs();
+  const latencyMs = Math.max(0, endTime - startTime);
+  const calls = input.guard.records().slice(recordsStart);
+  const outcome: ObservedBriefRun["outcome"] =
+    errorCode === undefined && response !== undefined
+      ? { ok: true, response }
+      : { ok: false, errorCode: errorCode ?? UNKNOWN_ERROR_CODE };
+
+  return {
+    alias: input.alias,
+    kind: input.kind,
+    outcome,
+    attempts,
+    latencyMs,
+    calls,
+  };
+}
+
+function mapErrorCode(error: unknown): string {
+  if (error instanceof GenerationPipelineError) {
+    return error.code;
+  }
+  if (error instanceof BudgetStopError) {
+    return BUDGET_STOP_ERROR_CODES[error.reason] ?? UNKNOWN_ERROR_CODE;
+  }
+  return UNKNOWN_ERROR_CODE;
+}

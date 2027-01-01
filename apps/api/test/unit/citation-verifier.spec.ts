@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   normalizeWhitespace,
   verifyCitations,
+  type CitationChunk,
   type CitationIssue,
   type CitationVerification,
 } from "../../src/generation/index.js";
@@ -71,6 +72,34 @@ describe("verifyCitations", () => {
 
     expect(result).toEqual({ ok: true });
     expect(Object.keys(result)).toEqual(["ok"]);
+  });
+
+  it("accepts CitationChunk objects that only carry chunkId and content", () => {
+    const chunks: readonly CitationChunk[] = [
+      {
+        chunkId: "chunk-minimal",
+        content: "Los regalos se liquidan por trimestre según las ventas netas.",
+      },
+    ];
+    const tickets = [
+      makeTicket([
+        {
+          chunkId: "chunk-minimal",
+          quote: "Los regalos se liquidan por trimestre",
+        },
+      ]),
+    ];
+
+    expect(verifyCitations(tickets, chunks)).toEqual({ ok: true });
+    expect(
+      verifyCitations(
+        [makeTicket([{ chunkId: "chunk-missing", quote: "cita suficiente" }])],
+        chunks,
+      ),
+    ).toEqual({
+      ok: false,
+      issues: [{ ticketIndex: 0, citationIndex: 0, code: "chunk_not_retrieved" }],
+    });
   });
 
   it("matches after normalizing whitespace on both quote and chunk content", () => {

@@ -17,16 +17,29 @@ export function resolveRepoPaths(moduleUrl: string | URL): RepoPaths {
 
 const REPO_ROOT = resolveRepoPaths(import.meta.url).repoRoot;
 
+export function repoRootPath(): string {
+  return REPO_ROOT;
+}
+
+export function resolveRepoPath(target: string): string {
+  validatePathValue(target, "Invalid repository path");
+  if (path.isAbsolute(target)) {
+    return path.resolve(target);
+  }
+  return path.resolve(REPO_ROOT, target);
+}
+
 export function resolveCorpusSourceDir(source: string): string {
-  if (source.trim().length === 0 || source.includes("\0")) {
-    throw new RangeError("Invalid corpus source");
-  }
-  if (path.isAbsolute(source)) {
-    return path.resolve(source);
-  }
-  return path.resolve(REPO_ROOT, source);
+  validatePathValue(source, "Invalid corpus source");
+  return resolveRepoPath(source);
 }
 
 export function defaultCorpusSourceDir(): string {
   return path.join(REPO_ROOT, DEFAULT_CORPUS_SOURCE);
+}
+
+function validatePathValue(value: string, message: string): void {
+  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) {
+    throw new RangeError(message);
+  }
 }

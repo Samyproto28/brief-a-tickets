@@ -1,0 +1,94 @@
+{
+  "id": "regalias-liquidacion-periodo",
+  "title": "Liquidación mensual de regalías",
+  "brief": "Somos un sello ficticio que opera un SaaS musical sintético. Necesitamos cerrar la liquidación mensual de regalías por artista, territorio y moneda: calcular la regalía bruta con el contrato vigente en la fecha de consumo en UTC, redondear cada línea una sola vez con half-up a dos decimales, sumar totales desde líneas ya redondeadas y aplicar arrastre negativo y pago mínimo antes de decidir si corresponde pagar. El estado de cuenta debe recorrer sus estados permitidos y registrar correcciones posteriores como ajustes en el siguiente periodo abierto. Usá solo datos de demostración.",
+  "decisions": [
+    {
+      "id": "d1-contrato-vigente-fecha-utc",
+      "description": "Elegir el contrato vigente según la fecha de consumo en UTC y resolver solapamientos por validFrom más reciente",
+      "matchTerms": ["contrato vigente", "fecha de consumo", "validfrom"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "el contrato aplicable es aquel cuyo rango"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de liquidación de regalías"
+        }
+      ]
+    },
+    {
+      "id": "d2-redondeo-half-up-por-linea",
+      "description": "Redondear cada línea una sola vez con half-up a dos decimales y sumar totales desde líneas redondeadas",
+      "matchTerms": ["redondeo half-up", "dos decimales", "líneas redondeadas"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Importes, monedas y redondeo",
+          "canonicalFragment": "el redondeo half-up se aplica al resultado"
+        },
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Cálculo de regalías",
+          "canonicalFragment": "nunca se recalcula el total desde valores"
+        }
+      ]
+    },
+    {
+      "id": "d3-arrastre-negativo-pago-minimo",
+      "description": "Aplicar arrastre negativo por artista y moneda y retener pagos menores al mínimo",
+      "matchTerms": ["arrastre negativo", "pago mínimo", "saldo a favor"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Arrastre negativo y pago mínimo",
+          "canonicalFragment": "el arrastre negativo se aplica antes"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "model ArtistCarryForward"
+        }
+      ]
+    },
+    {
+      "id": "d4-estados-liquidacion-permitidos",
+      "description": "Respetar transiciones de estado y congelar líneas al aprobar o pagar",
+      "matchTerms": ["estados de liquidación", "máquina de estados", "estado aprobado", "voided"],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Estados de liquidación",
+          "canonicalFragment": "congela líneas, tarifas, arrastres y totales"
+        },
+        {
+          "source": "corpus/music-saas/schema.prisma",
+          "heading": "enum StatementStatus"
+        }
+      ]
+    },
+    {
+      "id": "d5-ajustes-siguiente-periodo",
+      "description": "Registrar correcciones sobre estados cerrados como líneas de ajuste en el siguiente periodo abierto",
+      "matchTerms": [
+        "línea de ajuste",
+        "siguiente periodo abierto",
+        "sourceLineId",
+        "adjustmentNote"
+      ],
+      "acceptableSources": [
+        {
+          "source": "corpus/music-saas/reglas-de-negocio.md",
+          "heading": "Reglas de negocio — SaaS musical sintético > Liquidación de regalías > Ajustes y correcciones",
+          "canonicalFragment": "se registran como líneas de ajuste"
+        },
+        {
+          "source": "corpus/music-saas/flujos.md",
+          "heading": "Flujos — SaaS musical sintético > Flujo de correcciones",
+          "canonicalFragment": "una línea de ajuste en el siguiente periodo"
+        }
+      ]
+    }
+  ]
+}

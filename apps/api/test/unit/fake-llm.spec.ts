@@ -4,7 +4,10 @@ import { verifyCitations } from "../../src/generation/index.js";
 import {
   FakeLlmProvider,
   ProviderError,
+  type FakeLlmProviderOptions,
+  type FakeLlmRespondContext,
   type LlmRequest,
+  type LlmResult,
   type PromptMessage,
 } from "../../src/llm/index.js";
 import type { RetrievedChunk } from "../../src/retrieval/index.js";
@@ -328,6 +331,71 @@ describe("FakeLlmProvider", () => {
     expect("usage" in asyncResult).toBe(false);
     expect(syncSeen).toBe(request);
     expect(asyncSeen).toBe(request);
+  });
+
+  it("passes a 1-based callIndex per provider instance while keeping string responses backward compatible", async () => {
+    const request = makeRequest([makeChunk({ chunkId: "chunk-1" })]);
+    const contexts: FakeLlmRespondContext[] = [];
+    const options: FakeLlmProviderOptions = {
+      respond: (_seen, context) => {
+        contexts.push(context);
+        return `respuesta-${context.callIndex}`;
+      },
+    };
+    const first = new FakeLlmProvider(options);
+    const second = new FakeLlmProvider({
+      respond: (_seen, context) => {
+        contexts.push(context);
+        return `otra-${context.callIndex}`;
+      },
+    });
+
+    await expect(first.generate(request)).resolves.toEqual({ text: "respuesta-1" });
+    await expect(first.generate(request)).resolves.toEqual({ text: "respuesta-2" });
+    await expect(second.generate(request)).resolves.toEqual({ text: "otra-1" });
+    await expect(first.generate(request)).resolves.toEqual({ text: "respuesta-3" });
+
+    expect(contexts.map((context) => context.callIndex)).toEqual([1, 2, 1, 3]);
+    expect(Object.keys(contexts[0] ?? {})).toEqual(["callIndex"]);
+  });
+
+  it("passes scripted LlmResult objects through with usage intact for sync and async responders", async () => {
+    const request = makeRequest([makeChunk({ chunkId: "chunk-1" })]);
+    const scriptedSync: LlmResult = {
+      text: "respuesta con usage",
+      usage: { inputTokens: 120, outputTokens: 45 },
+    };
+    const scriptedAsync: LlmResult = {
+      text: "respuesta async con usage",
+      usage: { inputTokens: 80, outputTokens: 20 },
+    };
+    let syncContext: FakeLlmRespondContext | undefined;
+    let asyncContext: FakeLlmRespondContext | undefined;
+
+    const syncProvider = new FakeLlmProvider({
+      respond: (_seen, context) => {
+        syncContext = context;
+        return scriptedSync;
+      },
+    });
+    const asyncProvider = new FakeLlmProvider({
+      respond: async (_seen, context) => {
+        asyncContext = context;
+        return scriptedAsync;
+      },
+    });
+
+    const syncResult = await syncProvider.generate(request);
+    const asyncResult = await asyncProvider.generate(request);
+
+    expect(syncResult).toBe(scriptedSync);
+    expect(syncResult).toEqual(scriptedSync);
+    expect(syncResult.usage).toEqual({ inputTokens: 120, outputTokens: 45 });
+    expect(asyncResult).toBe(scriptedAsync);
+    expect(asyncResult).toEqual(scriptedAsync);
+    expect(asyncResult.usage).toEqual({ inputTokens: 80, outputTokens: 20 });
+    expect(syncContext).toEqual({ callIndex: 1 });
+    expect(asyncContext).toEqual({ callIndex: 1 });
   });
 
   it("does not use network or console logging", async () => {

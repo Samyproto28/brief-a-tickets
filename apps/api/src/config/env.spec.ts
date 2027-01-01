@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   APP_CONFIG,
   ConfigValidationError,
+  GENERATION_DEFAULTS,
   parseConfig,
   provideAppConfig,
   type AppConfig,
@@ -35,6 +36,30 @@ function expectNoLeak(error: ConfigValidationError, value: string): void {
   expect(JSON.stringify(error.issues)).not.toContain(value);
   expect(String(error)).not.toContain(value);
 }
+
+describe("GENERATION_DEFAULTS", () => {
+  it("exports the exact product and evaluation defaults used by the schema", () => {
+    expect(GENERATION_DEFAULTS).toEqual({
+      llmModel: "google/gemma-4-26b-a4b-it:free",
+      chunkSize: 500,
+      chunkOverlap: 75,
+      topK: 5,
+      maxTickets: 8,
+      maxOutputTokens: 3500,
+      llmTimeoutMs: 45000,
+      embeddingsTimeoutMs: 10000,
+    });
+    const config = parseConfig(envWith({}));
+    expect(config.llm.model).toBe(GENERATION_DEFAULTS.llmModel);
+    expect(config.ingestion.chunkSize).toBe(GENERATION_DEFAULTS.chunkSize);
+    expect(config.ingestion.chunkOverlap).toBe(GENERATION_DEFAULTS.chunkOverlap);
+    expect(config.retrieval.topK).toBe(GENERATION_DEFAULTS.topK);
+    expect(config.generation.maxTickets).toBe(GENERATION_DEFAULTS.maxTickets);
+    expect(config.llm.maxOutputTokens).toBe(GENERATION_DEFAULTS.maxOutputTokens);
+    expect(config.llm.timeoutMs).toBe(GENERATION_DEFAULTS.llmTimeoutMs);
+    expect(config.embeddings.timeoutMs).toBe(GENERATION_DEFAULTS.embeddingsTimeoutMs);
+  });
+});
 
 describe("parseConfig", () => {
   it("applies safe defaults", () => {

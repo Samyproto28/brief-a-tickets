@@ -1,4 +1,14 @@
-export { chunkDocument, type ChunkerOptions } from "./chunker.js";
-export { CorpusLoadError, loadCorpus, type CorpusLoadFailureReason } from "./corpus-loader.js";
-export { defaultCorpusSourceDir, resolveCorpusSourceDir } from "./corpus-paths.js";
+export { chunkDocument, type ChunkerOptions, type ChunkDraft } from "./chunker.js";
+export {
+  CorpusLoadError,
+  loadCorpus,
+  type CorpusDocument,
+  type CorpusLoadFailureReason,
+} from "./corpus-loader.js";
+export {
+  defaultCorpusSourceDir,
+  repoRootPath,
+  resolveCorpusSourceDir,
+  resolveRepoPath,
+} from "./corpus-paths.js";
 export { IngestionService } from "./ingestion.service.js";

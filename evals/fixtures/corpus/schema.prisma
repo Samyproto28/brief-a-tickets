@@ -1,0 +1,23 @@
+// Esquema sintético de prueba para el fixture de evaluación.
+// Los identificadores y nombres son inventados; no hay datos reales.
+
+enum FixtureStatementStatus {
+  draft
+  approved
+  paid
+}
+
+model FixtureArtist {
+  id           String   @id @default(cuid())
+  displayName  String
+  status       String   @default(active)
+  mergedIntoId String?
+  createdAt    DateTime @default(now())
+}
+
+model FixtureRelease {
+  id             String @id @default(cuid())
+  title          String
+  artistId       String
+  idempotencyKey String @unique
+}

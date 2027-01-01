@@ -1,0 +1,31 @@
+{
+  "id": "fixture-catalogo-alias",
+  "title": "Alias y redirección de artistas del fixture",
+  "brief": "El catálogo ficticio del fixture necesita resolver alias normalizados hacia el artista destino cuando el origen fue fusionado. La ficha del artista debe conservar el identificador de destino de la fusión en el esquema de fixture.",
+  "decisions": [
+    {
+      "id": "d1-alias-normalizado-destino",
+      "description": "Redirigir alias normalizados al artista destino cuando el origen está fusionado",
+      "matchTerms": ["alias normalizado", "artista destino", "fusionado"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/reglas.md",
+          "heading": "Reglas de fixture — SaaS musical sintético > Catálogo de fixture > Alias de fixture",
+          "canonicalFragment": "alias normalizado redirige al artista destino"
+        }
+      ]
+    },
+    {
+      "id": "d2-mergedinto-esquema",
+      "description": "Guardar mergedIntoId en el modelo FixtureArtist del fixture",
+      "matchTerms": ["mergedintoid", "fixtureartist", "artista destino"],
+      "acceptableSources": [
+        {
+          "source": "evals/fixtures/corpus/schema.prisma",
+          "heading": "model FixtureArtist",
+          "canonicalFragment": "mergedintoid string?"
+        }
+      ]
+    }
+  ]
+}

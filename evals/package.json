@@ -1,0 +1,28 @@
+{
+  "name": "@brief-a-tickets/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:db": "node ../scripts/prisma.mjs generate --schema ../apps/api/prisma/schema.prisma && node --env-file-if-exists=../.env ../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts",
+    "check": "node dist/cli/check.js",
+    "preflight": "node dist/cli/preflight.js",
+    "real": "node dist/cli/real.js",
+    "holdout:write": "node dist/cli/holdout-manifest.js write",
+    "holdout:verify": "node dist/cli/holdout-manifest.js verify"
+  },
+  "dependencies": {
+    "@brief-a-tickets/api": "0.1.0",
+    "@brief-a-tickets/contracts": "0.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@prisma/client": "^6.19.3",
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

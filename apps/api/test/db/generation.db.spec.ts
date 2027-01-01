@@ -447,7 +447,7 @@ beforeAll(() => {
   repository = new DocumentChunkRepository(prisma);
   const embeddings = new FakeEmbeddingsProvider();
   ingestionService = new IngestionService(embeddings, repository, config.ingestion);
-  retrievalService = new RetrievalService(embeddings, repository, config);
+  retrievalService = new RetrievalService(embeddings, repository, config.retrieval.topK);
 });
 
 beforeEach(async () => {

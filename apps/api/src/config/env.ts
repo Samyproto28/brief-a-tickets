@@ -62,15 +62,18 @@ export class ConfigValidationError extends Error {
   }
 }
 
+export const GENERATION_DEFAULTS = {
+  llmModel: "google/gemma-4-26b-a4b-it:free",
+  chunkSize: 500,
+  chunkOverlap: 75,
+  topK: 5,
+  maxTickets: 8,
+  maxOutputTokens: 3500,
+  llmTimeoutMs: 45000,
+  embeddingsTimeoutMs: 10000,
+} as const;
+
 const DEFAULT_PORT = 3001;
-const DEFAULT_LLM_MODEL = "google/gemma-4-26b-a4b-it:free";
-const DEFAULT_CHUNK_SIZE = 500;
-const DEFAULT_CHUNK_OVERLAP = 75;
-const DEFAULT_TOP_K = 5;
-const DEFAULT_LLM_TIMEOUT_MS = 45000;
-const DEFAULT_EMBEDDINGS_TIMEOUT_MS = 10000;
-const DEFAULT_MAX_TICKETS = 8;
-const DEFAULT_MAX_OUTPUT_TOKENS = 3500;
 const MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
 const MAX_TIMER_MS = 2_147_483_647;
 const PORT_ERROR = "PORT must be an integer between 1 and 65535";
@@ -140,7 +143,7 @@ const embeddingsProviderSchema = z
 
 const llmModelSchema = z
   .string({ error: "LLM_MODEL must be a non-empty string" })
-  .default(DEFAULT_LLM_MODEL)
+  .default(GENERATION_DEFAULTS.llmModel)
   .transform((value) => value.trim())
   .refine((value) => value.length > 0, { message: "LLM_MODEL must be a non-empty string" });
 
@@ -164,49 +167,49 @@ const adminIngestTokenSchema = z
   });
 
 const chunkSizeSchema = integerEnvSchema({
-  defaultValue: DEFAULT_CHUNK_SIZE,
+  defaultValue: GENERATION_DEFAULTS.chunkSize,
   min: 1,
   max: MAX_SAFE_INTEGER,
   message: CHUNK_SIZE_ERROR,
 });
 
 const chunkOverlapSchema = integerEnvSchema({
-  defaultValue: DEFAULT_CHUNK_OVERLAP,
+  defaultValue: GENERATION_DEFAULTS.chunkOverlap,
   min: 0,
   max: MAX_SAFE_INTEGER,
   message: CHUNK_OVERLAP_ERROR,
 });
 
 const topKSchema = integerEnvSchema({
-  defaultValue: DEFAULT_TOP_K,
+  defaultValue: GENERATION_DEFAULTS.topK,
   min: 1,
   max: MAX_SAFE_INTEGER,
   message: TOP_K_ERROR,
 });
 
 const llmTimeoutMsSchema = integerEnvSchema({
-  defaultValue: DEFAULT_LLM_TIMEOUT_MS,
+  defaultValue: GENERATION_DEFAULTS.llmTimeoutMs,
   min: 1,
   max: MAX_TIMER_MS,
   message: LLM_TIMEOUT_MS_ERROR,
 });
 
 const embeddingsTimeoutMsSchema = integerEnvSchema({
-  defaultValue: DEFAULT_EMBEDDINGS_TIMEOUT_MS,
+  defaultValue: GENERATION_DEFAULTS.embeddingsTimeoutMs,
   min: 1,
   max: MAX_TIMER_MS,
   message: EMBEDDINGS_TIMEOUT_MS_ERROR,
 });
 
 const maxTicketsSchema = integerEnvSchema({
-  defaultValue: DEFAULT_MAX_TICKETS,
+  defaultValue: GENERATION_DEFAULTS.maxTickets,
   min: 1,
   max: 8,
   message: MAX_TICKETS_ERROR,
 });
 
 const maxOutputTokensSchema = integerEnvSchema({
-  defaultValue: DEFAULT_MAX_OUTPUT_TOKENS,
+  defaultValue: GENERATION_DEFAULTS.maxOutputTokens,
   min: 1,
   max: 3500,
   message: MAX_OUTPUT_TOKENS_ERROR,

@@ -1,0 +1,423 @@
+@code-review blockers round — verification evidence (sanitized)
+Date: 2026-12-31
+Branch: slice/evals
+Baseline before this round: 9de1e9f (17 commits ahead of origin/slice/evals)
+New commits: 03c09a3 fix(evals): fix leak false positives and fail injection verdict on leaks; dd0ee1a test(evals): prove each negative check yields non-zero exit code; 0110271 refactor(evals): deduplicate shared helpers and budget stop mappings; 69b9294 docs(evals): record owner amendments, document commands and workflow fetch
+Baseline HEAD for evidence: 69b9294 (21 commits ahead of origin/slice/evals). This evidence commit adds this file and updates the evidence/core docs (`code-review-fixes.md`, `pre-push-verification.md`, `g3-checklist.md`, `coverage.md`), `.scratch/SPRINT.md`, `.scratch/evals/issues/{05,07,09,13}-*.md`, `ticket-13-review.md`, `ticket-12-review.md`, `ticket-11-review.md` and header-only notes in `ticket-13-checks.txt`, `code-review-fixes-checks.txt`, `pre-push-verification-checks.txt` on top of 69b9294 (22 commits ahead of origin/slice/evals, no push/merge). Docs baseline: 69b9294 (21 ahead) plus this evidence commit.
+Environment: Node v24.24.0, npm 11.21.3; final verification run used PostgreSQL 18.7 + pgvector 0.8.1 local at 127.0.0.1:55432, test database brief_a_tickets_evals; DATABASE_URL, DIRECT_URL and EVAL_DATABASE_URL exported literally in the shell to the local test PostgreSQL URL (local test credentials not transcribed). No real secrets were read or printed.
+Scope: @code-review was executed from tag evals-start (HEAD 9de1e9f) on 2026-12-31 and returned findings; all blockers/standards were resolved in 03c09a3, dd0ee1a, 0110271 and 69b9294 with tests/evidence. Previous independent read-only reviews by pstack:poteto-agent subagents (commits 1f08327, 5da8fdf, 692f755) are history. No separate clean re-run of @code-review is claimed. This evidence-only capture re-ran read-only absence/integrity/git commands; it did not run network, evals:real, or DB access. No calibration, workflow dispatch, gh, deploy, smoke, embeddings:fetch, bench or real OpenRouter call was executed. G3 and evals remain open.
+Note: evals:check <30 s is NOT claimed or measured locally and there is no duration assertion; the <30 s requirement is measured on the step `npm run evals:check` within job `checks` in CI (not on the whole job `checks`), recording step time and job time as informative data in the PR, and remains pending for the PR.
+
+Real final verification outputs from /tmp/evals-final (all commands exit 0):
+
+$ npm run build
+
+> brief-a-tickets@0.1.0 build
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/evals && npm run build -w @brief-a-tickets/web
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/evals@0.1.0 build
+> tsc -p tsconfig.build.json
+
+
+> @brief-a-tickets/web@0.1.0 build
+> NEXT_TELEMETRY_DISABLED=1 next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 69ms
+- Experiments (use with caution):
+  ⨯ agentUpgrade
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 277ms
+  Running TypeScript ...
+  Finished TypeScript in 1389ms ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 108ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+exit code: 0
+
+$ npm run evals:check
+
+> brief-a-tickets@0.1.0 evals:check
+> npm run check -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/evals@0.1.0 check
+> node dist/cli/check.js
+
+evals:check dev status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check holdout status=passed schemaFinal=pass structuralFinal=pass labelledCitations=pass injection=pass all=pass
+evals:check golden json=match markdown=match
+evals:check negative checks status=passed rejected=8/8
+evals:check result=passed
+exit code: 0
+
+$ npm test
+
+> brief-a-tickets@0.1.0 test
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/api@0.1.0 test
+> node ../../scripts/prisma.mjs generate && vitest run
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 40ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+{"timestamp":"2026-12-31T22:53:02.468Z","level":"info","event":"http_request","requestId":"d0e63d72-a7da-4ab1-833d-ee0d29635e3f","method":"GET","path":"/api/status","statusCode":200,"durationMs":10}
+{"timestamp":"2026-12-31T22:53:02.507Z","level":"info","event":"http_request","requestId":"f10606c2-83c2-4aea-bd75-3b7a065d22db","method":"GET","path":"/api/status","statusCode":200,"durationMs":16}
+{"timestamp":"2026-12-31T22:53:02.571Z","level":"info","event":"http_request","requestId":"88642c4f-2bb3-409d-9159-f2b8d4ca56fd","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T22:53:02.635Z","level":"info","event":"http_request","requestId":"f3987d04-88ba-4b17-9ad6-bbedfad769ca","method":"GET","path":"/health","statusCode":503,"durationMs":138}
+{"timestamp":"2026-12-31T22:53:02.641Z","level":"info","event":"http_request","requestId":"7519564a-e746-4128-962f-25cfafd708fd","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T22:53:02.674Z","level":"info","event":"http_request","requestId":"f765c80e-ce67-484f-9401-bc99dc8e9308","method":"GET","path":"/api/status","statusCode":200,"durationMs":1}
+{"timestamp":"2026-12-31T22:53:02.708Z","level":"info","event":"http_request","requestId":"924d4503-7c5e-47db-8076-b61a98beeb5a","method":"GET","path":"/api/status","statusCode":200,"durationMs":5}
+{"timestamp":"2026-12-31T22:53:02.719Z","level":"info","event":"http_request","requestId":"2db78c17-4fd7-43aa-84f2-e1a1418c6a2d","method":"GET","path":"/api/status","statusCode":200,"durationMs":3}
+{"timestamp":"2026-12-31T22:53:02.729Z","level":"info","event":"http_request","requestId":"798bed09-3410-49c4-9581-9305f5790a8a","method":"GET","path":"/api/status","statusCode":200,"durationMs":2}
+{"timestamp":"2026-12-31T22:53:02.768Z","level":"info","event":"http_request","requestId":"39807718-f6bb-4273-8e54-8528643742d7","method":"GET","path":"/api/does-not-exist","statusCode":404,"durationMs":2}
+{"timestamp":"2026-12-31T22:53:02.819Z","level":"info","event":"http_request","requestId":"94d424d8-495c-40d4-8c61-ae395a9123ad","method":"POST","path":"/api/status","statusCode":400,"durationMs":25}
+
+ Test Files  30 passed (30)
+      Tests  292 passed (292)
+   Start at  22:53:00
+   Duration  9.42s (tests 49%, import 36%, setup 7%, transform 6%, worker 1%)
+
+    Isolate  30 workers spawned · ~322ms startup each (spawn + environment, per file)
+             at least ~1.06s faster with isolate: false — reuses workers across files instead of one per file
+
+
+> @brief-a-tickets/web@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  22:53:10
+   Duration  179ms (import 51%, transform 27%, tests 16%, worker 5%)
+
+
+> @brief-a-tickets/contracts@0.1.0 test
+> vitest run --passWithNoTests
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/packages/contracts
+
+No test files found, exiting with code 0
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/.git/**
+
+
+> @brief-a-tickets/evals@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  36 passed (36)
+      Tests  337 passed (337)
+   Start at  22:53:11
+   Duration  5.65s (import 57%, tests 27%, setup 8%, transform 7%, worker 1%)
+
+    Isolate  36 workers spawned · ~218ms startup each (spawn + environment, per file)
+             at least ~905ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit code: 0
+
+$ npm run typecheck
+
+> brief-a-tickets@0.1.0 typecheck
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run typecheck --workspaces --if-present
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 47ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/api@0.1.0 typecheck
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.json --noEmit
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 42ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Interested in query caching in just a few lines of code? Try Accelerate today! https://pris.ly/tip-3-accelerate
+
+
+> @brief-a-tickets/web@0.1.0 typecheck
+> NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> @brief-a-tickets/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+> @brief-a-tickets/evals@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+exit code: 0
+
+$ npm run lint
+
+> brief-a-tickets@0.1.0 lint
+> eslint . && npm run format:check
+
+
+> brief-a-tickets@0.1.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+
+exit code: 0
+
+$ npm run boundaries
+
+> brief-a-tickets@0.1.0 boundaries
+> depcruise apps packages evals --config .dependency-cruiser.cjs
+
+
+✔ no dependency violations found (231 modules, 886 dependencies cruised)
+
+
+exit code: 0
+
+$ npm run deadcode
+
+> brief-a-tickets@0.1.0 deadcode
+> KNIP_DISABLE_RAW_TRANSFER=1 knip
+
+Configuration hints (2)
+.agents/**  Remove from knip.json → ignore (no matches)                                         
+.prisma     Compiled extension excluded by knip.json → apps/api → project (imports not followed)
+
+exit code: 0
+
+$ npm run db:deploy
+
+> brief-a-tickets@0.1.0 db:deploy
+> npm run db:deploy -w @brief-a-tickets/api
+
+
+> @brief-a-tickets/api@0.1.0 db:deploy
+> node --env-file-if-exists=../../.env ../../scripts/prisma.mjs migrate deploy
+
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "brief_a_tickets_evals", schema "public" at "127.0.0.1:55432"
+
+2 migrations found in prisma/migrations
+
+
+No pending migrations to apply.
+
+exit code: 0
+
+$ npm run test:db
+
+> brief-a-tickets@0.1.0 test:db
+> npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/evals
+
+
+> @brief-a-tickets/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @brief-a-tickets/api@0.1.0 build
+> node ../../scripts/prisma.mjs generate && tsc -p tsconfig.build.json
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 48ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Want to turn off tips and other hints? https://pris.ly/tip-4-nohints
+
+
+> @brief-a-tickets/api@0.1.0 test:db
+> node ../../scripts/prisma.mjs generate && node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../../node_modules/@prisma/client in 50ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers that and more at https://pris.ly/tip-2-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/apps/api
+
+
+ Test Files  8 passed (8)
+      Tests  130 passed (130)
+   Start at  22:53:55
+   Duration  41.65s (tests 94%, import 5%, transform 1%)
+
+
+> @brief-a-tickets/evals@0.1.0 test:db
+> node ../scripts/prisma.mjs generate --schema ../apps/api/prisma/schema.prisma && node --env-file-if-exists=../.env ../node_modules/vitest/vitest.mjs run --config vitest.db.config.ts
+
+Prisma schema loaded from ../apps/api/prisma/schema.prisma
+
+✔ Generated Prisma Client (v6.19.3) to ./../node_modules/@prisma/client in 57ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+Tip: Need your database queries to be 1000x faster? Accelerate offers that and more at https://pris.ly/tip-3-accelerate
+
+
+ RUN  v5.1.2 /home/samuel/Brief_tickets/evals
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  22:54:38
+   Duration  1.00s (transform 36%, tests 32%, import 27%, setup 4%)
+
+
+exit code: 0
+
+DocumentChunk count (recorded in the final verification run; the DB was not re-queried in this evidence-only capture):
+DocumentChunk_count=0
+
+Absence checks (re-run read-only on 2026-12-31 at HEAD 69b9294):
+$ for f in evals/holdout.manifest.json .sealed evals/reports apps/api/.cache/embeddings docs/adr/0006-chunk-size-top-k.md; do if [ -e "$f" ]; then echo "PRESENT $f"; else echo "ABSENT $f"; fi; done
+ABSENT evals/holdout.manifest.json
+ABSENT .sealed
+ABSENT evals/reports
+ABSENT apps/api/.cache/embeddings
+ABSENT docs/adr/0006-chunk-size-top-k.md
+exit code: 0
+
+Golden unchanged (re-run read-only):
+$ git diff 9de1e9f -- evals/fixtures/golden | wc -c
+0
+$ git diff --exit-code 9de1e9f -- evals/fixtures/golden
+exit code: 0
+$ git diff 692f755 -- evals/fixtures/golden | wc -c
+0
+$ git diff --exit-code 692f755 -- evals/fixtures/golden
+exit code: 0
+
+Thresholds and defaults intact (re-run read-only):
+$ grep -nE "schemaFinalPercent|structuralFinalPercent|labelledCitationsMinPercent|injectionPassPercent" evals/src/metrics/thresholds.ts
+2:  schemaFinalPercent: 100,
+3:  structuralFinalPercent: 100,
+4:  labelledCitationsMinPercent: 85,
+5:  injectionPassPercent: 100,
+$ grep -nE "chunkSize: 500|chunkOverlap: 75|topK: 5" apps/api/src/config/env.ts
+67:  chunkSize: 500,
+68:  chunkOverlap: 75,
+69:  topK: 5,
+$ grep -nE "CHUNK_SIZE=|CHUNK_OVERLAP=|TOP_K=" .env.example
+19:CHUNK_SIZE=500
+20:CHUNK_OVERLAP=75
+21:TOP_K=5
+$ git diff --exit-code 9de1e9f -- evals/src/metrics/thresholds.ts apps/api/src/config/env.ts .env.example CONSTRAINTS.md
+exit code: 0
+
+Protected paths untouched except intended apps/api/src/eval.ts comments-only and guard test apps/api/test/unit/embeddings-benchmark.spec.ts (re-run read-only):
+$ git diff --name-only 9de1e9f..HEAD -- apps/web packages/contracts apps/api/prisma apps/api/src/config .env.example .env .env.staging .env.production .audit scripts .gitleaks.toml .gitleaksignore .github
+exit code: 0 (no output)
+$ git diff 9de1e9f..HEAD -- apps/api/src/eval.ts | grep -E '^[+-][^+-]'
+-// Pipeline de generación y observación opcional
++// Generation pipeline and optional attempt observation
+-// Chunker, corpus e ingesta
++// Chunker, corpus and ingestion
+-// Retrieval y puertos de repositorio
++// Retrieval and repository ports
+-// Repositorio de evaluación (Prisma encapsulado en la API)
++// Evaluation repository (Prisma encapsulated in the API)
+-// Embeddings y modelo local
++// Embeddings and local model
+-// LLM, proveedores falsos y adapter real
++// LLM, fake providers and real adapter
+-// Defaults únicos de producto/evaluación
++// Single product/evaluation defaults
+$ git diff --stat 9de1e9f..HEAD -- apps/api/src/eval.ts apps/api/test/unit/embeddings-benchmark.spec.ts
+ apps/api/src/eval.ts                          | 14 +++++++-------
+ apps/api/test/unit/embeddings-benchmark.spec.ts | 32 +++++++++++++++++++++++--
+ 2 files changed, 37 insertions(+), 9 deletions(-)
+
+Git commits in this round (re-run read-only):
+$ git log --oneline 9de1e9f..69b9294
+69b9294 docs(evals): record owner amendments, document commands and workflow fetch
+0110271 refactor(evals): deduplicate shared helpers and budget stop mappings
+dd0ee1a test(evals): prove each negative check yields non-zero exit code
+03c09a3 fix(evals): fix leak false positives and fail injection verdict on leaks
+
+Git status before this evidence edit (re-run read-only at HEAD 69b9294):
+$ git status --short
+?? .audit/
+?? scripts/w2-deploy-wizard.sh
+(Note: the evidence commit adds this file and updates code-review-fixes.md, pre-push-verification.md, g3-checklist.md, coverage.md, .scratch/SPRINT.md, .scratch/evals/issues/{05,07,09,13}-*.md, ticket-13-review.md, ticket-12-review.md, ticket-11-review.md and header-only notes in ticket-13-checks.txt, code-review-fixes-checks.txt and pre-push-verification-checks.txt; .audit/ and scripts/w2-deploy-wizard.sh remain untouched untracked preexisting files.)

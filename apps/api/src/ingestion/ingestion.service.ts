@@ -1,7 +1,7 @@
 import type { IngestSummary } from "@brief-a-tickets/contracts";
 import type { EmbeddingsProvider } from "../embeddings/index.js";
 import { ProviderError } from "../providers/provider-error.js";
-import type { DocumentChunkRepository, PersistableChunk } from "../retrieval/index.js";
+import type { ChunkWriteRepository, PersistableChunk } from "../retrieval/index.js";
 import { chunkDocument, type ChunkerOptions, type ChunkDraft } from "./chunker.js";
 import { CorpusLoadError, loadCorpus } from "./corpus-loader.js";
 
@@ -10,7 +10,7 @@ const EMBEDDING_BATCH_SIZE = 16;
 export class IngestionService {
   constructor(
     private readonly embeddings: EmbeddingsProvider,
-    private readonly repository: DocumentChunkRepository,
+    private readonly repository: ChunkWriteRepository,
     private readonly chunking: ChunkerOptions,
   ) {}
 

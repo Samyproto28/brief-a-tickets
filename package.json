@@ -7,19 +7,25 @@
   },
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "evals"
   ],
   "scripts": {
     "dev": "npm run build -w @brief-a-tickets/contracts && node --env-file=.env ./node_modules/.bin/concurrently -n web,api -c cyan,green \"npm run dev -w @brief-a-tickets/web\" \"npm run dev -w @brief-a-tickets/api\"",
-    "build": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/web",
-    "typecheck": "npm run build -w @brief-a-tickets/contracts && npm run typecheck --workspaces --if-present",
-    "test": "npm run build -w @brief-a-tickets/contracts && npm run test --workspaces --if-present",
-    "test:db": "npm run build -w @brief-a-tickets/contracts && npm run test:db -w @brief-a-tickets/api",
+    "build": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run build -w @brief-a-tickets/evals && npm run build -w @brief-a-tickets/web",
+    "typecheck": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test --workspaces --if-present",
+    "test:db": "npm run build -w @brief-a-tickets/contracts && npm run build -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/api && npm run test:db -w @brief-a-tickets/evals",
     "db:deploy": "npm run db:deploy -w @brief-a-tickets/api",
+    "evals:check": "npm run check -w @brief-a-tickets/evals",
+    "evals:preflight": "npm run preflight -w @brief-a-tickets/evals --",
+    "evals:real": "npm run real -w @brief-a-tickets/evals --",
+    "evals:holdout:write": "npm run holdout:write -w @brief-a-tickets/evals --",
+    "evals:holdout:verify": "npm run holdout:verify -w @brief-a-tickets/evals --",
     "lint": "eslint . && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "boundaries": "depcruise apps packages evals --config .dependency-cruiser.cjs",
     "deadcode": "KNIP_DISABLE_RAW_TRANSFER=1 knip"
   },
   "devDependencies": {

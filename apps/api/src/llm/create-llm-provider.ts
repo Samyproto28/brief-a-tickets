@@ -21,6 +21,9 @@ export function createLlmProvider(
         model: config.llm.model,
         timeoutMs: config.llm.timeoutMs,
         maxOutputTokens: config.llm.maxOutputTokens,
+        ...(config.llm.reasoningMaxTokens !== undefined
+          ? { reasoningMaxTokens: config.llm.reasoningMaxTokens }
+          : {}),
         fetchImpl: dependencies.fetchImpl,
         sleep: dependencies.sleep,
       });

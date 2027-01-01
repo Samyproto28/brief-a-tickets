@@ -17,6 +17,7 @@ export interface OpenRouterLlmProviderOptions {
   readonly model: string;
   readonly timeoutMs: number;
   readonly maxOutputTokens: number;
+  readonly reasoningMaxTokens?: number;
   readonly fetchImpl?: LlmFetch;
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -32,6 +33,7 @@ export class OpenRouterLlmProvider implements LlmProvider {
   private readonly model: string;
   private readonly timeoutMs: number;
   private readonly maxOutputTokens: number;
+  private readonly reasoningMaxTokens: number | undefined;
   private readonly fetchImpl: LlmFetch | undefined;
   private readonly sleep: (ms: number) => Promise<void>;
 
@@ -40,6 +42,7 @@ export class OpenRouterLlmProvider implements LlmProvider {
     this.model = options.model;
     this.timeoutMs = options.timeoutMs;
     this.maxOutputTokens = options.maxOutputTokens;
+    this.reasoningMaxTokens = options.reasoningMaxTokens;
     this.fetchImpl = options.fetchImpl;
     this.sleep = options.sleep ?? defaultSleep;
   }
@@ -50,7 +53,12 @@ export class OpenRouterLlmProvider implements LlmProvider {
       throw new ProviderError("http_error");
     }
 
-    const body = buildRequestBody(request, this.model, this.maxOutputTokens);
+    const body = buildRequestBody(
+      request,
+      this.model,
+      this.maxOutputTokens,
+      this.reasoningMaxTokens,
+    );
     const headers = {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -188,6 +196,7 @@ function buildRequestBody(
   request: LlmRequest,
   model: string,
   configuredMaxOutputTokens: number,
+  reasoningMaxTokens: number | undefined,
 ): string {
   const requestMaxOutputTokens =
     Number.isSafeInteger(request.maxOutputTokens) && request.maxOutputTokens > 0
@@ -203,6 +212,7 @@ function buildRequestBody(
     model,
     messages,
     max_tokens: maxTokens,
+    ...(reasoningMaxTokens !== undefined ? { reasoning: { max_tokens: reasoningMaxTokens } } : {}),
   });
 }
 

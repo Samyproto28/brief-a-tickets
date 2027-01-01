@@ -62,6 +62,9 @@ export function createLlmProvider(
       model: args.model,
       timeoutMs: GENERATION_DEFAULTS.llmTimeoutMs,
       maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens,
+      ...(env.reasoningMaxTokens !== undefined
+        ? { reasoningMaxTokens: env.reasoningMaxTokens }
+        : {}),
     });
   } catch {
     throw new RealRuntimeError("llm_initialization_failed");

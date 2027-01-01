@@ -108,6 +108,7 @@ describe("parseConfig", () => {
         LLM_TIMEOUT_MS: "12000",
         EMBEDDINGS_TIMEOUT_MS: "2500",
         MAX_OUTPUT_TOKENS: "1200",
+        LLM_REASONING_MAX_TOKENS: "64",
         MAX_TICKETS: "4",
         CHUNK_SIZE: "800",
         CHUNK_OVERLAP: "100",
@@ -134,6 +135,7 @@ describe("parseConfig", () => {
       apiKeyDemo: "demo-key-placeholder",
       timeoutMs: 12000,
       maxOutputTokens: 1200,
+      reasoningMaxTokens: 64,
     });
     expect(config.embeddings).toEqual({ provider: "local", timeoutMs: 2500 });
     expect(config.ingestion).toEqual({ chunkSize: 800, chunkOverlap: 100 });
@@ -206,6 +208,7 @@ describe("parseConfig", () => {
         LLM_TIMEOUT_MS: sentinel,
         EMBEDDINGS_TIMEOUT_MS: sentinel,
         MAX_OUTPUT_TOKENS: sentinel,
+        LLM_REASONING_MAX_TOKENS: sentinel,
         MAX_TICKETS: sentinel,
         CHUNK_SIZE: sentinel,
         CHUNK_OVERLAP: sentinel,
@@ -229,6 +232,7 @@ describe("parseConfig", () => {
         "LLM_TIMEOUT_MS",
         "EMBEDDINGS_TIMEOUT_MS",
         "MAX_OUTPUT_TOKENS",
+        "LLM_REASONING_MAX_TOKENS",
         "MAX_TICKETS",
         "CHUNK_SIZE",
         "CHUNK_OVERLAP",
@@ -404,6 +408,57 @@ describe("parseConfig", () => {
       for (const value of values) {
         const error = expectConfigError(envWith({ [key]: value }));
         expect(error.issues.map((issue) => issue.path)).toEqual([key]);
+      }
+    }
+  });
+
+  it("treats LLM_REASONING_MAX_TOKENS as optional and validates a positive safe integer", () => {
+    for (const source of [
+      envWith({}),
+      envWith({ LLM_REASONING_MAX_TOKENS: "" }),
+      envWith({ LLM_REASONING_MAX_TOKENS: "   " }),
+    ]) {
+      const config = parseConfig(source);
+      expect("reasoningMaxTokens" in config.llm).toBe(false);
+      expect(config.llm).toEqual({
+        provider: "fake",
+        model: "google/gemma-4-26b-a4b-it:free",
+        apiKeyDemo: undefined,
+        timeoutMs: 45000,
+        maxOutputTokens: 3500,
+      });
+    }
+
+    expect(parseConfig(envWith({ LLM_REASONING_MAX_TOKENS: "1" })).llm.reasoningMaxTokens).toBe(1);
+    expect(parseConfig(envWith({ LLM_REASONING_MAX_TOKENS: "64" })).llm.reasoningMaxTokens).toBe(
+      64,
+    );
+    expect(
+      parseConfig(envWith({ LLM_REASONING_MAX_TOKENS: String(Number.MAX_SAFE_INTEGER) })).llm
+        .reasoningMaxTokens,
+    ).toBe(Number.MAX_SAFE_INTEGER);
+
+    const invalidValues = [
+      "0",
+      "-1",
+      "1.5",
+      "abc",
+      " 64",
+      "64 ",
+      "+64",
+      "1e2",
+      "9007199254740992",
+      "99999999999999999999",
+      "REASONING_SENTINEL_INVALID",
+    ];
+    for (const value of invalidValues) {
+      const error = expectConfigError(envWith({ LLM_REASONING_MAX_TOKENS: value }));
+      expect(error.issues.map((issue) => issue.path)).toEqual(["LLM_REASONING_MAX_TOKENS"]);
+      expect(error.issues[0]?.message).toBe(
+        "LLM_REASONING_MAX_TOKENS must be a positive safe integer",
+      );
+      if (value.trim().length > 0) {
+        expectNoLeak(error, value);
       }
     }
   });

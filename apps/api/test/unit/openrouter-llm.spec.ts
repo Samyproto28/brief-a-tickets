@@ -183,6 +183,36 @@ describe("OpenRouterLlmProvider", () => {
     expect(rawBody).not.toContain("SENTINEL_MESSAGE_EXTRA");
   });
 
+  it("sends reasoning max_tokens only when configured and reuses the exact body on retry", async () => {
+    const sleep = vi.fn(async () => {});
+    const { calls, fetchImpl } = createFetch((_call, index) =>
+      index === 0
+        ? new Response(SENTINEL_BODY, { status: 429 })
+        : jsonResponse({ choices: [{ message: { content: "ok after retry" } }] }),
+    );
+    const provider = makeProvider({ reasoningMaxTokens: 64, fetchImpl, sleep });
+
+    const result = await provider.generate(makeRequest());
+
+    expect(result.text).toBe("ok after retry");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.init.body).toBe(calls[1]?.init.body);
+    for (const call of calls) {
+      const rawBody = typeof call.init.body === "string" ? call.init.body : "";
+      const body = JSON.parse(rawBody) as Record<string, unknown>;
+      expect(body).toEqual({
+        model: "google/gemma-4-26b-a4b-it:free",
+        messages: [
+          { role: "system", content: SENTINEL_PROMPT },
+          { role: "user", content: `Brief: ${SENTINEL_MESSAGE}` },
+        ],
+        max_tokens: 200,
+        reasoning: { max_tokens: 64 },
+      });
+    }
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
   it("bounds max_tokens by the min of request and config and falls back to config for invalid values", async () => {
     const cases: readonly {
       readonly request: number;

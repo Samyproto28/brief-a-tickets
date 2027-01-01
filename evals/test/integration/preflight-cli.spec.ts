@@ -457,8 +457,17 @@ describe("evals:preflight CLI", () => {
       "evals:preflight error [dataset_invalid]: Evaluation dataset preflight failed\n",
     );
 
+    const absentHoldoutDir = makeTempDir();
     const sealedHoldout = makeOptions({
-      argv: ["--set", "holdout", "--holdout", ".sealed/holdout.json", "--max-budget-usd", "1.00"],
+      argv: [
+        "--set",
+        "holdout",
+        "--holdout",
+        path.join(absentHoldoutDir, "holdout.json"),
+        "--max-budget-usd",
+        "1.00",
+      ],
+      manifestPath: path.join(absentHoldoutDir, "holdout.manifest.json"),
       repoRoot: REPO_ROOT,
     });
     const sealedResult = await runPreflightCli(sealedHoldout.options);

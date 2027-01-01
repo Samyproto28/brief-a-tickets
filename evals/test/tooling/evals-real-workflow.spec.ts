@@ -16,6 +16,7 @@ const EXPECTED_ARGS_ENV = {
   OPENROUTER_API_KEY_EVALS: "${{ secrets.OPENROUTER_API_KEY_EVALS }}",
   EVAL_LLM_PRICE_INPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}",
   EVAL_LLM_PRICE_OUTPUT_PER_MTOK: "${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}",
+  EVAL_LLM_REASONING_MAX_TOKENS: "${{ vars.EVAL_LLM_REASONING_MAX_TOKENS }}",
 };
 
 const EXPECTED_ON_BLOCK = `on:
@@ -183,7 +184,7 @@ describe("manual real evals workflow", () => {
     ).toEqual(["environment: evals", "runs-on: ubuntu-latest", "steps:", "timeout-minutes: 20"]);
   });
 
-  it("references only the two eval secrets, price variables and workflow inputs", () => {
+  it("references only the two eval secrets, price and reasoning variables and workflow inputs", () => {
     const { text } = readWorkflow();
     const secretRefs = [...text.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}/g)]
       .map((match) => match[1])
@@ -204,6 +205,7 @@ describe("manual real evals workflow", () => {
     expect([...new Set(variableRefs)].sort()).toEqual([
       "EVAL_LLM_PRICE_INPUT_PER_MTOK",
       "EVAL_LLM_PRICE_OUTPUT_PER_MTOK",
+      "EVAL_LLM_REASONING_MAX_TOKENS",
     ]);
     const variableTokens = text.match(/\bvars\.[A-Za-z0-9_]+/g) ?? [];
     expect(variableTokens).toHaveLength((text.match(/\bvars\b/g) ?? []).length);
@@ -211,6 +213,7 @@ describe("manual real evals workflow", () => {
       expect([
         "vars.EVAL_LLM_PRICE_INPUT_PER_MTOK",
         "vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK",
+        "vars.EVAL_LLM_REASONING_MAX_TOKENS",
       ]).toContain(token);
     }
 
@@ -218,7 +221,7 @@ describe("manual real evals workflow", () => {
     expect(allExpressions.length).toBeGreaterThan(0);
     for (const expression of allExpressions) {
       expect(expression).toMatch(
-        /^\$\{\{\s*(?:inputs\.(?:set|model|chunk_size|top_k|max_budget_usd)|secrets\.(?:EVAL_DATABASE_URL|OPENROUTER_API_KEY_EVALS)|vars\.(?:EVAL_LLM_PRICE_INPUT_PER_MTOK|EVAL_LLM_PRICE_OUTPUT_PER_MTOK))\s*\}\}$/,
+        /^\$\{\{\s*(?:inputs\.(?:set|model|chunk_size|top_k|max_budget_usd)|secrets\.(?:EVAL_DATABASE_URL|OPENROUTER_API_KEY_EVALS)|vars\.(?:EVAL_LLM_PRICE_INPUT_PER_MTOK|EVAL_LLM_PRICE_OUTPUT_PER_MTOK|EVAL_LLM_REASONING_MAX_TOKENS))\s*\}\}$/,
       );
     }
 
@@ -304,6 +307,9 @@ describe("manual real evals workflow", () => {
     }
     for (const index of [4, 6, 8]) {
       expect(envOf(stepAt(steps, index)), `step ${index + 1} env`).toEqual(EXPECTED_ARGS_ENV);
+      expect(envOf(stepAt(steps, index))?.EVAL_LLM_REASONING_MAX_TOKENS).toBe(
+        "${{ vars.EVAL_LLM_REASONING_MAX_TOKENS }}",
+      );
     }
     expect(envOf(stepAt(steps, 7)), "db:deploy env").toEqual({
       DATABASE_URL: "${{ secrets.EVAL_DATABASE_URL }}",

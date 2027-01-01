@@ -17,6 +17,7 @@ const FREE_MODEL = "test/free-model:free";
 const PAID_MODEL = "test/paid-model";
 const PRICE_INPUT_KEY = "EVAL_LLM_PRICE_INPUT_PER_MTOK";
 const PRICE_OUTPUT_KEY = "EVAL_LLM_PRICE_OUTPUT_PER_MTOK";
+const REASONING_KEY = "EVAL_LLM_REASONING_MAX_TOKENS";
 
 function readEnv(model: string, env: RealEnvSource) {
   return readRealEvalEnv({ model, env });
@@ -226,6 +227,56 @@ describe("readRealEvalEnv", () => {
     }
   });
 
+  it("reads optional EVAL_LLM_REASONING_MAX_TOKENS and rejects invalid values without echo", () => {
+    for (const source of [
+      baseEnv(),
+      baseEnv({ [REASONING_KEY]: undefined }),
+      baseEnv({ [REASONING_KEY]: "" }),
+    ]) {
+      const result = readEnv(FREE_MODEL, source);
+      expect("reasoningMaxTokens" in result).toBe(false);
+      expect(result).toEqual({
+        databaseUrl: DB_URL,
+        apiKey: API_KEY,
+        pricing: resolvePricing({ model: FREE_MODEL, env: {} }),
+      });
+    }
+
+    expect(readEnv(FREE_MODEL, baseEnv({ [REASONING_KEY]: "1" })).reasoningMaxTokens).toBe(1);
+    expect(readEnv(FREE_MODEL, baseEnv({ [REASONING_KEY]: "64" })).reasoningMaxTokens).toBe(64);
+    expect(
+      readEnv(FREE_MODEL, baseEnv({ [REASONING_KEY]: String(Number.MAX_SAFE_INTEGER) }))
+        .reasoningMaxTokens,
+    ).toBe(Number.MAX_SAFE_INTEGER);
+
+    const invalidValues = [
+      " ",
+      " 64",
+      "64 ",
+      "+64",
+      "-1",
+      "0",
+      "1.5",
+      "1e2",
+      "abc",
+      "9007199254740992",
+      "99999999999999999999",
+      "REASONING_SENTINEL_INVALID",
+    ];
+    for (const invalid of invalidValues) {
+      const error = expectEnvError(
+        () => readEnv(FREE_MODEL, baseEnv({ [REASONING_KEY]: invalid })),
+        "reasoning_max_tokens_invalid",
+      );
+      expect(error.message).toBe("EVAL_LLM_REASONING_MAX_TOKENS must be a positive safe integer");
+    }
+    expectEnvError(
+      () => readEnv(FREE_MODEL, baseEnv({ [REASONING_KEY]: "REASONING_SENTINEL_INVALID" })),
+      "reasoning_max_tokens_invalid",
+      ["REASONING_SENTINEL_INVALID"],
+    );
+  });
+
   it("reads only EVAL_* keys and ignores product flags, demo keys and product prices", () => {
     const productEnv: RealEnvSource = {
       ...baseEnv(),
@@ -234,6 +285,7 @@ describe("readRealEvalEnv", () => {
       OPENROUTER_API_KEY_DEMO: ["demo", "key", "sentinel"].join("_"),
       LLM_PRICE_INPUT_PER_MTOK: "99",
       LLM_PRICE_OUTPUT_PER_MTOK: "99",
+      LLM_REASONING_MAX_TOKENS: "99",
       GENERATION_ENABLED: "true",
       DEMO_KEY_ENABLED: "true",
       BYOK_ENABLED: "true",
@@ -247,6 +299,7 @@ describe("readRealEvalEnv", () => {
     expect(result.apiKey).toBe(API_KEY);
     expect(result.pricing.inputUsdPerMtok).toBe("0.25");
     expect(result.pricing.outputUsdPerMtok).toBe("0.75");
+    expect("reasoningMaxTokens" in result).toBe(false);
 
     expectEnvError(
       () =>
@@ -263,9 +316,11 @@ describe("readRealEvalEnv", () => {
     const source = baseEnv({
       EVAL_LLM_PRICE_INPUT_PER_MTOK: "1",
       EVAL_LLM_PRICE_OUTPUT_PER_MTOK: "2",
+      EVAL_LLM_REASONING_MAX_TOKENS: "64",
       DATABASE_URL: DB_URL,
       OPENROUTER_API_KEY_DEMO: API_KEY,
       LLM_PRICE_INPUT_PER_MTOK: "99",
+      LLM_REASONING_MAX_TOKENS: "99",
     });
     const accessed: string[] = [];
     const proxy = new Proxy(source, {
@@ -280,6 +335,7 @@ describe("readRealEvalEnv", () => {
     readEnv(FREE_MODEL, proxy);
     expect([...new Set(accessed)].sort()).toEqual([
       "EVAL_DATABASE_URL",
+      "EVAL_LLM_REASONING_MAX_TOKENS",
       "OPENROUTER_API_KEY_EVALS",
     ]);
 
@@ -289,8 +345,11 @@ describe("readRealEvalEnv", () => {
       "EVAL_DATABASE_URL",
       "EVAL_LLM_PRICE_INPUT_PER_MTOK",
       "EVAL_LLM_PRICE_OUTPUT_PER_MTOK",
+      "EVAL_LLM_REASONING_MAX_TOKENS",
       "OPENROUTER_API_KEY_EVALS",
     ]);
+    expect(accessed).not.toContain("LLM_REASONING_MAX_TOKENS");
+    expect(accessed).not.toContain("OPENROUTER_API_KEY_DEMO");
   });
 
   it("does not read process.env when no env values are supplied", () => {
@@ -299,6 +358,7 @@ describe("readRealEvalEnv", () => {
       "OPENROUTER_API_KEY_EVALS",
       PRICE_INPUT_KEY,
       PRICE_OUTPUT_KEY,
+      REASONING_KEY,
     ] as const;
     const previous = new Map<string, string | undefined>();
     for (const key of keys) {

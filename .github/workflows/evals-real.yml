@@ -67,6 +67,7 @@ jobs:
           OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}
           EVAL_LLM_PRICE_INPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}
           EVAL_LLM_PRICE_OUTPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}
+          EVAL_LLM_REASONING_MAX_TOKENS: ${{ vars.EVAL_LLM_REASONING_MAX_TOKENS }}
         run: |
           set -euo pipefail
           args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")
@@ -96,6 +97,7 @@ jobs:
           OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}
           EVAL_LLM_PRICE_INPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}
           EVAL_LLM_PRICE_OUTPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}
+          EVAL_LLM_REASONING_MAX_TOKENS: ${{ vars.EVAL_LLM_REASONING_MAX_TOKENS }}
         run: |
           set -euo pipefail
           args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")
@@ -127,6 +129,7 @@ jobs:
           OPENROUTER_API_KEY_EVALS: ${{ secrets.OPENROUTER_API_KEY_EVALS }}
           EVAL_LLM_PRICE_INPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_INPUT_PER_MTOK }}
           EVAL_LLM_PRICE_OUTPUT_PER_MTOK: ${{ vars.EVAL_LLM_PRICE_OUTPUT_PER_MTOK }}
+          EVAL_LLM_REASONING_MAX_TOKENS: ${{ vars.EVAL_LLM_REASONING_MAX_TOKENS }}
         run: |
           set -euo pipefail
           args=(--set "$SET_INPUT" --max-budget-usd "$MAX_BUDGET_INPUT")

@@ -393,6 +393,51 @@ describe("evals:real CLI wiring with injected fakes", () => {
     expect(existsSync(SEALED_PATH)).toBe(sealedBefore);
   });
 
+  it("wires EVAL_LLM_REASONING_MAX_TOKENS into provider options only when present", async () => {
+    const cases = [
+      { value: undefined, expected: undefined },
+      { value: "", expected: undefined },
+      { value: "64", expected: 64 },
+    ] as const;
+
+    for (const testCase of cases) {
+      const reportsDir = makeTempDir();
+      const harness = createHarness({
+        argv: ["--set", "holdout", "--holdout", FIXTURE_HOLDOUT_PATH, "--max-budget-usd", "1.00"],
+        env: defaultEnv(
+          testCase.value === undefined ? {} : { EVAL_LLM_REASONING_MAX_TOKENS: testCase.value },
+        ),
+        reportsDir,
+        handler: dynamicValidHandler,
+      });
+
+      const result = await runRealCli(harness.cli);
+
+      expect(result.exitCode).toBe(1);
+      expect(harness.llm.factoryCalls()).toBe(1);
+      const options = harness.llm.options();
+      expect(options).toBeDefined();
+      if (testCase.expected === undefined) {
+        expect(options).toEqual({
+          apiKey: API_KEY,
+          model: GENERATION_DEFAULTS.llmModel,
+          timeoutMs: GENERATION_DEFAULTS.llmTimeoutMs,
+          maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens,
+        });
+        expect(options !== undefined && "reasoningMaxTokens" in options).toBe(false);
+      } else {
+        expect(options).toEqual({
+          apiKey: API_KEY,
+          model: GENERATION_DEFAULTS.llmModel,
+          timeoutMs: GENERATION_DEFAULTS.llmTimeoutMs,
+          maxOutputTokens: GENERATION_DEFAULTS.maxOutputTokens,
+          reasoningMaxTokens: testCase.expected,
+        });
+      }
+      expectSanitized([harness.stdout.text(), harness.stderr.text()], [DB_URL, API_KEY]);
+    }
+  });
+
   it("runs the fixture holdout successfully and writes reports only to the injected directory", async () => {
     const responses = await loadFixtureResponses();
     const reportsDir = makeTempDir();
@@ -523,6 +568,15 @@ describe("evals:real CLI wiring with injected fakes", () => {
         env: defaultEnv(),
         code: "pricing_missing",
         forbidden: [DB_URL, API_KEY],
+      },
+      {
+        label: "invalid reasoning max tokens",
+        argv: ["--set", "holdout", "--holdout", FIXTURE_HOLDOUT_PATH, "--max-budget-usd", "1.00"],
+        env: defaultEnv({
+          EVAL_LLM_REASONING_MAX_TOKENS: "sentinel-invalid-reasoning-cap",
+        }),
+        code: "reasoning_max_tokens_invalid",
+        forbidden: ["sentinel-invalid-reasoning-cap", DB_URL, API_KEY],
       },
       {
         label: "invalid cli flag",
